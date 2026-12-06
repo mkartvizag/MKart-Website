@@ -2734,6 +2734,10 @@ dialog.mobile-bottom-sheet::backdrop {
         border-radius: 12px;
     }
 
+    #productsGrid .fk-card-badge-container {
+        display: none !important;
+    }
+
     .fk-card-image-box {
         height: 145px !important;
         padding: 8px;
