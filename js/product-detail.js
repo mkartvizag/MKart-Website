@@ -134,19 +134,24 @@ Category: ${p.category}
 Price: ₹${p.selling_price} (MRP: ₹${p.mrp}, ${discount}% OFF)
 Please confirm stock availability for store pickup / delivery in Visakhapatnam.`);
 
-        const isStock = p.stock_status === 'in_stock';
+        const isStock = p.stock_status !== 'out_of_stock';
 
-        // Filter specs to display (skip images and offer_tag internal properties)
+        // Filter specs to display (skip internal metadata keys and objects)
+        const internalSpecKeys = new Set(['images', 'offer_tag', 'seo', 'is_trending', 'trending_rank', 'trending_badge', 'video_url']);
         const cleanSpecs = {};
         if (p.specs && typeof p.specs === 'object') {
             for (const [key, val] of Object.entries(p.specs)) {
-                if (key !== 'images' && key !== 'offer_tag') {
+                if (!internalSpecKeys.has(key) && val !== null && val !== undefined && typeof val !== 'object') {
                     cleanSpecs[key] = val;
                 }
             }
         }
         if (p.brand && !cleanSpecs['Brand']) cleanSpecs['Brand'] = p.brand;
         if (p.category && !cleanSpecs['Category']) cleanSpecs['Category'] = p.category;
+        cleanSpecs['Warranty'] = 'No Warranty';
+        cleanSpecs['Exchange Policy'] = 'No Exchange';
+        cleanSpecs['Return Policy'] = 'No Return';
+        cleanSpecs['Refund Policy'] = 'No Refund';
 
         const root = document.getElementById('productDetailRoot');
         if (!root) return;
@@ -253,18 +258,35 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
 
                         <!-- Instant Action Buttons (Positioned directly after Price) -->
                         <div class="fk-detail-actions">
-                            <a href="https://wa.me/919966258855?text=${waText}" 
-                               target="_blank" 
-                               rel="noopener" 
-                               class="fk-btn-buy-wa"
-                               aria-label="Order Now via WhatsApp">
-                                <i class="fa-brands fa-whatsapp"></i> ORDER NOW
-                            </a>
-                            <a href="tel:+919966258855" 
-                               class="fk-btn-call-store"
-                               aria-label="Call store to reserve">
-                                <i class="fa-solid fa-phone"></i> CALL TO RESERVE
-                            </a>
+                            ${isStock ? `
+                                <a href="https://wa.me/919966258855?text=${waText}" 
+                                   target="_blank" 
+                                   rel="noopener" 
+                                   class="fk-btn-buy-wa"
+                                   aria-label="Order Now via WhatsApp">
+                                    <i class="fa-brands fa-whatsapp"></i> ORDER NOW
+                                </a>
+                                <a href="tel:+919966258855" 
+                                   class="fk-btn-call-store"
+                                   aria-label="Call store to reserve">
+                                    <i class="fa-solid fa-phone"></i> CALL TO RESERVE
+                                </a>
+                            ` : `
+                                <button type="button" 
+                                        class="fk-btn-buy-wa is-disabled" 
+                                        disabled 
+                                        aria-disabled="true"
+                                        aria-label="Out of Stock">
+                                    <i class="fa-solid fa-ban"></i> OUT OF STOCK
+                                </button>
+                                <button type="button" 
+                                        class="fk-btn-call-store is-disabled" 
+                                        disabled 
+                                        aria-disabled="true"
+                                        aria-label="Reservation Unavailable - Out of Stock">
+                                    <i class="fa-solid fa-phone-slash"></i> RESERVE UNAVAILABLE
+                                </button>
+                            `}
                         </div>
 
                         <!-- Available Offers (Flipkart Style) -->
@@ -309,8 +331,13 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                                 <button type="button" id="pincodeCheckBtn" class="fk-pincode-btn">Check</button>
                             </div>
                             <div class="fk-delivery-status" id="deliveryStatusBox">
-                                <div><i class="fa-solid fa-circle-check"></i> <strong>Available for Pickup in 15 mins</strong> at Gajuwaka Main Road Shop</div>
-                                <div class="fk-delivery-sub">Express Doorstep Delivery available across Visakhapatnam within 24 Hours.</div>
+                                ${isStock ? `
+                                    <div><i class="fa-solid fa-circle-check"></i> <strong>Available for Pickup in 15 mins</strong> at Gajuwaka Main Road Shop</div>
+                                    <div class="fk-delivery-sub">Express Doorstep Delivery available across Visakhapatnam within 24 Hours.</div>
+                                ` : `
+                                    <div style="color: #b91c1c;"><i class="fa-solid fa-circle-xmark" style="color: #dc2626;"></i> <strong>Currently Out of Stock</strong> at Gajuwaka Main Road Shop</div>
+                                    <div class="fk-delivery-sub">Ordering and reservations are temporarily unavailable for this item.</div>
+                                `}
                             </div>
                         </div>
 
@@ -385,12 +412,21 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                     ${discount > 0 ? `<span class="fk-mobile-discount">${discount}% OFF</span>` : ''}
                 </div>
                 <div class="fk-mobile-bottom-buttons">
-                    <a href="tel:+919966258855" class="fk-mobile-btn-call" aria-label="Call store">
-                        <i class="fa-solid fa-phone"></i> Call
-                    </a>
-                    <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-mobile-btn-wa" aria-label="Order Now via WhatsApp">
-                        <i class="fa-brands fa-whatsapp"></i> Order Now
-                    </a>
+                    ${isStock ? `
+                        <a href="tel:+919966258855" class="fk-mobile-btn-call" aria-label="Call store">
+                            <i class="fa-solid fa-phone"></i> Call
+                        </a>
+                        <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-mobile-btn-wa" aria-label="Order Now via WhatsApp">
+                            <i class="fa-brands fa-whatsapp"></i> Order Now
+                        </a>
+                    ` : `
+                        <button type="button" class="fk-mobile-btn-call is-disabled" disabled aria-disabled="true">
+                            <i class="fa-solid fa-phone-slash"></i> Unavailable
+                        </button>
+                        <button type="button" class="fk-mobile-btn-wa is-disabled" disabled aria-disabled="true">
+                            <i class="fa-solid fa-ban"></i> Out of Stock
+                        </button>
+                    `}
                 </div>
             </div>
         `;
@@ -458,13 +494,19 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                             <a href="product.html?id=${encodeURIComponent(item.id)}" class="fk-btn-specs" style="text-decoration:none; text-align:center;">
                                 View Deal
                             </a>
-                            <a href="https://wa.me/919966258855?text=${encodeURIComponent(`Hi MKart, I would like to order: ${item.title} (₹${item.selling_price})`)}" 
-                               target="_blank" 
-                               rel="noopener" 
-                               class="fk-btn-whatsapp" 
-                               style="text-decoration:none; text-align:center;">
-                                <i class="fa-brands fa-whatsapp"></i> Order Now
-                            </a>
+                            ${item.stock_status === 'out_of_stock' ? `
+                                <button type="button" class="fk-btn-out-of-stock" disabled aria-disabled="true" title="Currently Out of Stock">
+                                    <i class="fa-solid fa-ban"></i> Out of Stock
+                                </button>
+                            ` : `
+                                <a href="https://wa.me/919966258855?text=${encodeURIComponent(`Hi MKart, I would like to order: ${item.title} (₹${item.selling_price})`)}" 
+                                   target="_blank" 
+                                   rel="noopener" 
+                                   class="fk-btn-whatsapp" 
+                                   style="text-decoration:none; text-align:center;">
+                                    <i class="fa-brands fa-whatsapp"></i> Order Now
+                                </a>
+                            `}
                         </div>
                     </div>
                 </article>
@@ -504,6 +546,14 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
 
         if (checkBtn && pinInput && statusBox) {
             checkBtn.addEventListener('click', () => {
+                if (this.product && this.product.stock_status === 'out_of_stock') {
+                    statusBox.innerHTML = `
+                        <div style="color: #b91c1c; font-weight: 700;">
+                            <i class="fa-solid fa-circle-xmark"></i> Currently Out of Stock — Delivery and store pickup are unavailable.
+                        </div>
+                    `;
+                    return;
+                }
                 const pin = pinInput.value.trim();
                 if (!/^\d{6}$/.test(pin)) {
                     statusBox.innerHTML = `
@@ -543,7 +593,7 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
         // Meta Description (Uses Custom Google Meta Description if defined)
         const desc = p.meta_description || seoObj.meta_description || (p.description 
             ? `${p.title} at ₹${p.selling_price} (MRP ₹${p.mrp || p.selling_price}). ${p.description.slice(0, 130)}... In-store pickup & delivery in Vizag.`
-            : `Buy ${p.title} at lowest price ₹${p.selling_price} in Gajuwaka, Visakhapatnam. Genuine quality, 1-click WhatsApp order & store warranty at MKart.`);
+            : `Buy ${p.title} at lowest price ₹${p.selling_price} in Gajuwaka, Visakhapatnam. Genuine quality, in-store testing & 1-click WhatsApp order at MKart.`);
         
         const metaDesc = document.getElementById('metaDescription');
         if (metaDesc) metaDesc.setAttribute('content', desc);
@@ -606,7 +656,7 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                     "price": p.selling_price,
                     "priceValidUntil": "2027-12-31",
                     "itemCondition": "https://schema.org/NewCondition",
-                    "availability": p.stock_status === "in_stock" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                    "availability": p.stock_status !== "out_of_stock" ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
                     "seller": {
                         "@type": "LocalBusiness",
                         "name": "MKart Mobile Accessories & Gadgets",

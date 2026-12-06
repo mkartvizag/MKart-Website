@@ -1953,6 +1953,11 @@ ul {
     gap: 5px;
 }
 
+.fk-stock-pill.is-out {
+    color: #b91c1c;
+    font-weight: 700;
+}
+
 .fk-card-actions {
     display: grid;
     grid-template-columns: 1fr 1.3fr;
@@ -2001,6 +2006,22 @@ ul {
     background: #20bd5a;
     box-shadow: 0 4px 10px rgba(37, 211, 102, 0.35);
     color: #ffffff;
+}
+
+.fk-btn-out-of-stock {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: not-allowed;
+    opacity: 0.9;
 }
 
 /* Empty / Loading States */
@@ -2677,6 +2698,22 @@ dialog.mobile-bottom-sheet::backdrop {
     color: #ffffff;
 }
 
+.sheet-btn-out-of-stock {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    font-size: 1rem;
+    font-weight: 800;
+    padding: 14px 18px;
+    border-radius: 10px;
+    cursor: not-allowed;
+    width: 100%;
+}
+
 .sheet-secondary-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2721,6 +2758,14 @@ dialog.mobile-bottom-sheet::backdrop {
 .sheet-btn-call:hover {
     background: #1e293b;
     color: #ffffff;
+}
+
+.sheet-btn-call.is-disabled {
+    background: #f1f5f9;
+    color: #94a3b8;
+    border: 1px solid #e2e8f0;
+    cursor: not-allowed;
+    pointer-events: none;
 }
 
 /* Mobile 2-Column Responsive Layout */
@@ -2821,7 +2866,7 @@ dialog.mobile-bottom-sheet::backdrop {
         border-radius: 6px;
     }
 
-    .fk-btn-whatsapp {
+    .fk-btn-whatsapp, .fk-btn-out-of-stock {
         font-size: 0.75rem !important;
         padding: 7px 6px !important;
         border-radius: 6px;
@@ -2868,7 +2913,7 @@ dialog.mobile-bottom-sheet::backdrop {
         font-size: 1.05rem !important;
     }
 
-    .fk-btn-specs, .fk-btn-whatsapp {
+    .fk-btn-specs, .fk-btn-whatsapp, .fk-btn-out-of-stock {
         font-size: 0.7rem !important;
         padding: 6px 4px !important;
     }

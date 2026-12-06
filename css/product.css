@@ -252,6 +252,28 @@
     color: #ffffff;
 }
 
+.fk-btn-buy-wa.is-disabled,
+.fk-btn-buy-wa.is-disabled:hover {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.fk-btn-call-store.is-disabled,
+.fk-btn-call-store.is-disabled:hover {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
 /* Flipkart Trust Badges - Hidden */
 .fk-trust-strip {
     display: none !important;
@@ -758,6 +780,23 @@
     font-weight: 700;
     text-decoration: none;
     box-shadow: 0 2px 8px rgba(37, 211, 102, 0.4);
+}
+
+.fk-mobile-btn-call.is-disabled {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.fk-mobile-btn-wa.is-disabled {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    box-shadow: none;
+    cursor: not-allowed;
+    pointer-events: none;
 }
 
 /* Responsive Breakpoints */

@@ -250,6 +250,7 @@ Please confirm availability for Gajuwaka pickup / delivery.`);
             const cardImg = imageList[0] || 'images/category-cases-v2.png';
 
             const offerTag = (product.specs && product.specs.offer_tag) || product.offer_tag || '';
+            const isOutOfStock = product.stock_status === 'out_of_stock';
 
             const highlightsList = Array.isArray(product.highlights) 
                 ? product.highlights.slice(0, 2).map(h => `<li><i class="fa-solid fa-circle-check"></i> ${h}</li>`).join('') 
@@ -296,17 +297,29 @@ Please confirm availability for Gajuwaka pickup / delivery.`);
                             ` : ''}
                         </div>
 
-                        <div class="fk-stock-pill">
-                            <i class="fa-solid fa-store"></i> In Stock • Gajuwaka Store
-                        </div>
+                        ${isOutOfStock ? `
+                            <div class="fk-stock-pill is-out">
+                                <i class="fa-solid fa-circle-xmark"></i> Out of Stock
+                            </div>
+                        ` : `
+                            <div class="fk-stock-pill">
+                                <i class="fa-solid fa-store"></i> In Stock • Gajuwaka Store
+                            </div>
+                        `}
 
                         <div class="fk-card-actions">
                             <button type="button" class="fk-btn-specs" onclick="window.mkartCatalog.openQuickSheet('${product.id}')" title="Quick View">
                                 <i class="fa-solid fa-eye"></i> Quick View
                             </button>
-                            <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-btn-whatsapp" title="Instant Order via WhatsApp">
-                                <i class="fa-brands fa-whatsapp"></i> Order Now
-                            </a>
+                            ${isOutOfStock ? `
+                                <button type="button" class="fk-btn-out-of-stock" disabled aria-disabled="true" title="Currently Out of Stock">
+                                    <i class="fa-solid fa-ban"></i> Out of Stock
+                                </button>
+                            ` : `
+                                <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-btn-whatsapp" title="Instant Order via WhatsApp">
+                                    <i class="fa-brands fa-whatsapp"></i> Order Now
+                                </a>
+                            `}
                         </div>
                     </div>
                 </article>
@@ -356,6 +369,7 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
 
         const mainImage = imageList[0];
         const offerTag = (product.specs && product.specs.offer_tag) || product.offer_tag || '';
+        const isOutOfStock = product.stock_status === 'out_of_stock';
         const highlights = Array.isArray(product.highlights) && product.highlights.length > 0
             ? product.highlights.slice(0, 3)
             : [];
@@ -412,19 +426,37 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
             ` : ''}
 
             <!-- Store Stock Pill -->
-            <div style="font-size: 0.8rem; font-weight: 700; color: #16a34a; display: flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-store"></i> In Stock • Gajuwaka Main Road Shop (Ready for Pickup)
-            </div>
+            ${isOutOfStock ? `
+                <div style="font-size: 0.8rem; font-weight: 700; color: #dc2626; display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-circle-xmark"></i> Out of Stock • Currently Unavailable
+                </div>
+            ` : `
+                <div style="font-size: 0.8rem; font-weight: 700; color: #16a34a; display: flex; align-items: center; gap: 6px;">
+                    <i class="fa-solid fa-store"></i> In Stock • Gajuwaka Main Road Shop (Ready for Pickup)
+                </div>
+            `}
 
             <!-- Sheet Bottom Action Buttons -->
             <div class="sheet-actions-wrapper">
-                <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="sheet-btn-buy-wa">
-                    <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> ORDER NOW
-                </a>
-                <div class="sheet-secondary-row">
-                    <a href="tel:+919966258855" class="sheet-btn-call">
-                        <i class="fa-solid fa-phone"></i> Call Store
+                ${isOutOfStock ? `
+                    <button type="button" class="sheet-btn-out-of-stock" disabled aria-disabled="true">
+                        <i class="fa-solid fa-ban" style="font-size: 1.1rem;"></i> OUT OF STOCK
+                    </button>
+                ` : `
+                    <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="sheet-btn-buy-wa">
+                        <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> ORDER NOW
                     </a>
+                `}
+                <div class="sheet-secondary-row">
+                    ${isOutOfStock ? `
+                        <button type="button" class="sheet-btn-call is-disabled" disabled aria-disabled="true">
+                            <i class="fa-solid fa-phone-slash"></i> Unavailable
+                        </button>
+                    ` : `
+                        <a href="tel:+919966258855" class="sheet-btn-call">
+                            <i class="fa-solid fa-phone"></i> Call Store
+                        </a>
+                    `}
                     <a href="${detailUrl}" target="_blank" class="sheet-btn-view-full">
                         Full Specs <i class="fa-solid fa-arrow-right"></i>
                     </a>

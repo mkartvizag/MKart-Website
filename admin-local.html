@@ -66,9 +66,11 @@
         .settings-card h3 { font-size: 1.15rem; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; font-weight: 800; }
         
         .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 12px; }
-        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
         .form-group label { font-size: 0.85rem; font-weight: 700; color: var(--text-muted); }
         .form-control {
+            width: 100%;
+            max-width: 100%;
             padding: 10px 14px;
             border: 1px solid var(--border);
             border-radius: 8px;
@@ -76,6 +78,7 @@
             outline: none;
             transition: all 0.2s;
             background: #fff;
+            text-overflow: ellipsis;
         }
         .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(230,0,0,0.1); }
 
@@ -420,6 +423,8 @@
             border-radius: 12px;
             padding: 14px 16px;
             transition: all 0.25s ease;
+            min-width: 0;
+            overflow: hidden;
         }
         .trending-slot-card.is-active-slot {
             border-color: #e60000;
@@ -1063,7 +1068,7 @@
             <button id="mobileInstallAppBtn" type="button" class="btn btn-outline" onclick="installAdminApp()" style="display: inline-flex; align-items: center; gap: 6px; border-color: #e60000; color: #e60000; background: #fff5f5;" title="Install MKart Admin App">
                 <i class="fa-solid fa-mobile-screen-button"></i> Install App
             </button>
-            <a href="http://localhost:3000" target="_blank" class="btn btn-outline desktop-only-btn" title="Open Store">
+            <a href="index.html" target="_blank" class="btn btn-outline desktop-only-btn" title="Open Store">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i> Store
             </a>
             <button id="sitemapBtn" class="btn btn-outline desktop-only-btn" title="Generate Google Sitemap (sitemap.xml) for all products">
@@ -1141,7 +1146,7 @@
                         <button type="button" class="btn btn-primary" onclick="saveTrendingShowcase()">
                             <i class="fa-solid fa-floppy-disk"></i> Save Trending to Supabase
                         </button>
-                        <a href="http://localhost:3000" target="_blank" class="btn btn-outline" title="Open Store to see live slider">
+                        <a href="index.html" target="_blank" class="btn btn-outline" title="Open Store to see live slider">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i> Live Store
                         </a>
                     </div>
@@ -1430,7 +1435,7 @@
 
                     <div class="form-group" style="margin-top: 18px;">
                         <label>Key Features / Highlights (comma-separated)</label>
-                        <input type="text" id="npHighlights" class="form-control" placeholder="Fast 65W GaN, Overheat protection, 6 Months store warranty">
+                        <input type="text" id="npHighlights" class="form-control" placeholder="Fast 65W GaN, Overheat protection, Compact design">
                     </div>
 
                     <div class="form-group" style="margin-top: 14px;">
@@ -1488,7 +1493,7 @@
                                     </label>
                                     <span id="npMetaDescCount" class="seo-char-counter seo-char-good">0 / 160 chars</span>
                                 </div>
-                                <textarea id="npMetaDesc" class="form-control" rows="2" placeholder="e.g. Buy genuine 65W GaN Fast Charger at lowest wholesale & retail price at MKart Gajuwaka, Visakhapatnam. Store pickup, 6 months warranty, 1-click WhatsApp order." oninput="updateSeoPreview('np')" required></textarea>
+                                <textarea id="npMetaDesc" class="form-control" rows="2" placeholder="e.g. Buy genuine 65W GaN Fast Charger at lowest wholesale & retail price at MKart Gajuwaka, Visakhapatnam. Store pickup, in-store testing, 1-click WhatsApp order." oninput="updateSeoPreview('np')" required></textarea>
                             </div>
 
                             <!-- Focus SEO Keywords -->
@@ -1603,7 +1608,7 @@
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('backupBtn').click()">
                         <i class="fa-solid fa-download"></i> Download Products JSON Backup
                     </button>
-                    <a href="http://localhost:3000" target="_blank" class="btn btn-outline">
+                    <a href="index.html" target="_blank" class="btn btn-outline">
                         <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Live Customer Store
                     </a>
                 </div>
@@ -2097,44 +2102,70 @@
         let adminPreviewIndex = 0;
         let activeTrendingSlotsData = [];
 
-        async function populateTrendingSlots() {
-            // Build options list for all 4 slots
-            const defaultSlot1Id = 'mk-gd-05'; // Mini printer
-            const defaultSlot2Id = 'mk-ch-02'; // 65W charger
-            const defaultSlot3Id = 'mk-sw-06'; // Smartwatch
-            const defaultSlot4Id = 'mk-cs-01'; // MagSafe case
+        function isProductAvailable(p) {
+            return Boolean(p && p.stock_status !== 'out_of_stock');
+        }
+
+        function getAvailableProducts() {
+            return products.filter(isProductAvailable);
+        }
+
+        function refreshTrendingDropdowns(preserveSelection = true) {
+            const availableProducts = getAvailableProducts();
+            const availableIds = new Set(availableProducts.map(p => p.id));
 
             for (let s = 1; s <= 4; s++) {
                 const sel = document.getElementById(`tsProduct${s}`);
                 if (!sel) continue;
-                const prevVal = sel.value;
-                sel.innerHTML = (s === 1) 
-                    ? `<option value="">-- Choose Product for Slot 1 * --</option>`
+                const prevVal = preserveSelection ? sel.value : '';
+
+                sel.innerHTML = (s === 1)
+                    ? `<option value="">${availableProducts.length ? `-- Choose Available Product (${availableProducts.length}) * --` : '-- No Available Products in Stock --'}</option>`
                     : `<option value="">-- [None / Empty] --</option>`;
 
-                products.forEach(p => {
+                availableProducts.forEach(p => {
                     const opt = document.createElement('option');
                     opt.value = p.id;
-                    opt.textContent = `${p.title} (₹${p.selling_price}) - [${p.category}]`;
+                    const priceText = Number(p.selling_price || 0).toLocaleString('en-IN');
+                    opt.textContent = `${p.title} (₹${priceText}) - [${p.category || 'Accessories'}]`;
                     sel.appendChild(opt);
                 });
 
-                if (prevVal) sel.value = prevVal;
+                if (preserveSelection && prevVal && availableIds.has(prevVal)) {
+                    sel.value = prevVal;
+                } else {
+                    sel.value = '';
+                }
             }
 
-            // Determine initial values:
-            // Check Supabase products first
-            const sbTrending = products.filter(p => p.specs && p.specs.is_trending)
-                                       .sort((a, b) => (a.specs.trending_rank || 99) - (b.specs.trending_rank || 99));
+            if (preserveSelection) {
+                refreshAdminTrendingSlotsData();
+            }
+        }
+
+        async function populateTrendingSlots() {
+            const availableProducts = getAvailableProducts();
+            const availableIds = new Set(availableProducts.map(p => p.id));
+
+            refreshTrendingDropdowns(false);
+
+            // Reset slot fields cleanly before populating active trending config
+            for (let s = 1; s <= 4; s++) {
+                const bInp = document.getElementById(`tsBadge${s}`);
+                const vInp = document.getElementById(`tsVideo${s}`);
+                if (bInp) bInp.value = s === 1 ? "Today's Trending Gadget" : '';
+                if (vInp) vInp.value = '';
+            }
+
+            // Determine initial values from available Supabase trending products first
+            const sbTrending = availableProducts
+                .filter(p => p.specs && p.specs.is_trending)
+                .sort((a, b) => (a.specs.trending_rank || 99) - (b.specs.trending_rank || 99));
 
             if (sbTrending.length > 0) {
-                for (let i = 0; i < 4; i++) {
-                    const slotNum = i + 1;
-                    const p = sbTrending[i];
-                    if (p) {
-                        setSlotValues(slotNum, p.id, p.specs.trending_badge || '', p.specs.video_url || '');
-                    }
-                }
+                sbTrending.slice(0, 4).forEach((p, i) => {
+                    setSlotValues(i + 1, p.id, p.specs.trending_badge || '', p.specs.video_url || '', availableIds);
+                });
             } else {
                 // Check localStorage or data/trending.json
                 let localCfg = null;
@@ -2150,16 +2181,29 @@
                     } catch (e) {}
                 }
 
+                let assigned = false;
                 if (localCfg && localCfg.length) {
                     localCfg.forEach(cfg => {
-                        setSlotValues(cfg.slot, cfg.product_id, cfg.badge_text, cfg.video_url);
+                        if (cfg.product_id && availableIds.has(cfg.product_id)) {
+                            setSlotValues(cfg.slot, cfg.product_id, cfg.badge_text, cfg.video_url, availableIds);
+                            assigned = true;
+                        }
                     });
-                } else {
-                    // Default fallback assignments
-                    setSlotValues(1, defaultSlot1Id, "Today's Trending Gadget", "https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==");
-                    setSlotValues(2, defaultSlot2Id, "⚡ 65W GaN Fast Charger", "https://www.instagram.com/reel/DbvZprNiFGD/");
-                    setSlotValues(3, defaultSlot3Id, "⌚ Smart Watch Ultra 2", "https://instagram.com/mkartvizag");
-                    setSlotValues(4, defaultSlot4Id, "🛡️ MagSafe Frosted Case", "https://instagram.com/mkartvizag");
+                }
+
+                if (!assigned && availableProducts.length > 0) {
+                    // Fallback: assign up to top 4 available products
+                    const fallbackDefaults = [
+                        { id: 'mk-gd-05', badge: "Today's Trending Gadget", video: "https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" },
+                        { id: 'mk-ch-02', badge: "⚡ 65W GaN Fast Charger", video: "https://www.instagram.com/reel/DbvZprNiFGD/" },
+                        { id: 'mk-sw-06', badge: "⌚ Smart Watch Ultra 2", video: "https://instagram.com/mkartvizag" },
+                        { id: 'mk-cs-01', badge: "🛡️ MagSafe Frosted Case", video: "https://instagram.com/mkartvizag" }
+                    ];
+                    fallbackDefaults.forEach((def, idx) => {
+                        if (availableIds.has(def.id)) {
+                            setSlotValues(idx + 1, def.id, def.badge, def.video, availableIds);
+                        }
+                    });
                 }
             }
 
@@ -2167,11 +2211,14 @@
             startAdminPreviewAutoRotate();
         }
 
-        function setSlotValues(slot, prodId, badge, video) {
+        function setSlotValues(slot, prodId, badge, video, availableIds = null) {
             const pSel = document.getElementById(`tsProduct${slot}`);
             const bInp = document.getElementById(`tsBadge${slot}`);
             const vInp = document.getElementById(`tsVideo${slot}`);
-            if (pSel && prodId) pSel.value = prodId;
+            const isValid = prodId && (availableIds ? availableIds.has(prodId) : isProductAvailable(products.find(p => p.id === prodId)));
+            if (!isValid) return;
+
+            if (pSel) pSel.value = prodId;
             if (bInp && badge) bInp.value = badge;
             if (vInp && video) vInp.value = video;
         }
@@ -2185,7 +2232,7 @@
                 const card = document.getElementById(`slotCard${s}`);
 
                 if (prodId) {
-                    const prod = products.find(p => p.id === prodId);
+                    const prod = products.find(p => p.id === prodId && isProductAvailable(p));
                     if (prod) {
                         activeTrendingSlotsData.push({
                             slot: s,
@@ -2194,6 +2241,8 @@
                             video: video || `product.html?id=${encodeURIComponent(prod.id)}`
                         });
                         if (card) card.classList.add('is-active-slot');
+                    } else if (card && s > 1) {
+                        card.classList.remove('is-active-slot');
                     }
                 } else {
                     if (card && s > 1) card.classList.remove('is-active-slot');
@@ -2226,10 +2275,6 @@
         }
 
         function updateAdminMockBanner(index) {
-            if (!activeTrendingSlotsData[index]) return;
-            const item = activeTrendingSlotsData[index];
-            const p = item.product;
-
             const badgeEl = document.getElementById('mockBadgeText');
             const titleEl = document.getElementById('mockProductTitle');
             const priceEl = document.getElementById('mockProductPrice');
@@ -2237,6 +2282,19 @@
             const discEl = document.getElementById('mockProductDiscount');
             const imgEl = document.getElementById('mockSlideImg');
             const slotIdxEl = document.getElementById('adminPreviewSlotIndex');
+
+            if (!activeTrendingSlotsData.length || !activeTrendingSlotsData[index]) {
+                if (badgeEl) badgeEl.textContent = "Today's Trending Gadget";
+                if (titleEl) titleEl.textContent = "Select an available product for Slot 1";
+                if (priceEl) priceEl.textContent = "₹0";
+                if (mrpEl) mrpEl.textContent = "";
+                if (discEl) discEl.style.display = 'none';
+                if (imgEl) imgEl.src = 'images/hero-slider/mini-printer.png';
+                if (slotIdxEl) slotIdxEl.textContent = '0 Slots Active';
+                return;
+            }
+            const item = activeTrendingSlotsData[index];
+            const p = item.product;
 
             if (badgeEl) badgeEl.textContent = item.badge;
             if (titleEl) titleEl.textContent = p.title;
@@ -2252,7 +2310,10 @@
                 discEl.textContent = `${disc}% OFF`;
             }
 
-            const imgUrl = (Array.isArray(p.images) && p.images[0]) || p.image || 'images/hero-slider/mini-printer.png';
+            const imgUrl = (p.specs && Array.isArray(p.specs.images) && p.specs.images[0])
+                || (Array.isArray(p.images) && p.images[0])
+                || p.image
+                || 'images/hero-slider/mini-printer.png';
             if (imgEl) {
                 imgEl.style.opacity = '0';
                 setTimeout(() => {
@@ -2961,7 +3022,7 @@
             if (!title) return 'Buy premium mobile accessories, cases, screen guards, and chargers at lowest price at MKart Gajuwaka, Visakhapatnam.';
             const pStr = price ? ` at special store price ₹${Number(price).toLocaleString('en-IN')}` : '';
             const mrpStr = (mrp && Number(mrp) > Number(price)) ? ` (MRP ₹${Number(mrp).toLocaleString('en-IN')})` : '';
-            return `Buy ${title.trim()}${pStr}${mrpStr} at MKart Gajuwaka, Visakhapatnam. 100% genuine quality, in-store testing, warranty & fast WhatsApp order support.`;
+            return `Buy ${title.trim()}${pStr}${mrpStr} at MKart Gajuwaka, Visakhapatnam. 100% genuine quality, in-store testing & fast WhatsApp order support.`;
         }
 
         function generateDefaultKeywords(title, category, brand) {
@@ -3099,7 +3160,10 @@
             // Pack images, offer_tag, and SEO settings inside JSONB specs
             const specsObj = {
                 "Brand": brand,
-                "Warranty": "6 Months Store Warranty",
+                "Warranty": "No Warranty",
+                "Exchange Policy": "No Exchange",
+                "Return Policy": "No Return",
+                "Refund Policy": "No Refund",
                 "images": images,
                 "seo": {
                     "slug": slugVal,
@@ -3141,6 +3205,7 @@
 
             products.unshift(localProd);
             renderTable();
+            refreshTrendingDropdowns(true);
 
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (url) {
@@ -3275,6 +3340,10 @@
 
             // Pack multiple images, offer_tag, and SEO settings inside JSONB specs
             const specsObj = (p.specs && typeof p.specs === 'object') ? { ...p.specs } : {};
+            specsObj['Warranty'] = 'No Warranty';
+            specsObj['Exchange Policy'] = 'No Exchange';
+            specsObj['Return Policy'] = 'No Return';
+            specsObj['Refund Policy'] = 'No Refund';
             specsObj.images = images;
             specsObj.seo = {
                 slug: slugVal,
@@ -3286,6 +3355,11 @@
                 specsObj.offer_tag = offer_tag;
             } else {
                 delete specsObj.offer_tag;
+            }
+            if (stock_status === 'out_of_stock') {
+                delete specsObj.is_trending;
+                delete specsObj.trending_rank;
+                delete specsObj.trending_badge;
             }
 
             // Clean payload matching PostgreSQL schema
@@ -3332,6 +3406,7 @@
                                 discount_percent
                             });
                             renderTable();
+                            refreshTrendingDropdowns(true);
                             closeEditModal();
                             showToast(`Updated "${title}" in Supabase with SEO!`);
                             return;
@@ -3362,6 +3437,7 @@
                 discount_percent
             });
             renderTable();
+            refreshTrendingDropdowns(true);
             closeEditModal();
             showToast(`Updated locally!`);
         }
@@ -3374,6 +3450,7 @@
 
             products = products.filter(p => p.id !== id);
             renderTable();
+            refreshTrendingDropdowns(true);
 
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (url) {
@@ -3567,6 +3644,10 @@
             };
             const activeBtn = document.getElementById(activeMap[tabKey]);
             if (activeBtn) activeBtn.classList.add('active');
+
+            if (tabKey === 'trending') {
+                refreshTrendingDropdowns(true);
+            }
         }
 
         // ====================================================================

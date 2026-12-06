@@ -106,8 +106,11 @@
         buildItems(products, trendingConfig) {
             if (!products || !products.length) return;
 
-            // Check if products have specs.is_trending or specs.trending_rank
-            const supabaseTrending = products
+            const availableProducts = products.filter(p => p && p.stock_status !== 'out_of_stock');
+            if (!availableProducts.length) return;
+
+            // Check if available products have specs.is_trending or specs.trending_rank
+            const supabaseTrending = availableProducts
                 .filter(p => p.specs && (p.specs.is_trending === true || p.specs.trending_rank > 0))
                 .sort((a, b) => (a.specs.trending_rank || 99) - (b.specs.trending_rank || 99));
 
@@ -120,17 +123,22 @@
                     video: (p.specs && p.specs.video_url) || "https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA=="
                 }));
             } else if (trendingConfig && trendingConfig.length > 0) {
-                resolved = trendingConfig.slice(0, 4).map(cfg => {
-                    const p = products.find(item => item.id === cfg.product_id) || products[0];
-                    return {
-                        product: p,
-                        badge: cfg.badge_text || "Today's Trending Gadget",
-                        video: cfg.video_url || "https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA=="
-                    };
-                });
-            } else {
-                // Fallback: top 4 products
-                resolved = products.slice(0, 4).map(p => ({
+                resolved = trendingConfig
+                    .slice(0, 4)
+                    .map(cfg => {
+                        const p = availableProducts.find(item => item.id === cfg.product_id);
+                        return p ? {
+                            product: p,
+                            badge: cfg.badge_text || "Today's Trending Gadget",
+                            video: cfg.video_url || "https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA=="
+                        } : null;
+                    })
+                    .filter(Boolean);
+            }
+
+            if (!resolved.length) {
+                // Fallback: top 4 available products
+                resolved = availableProducts.slice(0, 4).map(p => ({
                     product: p,
                     badge: p.badge ? `🔥 ${p.badge}` : "Today's Trending Gadget",
                     video: "https://instagram.com/mkartvizag"
@@ -149,7 +157,10 @@
             if (this.sliderBox) {
                 this.sliderBox.innerHTML = this.items.map((item, idx) => {
                     const p = item.product;
-                    const imgUrl = (Array.isArray(p.images) && p.images[0]) || p.image || 'images/hero-slider/mini-printer.png';
+                    const imgUrl = (p.specs && Array.isArray(p.specs.images) && p.specs.images[0])
+                        || (Array.isArray(p.images) && p.images[0])
+                        || p.image
+                        || 'images/hero-slider/mini-printer.png';
                     return `<img src="${imgUrl}" class="hero-slide ${idx === 0 ? 'active' : ''}" alt="${p.title}" data-index="${idx}">`;
                 }).join('');
             }
