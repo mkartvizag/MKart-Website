@@ -257,3 +257,40 @@ ON CONFLICT (id) DO UPDATE SET
     specs = EXCLUDED.specs,
     description = EXCLUDED.description,
     updated_at = now();
+
+-- ==============================================================================
+-- CUSTOMER ORDERS TABLE (FOR MOBILE APP & WEB CHECKOUT)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.orders (
+    order_id TEXT PRIMARY KEY,
+    customer_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    delivery_type TEXT NOT NULL,
+    payment_method TEXT NOT NULL,
+    payment_status TEXT NOT NULL,
+    utr_ref TEXT DEFAULT '',
+    order_status TEXT DEFAULT 'Order Placed',
+    total_amount NUMERIC NOT NULL,
+    address_text TEXT NOT NULL,
+    items_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow public order creation') THEN
+        CREATE POLICY "Allow public order creation"
+        ON public.orders
+        FOR INSERT
+        WITH CHECK (true);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow reading orders') THEN
+        CREATE POLICY "Allow reading orders"
+        ON public.orders
+        FOR SELECT
+        USING (true);
+    END IF;
+END $$;

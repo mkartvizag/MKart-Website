@@ -2918,3 +2918,187 @@ dialog.mobile-bottom-sheet::backdrop {
         padding: 6px 4px !important;
     }
 }
+
+/* =========================================
+   MKART MOBILE APP DOWNLOAD BANNER
+   ========================================= */
+.app-download-section {
+    padding: 36px 0;
+    background: #ffffff;
+    border-bottom: 1px solid #edf2f7;
+}
+
+.app-download-banner {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 34px 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-banner-left {
+    flex: 1.25;
+}
+
+.app-pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: rgba(230, 0, 0, 0.18);
+    color: #fca5a5;
+    border: 1px solid rgba(230, 0, 0, 0.45);
+    padding: 5px 12px;
+    border-radius: 99px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    margin-bottom: 12px;
+}
+
+.app-banner-title {
+    font-size: 1.95rem;
+    font-weight: 800;
+    line-height: 1.2;
+    color: #ffffff;
+    margin-bottom: 10px;
+}
+
+.app-banner-subtitle {
+    color: #cbd5e1;
+    font-size: 0.98rem;
+    line-height: 1.55;
+    margin-bottom: 10px;
+}
+
+.app-install-hint {
+    color: #94a3b8;
+    font-size: 0.78rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.app-banner-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 280px;
+}
+
+.app-store-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 18px;
+    border-radius: 14px;
+    text-decoration: none;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.app-btn-android {
+    background: #16a34a;
+    color: #ffffff;
+    box-shadow: 0 8px 20px rgba(22, 163, 74, 0.35);
+    cursor: pointer;
+}
+
+.app-btn-android:hover {
+    background: #15803d;
+    color: #ffffff;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(22, 163, 74, 0.45);
+}
+
+.app-btn-android > i.fa-android {
+    font-size: 2rem;
+}
+
+.app-btn-dl-icon {
+    margin-left: auto;
+    font-size: 1.05rem;
+    opacity: 0.9;
+}
+
+.app-btn-ios {
+    background: rgba(255, 255, 255, 0.08);
+    color: #e2e8f0;
+    border: 1px dashed rgba(255, 255, 255, 0.28);
+    cursor: default;
+}
+
+.app-btn-ios > i.fa-apple {
+    font-size: 1.9rem;
+    color: #cbd5e1;
+}
+
+.app-btn-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.app-btn-sub {
+    font-size: 0.7rem;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.app-btn-main {
+    font-size: 1.02rem;
+    font-weight: 800;
+}
+
+.app-soon-badge {
+    margin-left: auto;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fde68a;
+    border: 1px solid rgba(253, 230, 138, 0.35);
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 99px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .app-download-section {
+        padding: 20px 0;
+    }
+
+    .app-download-banner {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 22px 18px;
+        gap: 18px;
+        border-radius: 16px;
+        text-align: center;
+    }
+
+    .app-banner-title {
+        font-size: 1.45rem;
+    }
+
+    .app-banner-subtitle {
+        font-size: 0.88rem;
+    }
+
+    .app-install-hint {
+        justify-content: center;
+        font-size: 0.74rem;
+    }
+
+    .app-banner-actions {
+        min-width: 100%;
+    }
+
+    .app-store-btn {
+        text-align: left;
+        padding: 12px 14px;
+    }
+}
