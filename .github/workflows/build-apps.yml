@@ -1,0 +1,121 @@
+name: Build Android & iOS Apps
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-app/**'
+      - 'ios-app/**'
+      - '.github/workflows/build-apps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK & Run KMP Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Make gradlew executable
+        run: chmod +x android-app/gradlew
+
+      - name: Run shared KMP tests & assemble APK
+        working-directory: android-app
+        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
+
+      - name: Prepare Android artifact
+        run: |
+          mkdir -p dist-android
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk dist-android/MKartStore.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKartStore-android-apk
+          path: dist-android/MKartStore.apk
+
+  build-ios:
+    name: Build iOS App (.ipa)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Make gradlew executable
+        run: chmod +x android-app/gradlew
+
+      - name: Build KMP MKartShared framework & Xcode Release app
+        working-directory: ios-app
+        run: |
+          xcodebuild -project MKartStore.xcodeproj \
+            -scheme MKartStore \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned .ipa for AltStore / Sideloadly / Re-signing
+        working-directory: ios-app
+        run: |
+          mkdir -p dist-ios/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/MKartStore.app dist-ios/Payload/
+          cd dist-ios
+          zip -r MKartStore-ios.ipa Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MKartStore-ios-ipa
+          path: ios-app/dist-ios/MKartStore-ios.ipa
+
+  publish-release:
+    name: Publish Apps to GitHub Release
+    needs: [ build-android, build-ios ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: MKartStore-android-apk
+          path: release-assets
+
+      - name: Download iOS IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: MKartStore-ios-ipa
+          path: release-assets
+
+      - name: Create or update v2.0.0 release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: MKart Store v2.0.0 (Android & iOS)
+          make_latest: true
+          body: |
+            Official MKart Mobile Accessories & Gadgets app builds:
+            - **Android**: `MKartStore.apk` (Direct install on Android 8.0+)
+            - **iOS**: `MKartStore-ios.ipa` (Unsigned package for Sideloadly / AltStore / Xcode signing, or install via Safari "Add to Home Screen" from https://mkartvizag.in/)
+          files: |
+            release-assets/MKartStore.apk
+            release-assets/MKartStore-ios.ipa

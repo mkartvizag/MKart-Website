@@ -1,0 +1,167 @@
+package com.mkart.store.shared
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+class AndroidKeyValueStore(context: Context) : KeyValueStore {
+    private val prefs = context.getSharedPreferences("mkart_store_prefs", Context.MODE_PRIVATE)
+    private val helper = StorePreferencesHelper(this)
+
+    override fun getString(key: String, default: String): String {
+        return prefs.getString(key, default) ?: default
+    }
+
+    override fun putString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    fun loadCart(): List<CartItem> = helper.loadCart()
+    fun saveCart(items: List<CartItem>) = helper.saveCart(items)
+
+    fun loadWishlistIds(): Set<String> = helper.loadWishlistIds()
+    fun saveWishlistIds(ids: Set<String>) = helper.saveWishlistIds(ids)
+
+    fun loadAddresses(): List<SavedAddress> = helper.loadAddresses()
+    fun saveAddresses(list: List<SavedAddress>) = helper.saveAddresses(list)
+
+    fun loadLocalOrders(): List<StoreOrder> = helper.loadLocalOrders()
+    fun saveLocalOrders(list: List<StoreOrder>) = helper.saveLocalOrders(list)
+
+    fun loadCachedProducts(): List<StoreProduct> = helper.loadCachedProducts()
+    fun saveCachedProducts(list: List<StoreProduct>) = helper.saveCachedProducts(list)
+
+    fun loadRecentlyViewedIds(): List<String> = helper.loadRecentlyViewedIds()
+    fun saveRecentlyViewedIds(ids: List<String>) = helper.saveRecentlyViewedIds(ids)
+
+    fun loadRecentSearches(): List<String> = helper.loadRecentSearches()
+    fun saveRecentSearches(queries: List<String>) = helper.saveRecentSearches(queries)
+
+    fun loadSelectedPincode(): String = helper.loadSelectedPincode()
+    fun saveSelectedPincode(pincode: String) = helper.saveSelectedPincode(pincode)
+}
+
+class AndroidPlatformActions(private val context: Context) : PlatformActions {
+    override fun callStore() {
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${StoreConfig.STORE_PHONE_E164}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    override fun openMapsToStore() {
+        val q = StoreEngine.urlEncode("MKart Mobile Accessories Gajuwaka Visakhapatnam")
+        openUrl("https://maps.google.com/?q=$q")
+    }
+
+    override fun openUpiApp(upiUri: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override fun openUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    override fun openWhatsApp(message: String) {
+        val encoded = StoreEngine.urlEncode(message)
+        openUrl("https://wa.me/${StoreConfig.WHATSAPP_NUMBER}?text=$encoded")
+    }
+
+    override fun shareText(title: String, text: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        val chooser = Intent.createChooser(sendIntent, title)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(chooser) }
+    }
+}
+
+class AndroidStoreRepository : StoreRepository {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    override suspend fun fetchProducts(): Result<List<StoreProduct>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/products?select=*&order=created_at.desc")
+                .get()
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("HTTP ${response.code}: ${response.message}")
+                }
+                StoreJsonCodec.parseProductsArray(body)
+            }
+        }
+    }
+
+    override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = StoreJsonCodec.buildOrderPayloadJson(order)
+            val request = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/orders")
+                .post(payload.toRequestBody(jsonMedia))
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=minimal")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    error("Cloud order sync skipped (${response.code})")
+                }
+            }
+        }
+    }
+
+    override suspend fun fetchOrdersByPhone(phone: String): Result<List<StoreOrder>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val encodedPhone = StoreEngine.urlEncode(phone.trim())
+            val request = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/orders?phone=eq.$encodedPhone&order=created_at.desc")
+                .get()
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("HTTP ${response.code}: ${response.message}")
+                }
+                StoreJsonCodec.parseOrdersArray(body)
+            }
+        }
+    }
+}

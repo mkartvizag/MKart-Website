@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mkart_red">#FFE60000</color>
+    <color name="mkart_dark">#FF0F172A</color>
+    <color name="mkart_logo_bg">#FF111111</color>
+    <color name="mkart_bg">#FFF5F7FA</color>
+</resources>

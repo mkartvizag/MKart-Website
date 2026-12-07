@@ -23,6 +23,10 @@
     <!-- Favicon & PWA -->
     <link rel="icon" type="image/svg+xml" href="images/favicon.svg">
     <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MKart Store">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#e60000">
     <!-- Custom CSS -->
@@ -232,16 +236,16 @@
             <div class="app-download-banner">
                 <div class="app-banner-left">
                     <div class="app-pill-tag">
-                        <i class="fa-solid fa-mobile-screen-button"></i> MKART OFFICIAL APP
+                        <i class="fa-solid fa-mobile-screen-button"></i> MKART OFFICIAL APPS
                     </div>
                     <h2 class="app-banner-title">
-                        Shop Faster on the <span class="text-red">MKart Android App</span>
+                        Shop Faster on the <span class="text-red">MKart Mobile App</span>
                     </h2>
                     <p class="app-banner-subtitle">
-                        Browse trending gadgets, save wishlist &amp; cart, check 15-min Gajuwaka pickup, and order in 1 tap. Currently available for <strong>Android devices only</strong>.
+                        Browse trending gadgets, save wishlist &amp; cart, check 15-min Gajuwaka pickup, and order in 1 tap &mdash; available for both <strong>Android</strong> and <strong>iPhone / iPad</strong>.
                     </p>
                     <p class="app-install-hint">
-                        <i class="fa-solid fa-shield-halved"></i> Direct APK Download (v1.0) &bull; Allow "Install from this source" when opening the APK on Android.
+                        <i class="fa-solid fa-shield-halved"></i> Android Direct APK (v2.0) &bull; iPhone / iPad Instant Home Screen Install &amp; Native .IPA Package
                     </p>
                 </div>
 
@@ -249,20 +253,20 @@
                     <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-store-btn app-btn-android">
                         <i class="fa-brands fa-android"></i>
                         <div class="app-btn-text">
-                            <span class="app-btn-sub">Download Now (Android Only)</span>
+                            <span class="app-btn-sub">Download Now (Android v2.0)</span>
                             <span class="app-btn-main">Get Android App (.APK)</span>
                         </div>
                         <i class="fa-solid fa-download app-btn-dl-icon"></i>
                     </a>
 
-                    <div class="app-store-btn app-btn-ios" aria-label="iOS App Coming Soon">
+                    <button type="button" id="openIosInstallBtn" class="app-store-btn app-btn-ios app-btn-ios-active" aria-label="Download and Install iOS App">
                         <i class="fa-brands fa-apple"></i>
-                        <div class="app-btn-text">
+                        <span class="app-btn-text">
                             <span class="app-btn-sub">Apple iPhone / iPad</span>
-                            <span class="app-btn-main">iOS App</span>
-                        </div>
-                        <span class="app-soon-badge">COMING SOON</span>
-                    </div>
+                            <span class="app-btn-main">Get iOS App</span>
+                        </span>
+                        <span class="app-install-badge">INSTALL</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -511,7 +515,7 @@
                 <ul>
                     <li><a href="#home">Home</a></li>
                     <li><a href="#catalog">Catalog</a></li>
-                    <li><a href="#download-app">Download App (Android)</a></li>
+                    <li><a href="#download-app">Download App (Android &amp; iOS)</a></li>
                     <li><a href="#visit">Visit Us</a></li>
                 </ul>
             </div>
@@ -549,6 +553,82 @@
             </div>
             <div id="sheetDynamicContent" class="sheet-body">
                 <!-- Dynamically populated via js/products.js -->
+            </div>
+        </div>
+    </dialog>
+
+    <!-- iOS App Download & Install Modal -->
+    <dialog id="iosInstallModal" class="ios-install-modal" closedby="any" aria-labelledby="iosModalTitle">
+        <div class="ios-modal-card">
+            <div class="ios-modal-header">
+                <div class="ios-modal-brand">
+                    <img src="images/icon-192.png" alt="MKart Store Icon" class="ios-modal-icon">
+                    <div>
+                        <h3 id="iosModalTitle" class="ios-modal-title">MKart iOS App</h3>
+                        <p class="ios-modal-subtitle">iPhone &amp; iPad &bull; v2.0.0</p>
+                    </div>
+                </div>
+                <button type="button" id="closeIosModalBtn" class="ios-modal-close" aria-label="Close iOS install dialog">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div id="iosBrowserStatus" class="ios-browser-status">
+                <i class="fa-brands fa-apple"></i>
+                <span>Install <strong>MKart Store</strong> directly on your iPhone or iPad Home Screen — no App Store wait needed.</span>
+            </div>
+
+            <div class="ios-install-section">
+                <div class="ios-section-label">
+                    <span class="ios-step-badge">RECOMMENDED</span>
+                    <span>Instant Install on iPhone / iPad (10 Seconds)</span>
+                </div>
+                <ol class="ios-steps-list">
+                    <li>
+                        <span class="ios-step-num">1</span>
+                        <div>
+                            <strong>Open in Safari</strong>
+                            <p>Make sure you open <strong>mkartvizag.in</strong> in Apple <strong>Safari</strong> (not inside Instagram or WhatsApp browser).</p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="ios-step-num">2</span>
+                        <div>
+                            <strong>Tap the Share Icon</strong>
+                            <p>Tap <i class="fa-solid fa-arrow-up-from-bracket"></i> at the bottom toolbar of Safari.</p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="ios-step-num">3</span>
+                        <div>
+                            <strong>Tap &ldquo;Add to Home Screen&rdquo; &rarr; &ldquo;Add&rdquo;</strong>
+                            <p>The MKart app icon appears on your Home Screen and launches full-screen.</p>
+                        </div>
+                    </li>
+                </ol>
+                <button type="button" id="copyIosUrlBtn" class="ios-copy-btn">
+                    <i class="fa-regular fa-copy"></i> Copy Website Link for Safari
+                </button>
+            </div>
+
+            <div class="ios-ipa-section">
+                <div class="ios-section-label">
+                    <span class="ios-step-badge ios-step-badge-dark">NATIVE SWIFTUI .IPA</span>
+                    <span>Direct Package Download (Sideloadly / AltStore / Xcode)</span>
+                </div>
+                <p class="ios-ipa-note">
+                    Download the native SwiftUI + KMP <code>.ipa</code> package built on GitHub for sideloading on iOS devices via AltStore, Sideloadly, or Xcode signing.
+                </p>
+                <div class="ios-ipa-actions">
+                    <a href="https://github.com/mkartvizag/MKart-Website/releases/latest/download/MKartStore-ios.ipa" target="_blank" rel="noopener" class="ios-ipa-download-btn">
+                        <i class="fa-brands fa-apple"></i>
+                        <span>Download iOS App (.IPA)</span>
+                        <i class="fa-solid fa-download"></i>
+                    </a>
+                    <a href="https://github.com/mkartvizag/MKart-Website/releases" target="_blank" rel="noopener" class="ios-release-link">
+                        View All GitHub Releases (Android APK &amp; iOS IPA) <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                    </a>
+                </div>
             </div>
         </div>
     </dialog>

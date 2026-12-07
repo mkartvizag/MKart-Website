@@ -119,4 +119,64 @@ document.addEventListener('DOMContentLoaded', () => {
             console.log('SW registration note:', err);
         });
     }
+
+    // 8. iOS App Install Modal
+    const iosInstallModal = document.getElementById('iosInstallModal');
+    const openIosInstallBtn = document.getElementById('openIosInstallBtn');
+    const closeIosModalBtn = document.getElementById('closeIosModalBtn');
+    const copyIosUrlBtn = document.getElementById('copyIosUrlBtn');
+    const iosBrowserStatus = document.getElementById('iosBrowserStatus');
+
+    if (iosInstallModal && openIosInstallBtn) {
+        openIosInstallBtn.addEventListener('click', () => {
+            if (iosBrowserStatus) {
+                const ua = navigator.userAgent || '';
+                const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                const isInApp = /Instagram|FBAN|FBAV|WhatsApp/i.test(ua);
+                const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua) && !isInApp;
+
+                if (isIos && isInApp) {
+                    iosBrowserStatus.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#e60000;"></i><span>You are in an in-app browser. Copy this link and open it in <strong>Safari</strong> to install MKart on your Home Screen.</span>';
+                } else if (isIos && isSafari) {
+                    iosBrowserStatus.innerHTML = '<i class="fa-brands fa-safari" style="color:#0284c7;"></i><span>You are on <strong>iPhone/iPad Safari</strong>! Tap <strong>Share</strong> below &rarr; <strong>Add to Home Screen</strong> to install right now.</span>';
+                } else if (isIos) {
+                    iosBrowserStatus.innerHTML = '<i class="fa-brands fa-apple"></i><span>Open this page in <strong>Safari</strong> to add MKart Store to your Home Screen, or download the <strong>.IPA</strong> package below.</span>';
+                } else {
+                    iosBrowserStatus.innerHTML = '<i class="fa-brands fa-apple"></i><span>Open <strong>mkartvizag.in</strong> on your iPhone or iPad in Safari to install instantly, or download the <strong>.IPA</strong> package below.</span>';
+                }
+            }
+
+            if (typeof iosInstallModal.showModal === 'function') {
+                iosInstallModal.showModal();
+            } else {
+                iosInstallModal.setAttribute('open', 'open');
+            }
+        });
+
+        if (closeIosModalBtn) {
+            closeIosModalBtn.addEventListener('click', () => {
+                iosInstallModal.close();
+            });
+        }
+
+        iosInstallModal.addEventListener('click', (e) => {
+            if (e.target === iosInstallModal) {
+                iosInstallModal.close();
+            }
+        });
+
+        if (copyIosUrlBtn) {
+            copyIosUrlBtn.addEventListener('click', () => {
+                const urlToCopy = window.location.origin + window.location.pathname;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(urlToCopy).then(() => {
+                        copyIosUrlBtn.innerHTML = '<i class="fa-solid fa-check"></i> Link Copied! Paste in Safari';
+                        setTimeout(() => {
+                            copyIosUrlBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy Website Link for Safari';
+                        }, 2500);
+                    }).catch(() => {});
+                }
+            });
+        }
+    }
 });

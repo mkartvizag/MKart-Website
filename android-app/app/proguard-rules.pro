@@ -1,0 +1,5 @@
+-keep class com.mkart.store.shared.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-dontwarn okhttp3.**
+-dontwarn okio.**

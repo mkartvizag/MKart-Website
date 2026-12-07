@@ -1,0 +1,23 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/caches/
+.idea/workspace.xml
+.idea/deviceManager.xml
+.idea/*.iml.bak
+
+# Android / Gradle / KMP build outputs
+android-app/.gradle/
+android-app/.kotlin/
+android-app/local.properties
+android-app/**/build/
+android-app/captures/
+*.jks
+*.keystore
+
+# Xcode / iOS build outputs
+ios-app/build/
+ios-app/DerivedData/
+ios-app/*.xcarchive
+ios-app/MKartStore.xcodeproj/xcuserdata/
+ios-app/MKartStore.xcodeproj/project.xcworkspace/xcuserdata/

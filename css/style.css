@@ -3031,9 +3031,31 @@ dialog.mobile-bottom-sheet::backdrop {
     cursor: default;
 }
 
+.app-btn-ios-active {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+}
+
+.app-btn-ios-active:hover {
+    background: #f8fafc;
+    color: #0f172a;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.35);
+}
+
 .app-btn-ios > i.fa-apple {
     font-size: 1.9rem;
     color: #cbd5e1;
+}
+
+.app-btn-ios-active > i.fa-apple {
+    color: #0f172a;
 }
 
 .app-btn-text {
@@ -3064,6 +3086,270 @@ dialog.mobile-bottom-sheet::backdrop {
     border-radius: 99px;
     letter-spacing: 0.5px;
     white-space: nowrap;
+}
+
+.app-install-badge {
+    margin-left: auto;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 99px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+/* iOS Install Modal */
+.ios-install-modal {
+    border: none;
+    padding: 0;
+    background: transparent;
+    max-width: 480px;
+    width: calc(100% - 28px);
+    margin: auto;
+    border-radius: 22px;
+    overflow: visible;
+}
+
+.ios-install-modal::backdrop {
+    background: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(4px);
+}
+
+.ios-modal-card {
+    background: #ffffff;
+    border-radius: 22px;
+    padding: 22px;
+    box-shadow: 0 24px 50px rgba(15, 23, 42, 0.32);
+    color: #0f172a;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.ios-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.ios-modal-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ios-modal-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 13px;
+    object-fit: cover;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.1);
+}
+
+.ios-modal-title {
+    font-size: 1.15rem;
+    font-weight: 800;
+    margin: 0;
+    color: #0f172a;
+}
+
+.ios-modal-subtitle {
+    font-size: 0.78rem;
+    color: #64748b;
+    margin: 2px 0 0;
+    font-weight: 600;
+}
+
+.ios-modal-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ios-modal-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.ios-browser-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    color: #334155;
+    margin-bottom: 14px;
+    line-height: 1.4;
+}
+
+.ios-browser-status i {
+    font-size: 1.25rem;
+    color: #0f172a;
+    flex-shrink: 0;
+}
+
+.ios-install-section {
+    background: #fff5f5;
+    border: 1px solid #fecaca;
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 14px;
+}
+
+.ios-section-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 10px;
+}
+
+.ios-step-badge {
+    background: #e60000;
+    color: #ffffff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 99px;
+    letter-spacing: 0.5px;
+}
+
+.ios-step-badge-dark {
+    background: #0f172a;
+}
+
+.ios-steps-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.ios-steps-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 9px 10px;
+    border: 1px solid #fee2e2;
+}
+
+.ios-step-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #e60000;
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.ios-steps-list li strong {
+    display: block;
+    font-size: 0.84rem;
+    color: #0f172a;
+}
+
+.ios-steps-list li p {
+    margin: 2px 0 0;
+    font-size: 0.76rem;
+    color: #475569;
+    line-height: 1.35;
+}
+
+.ios-copy-btn {
+    width: 100%;
+    border: 1px solid #e60000;
+    background: #ffffff;
+    color: #e60000;
+    font-weight: 700;
+    font-size: 0.84rem;
+    padding: 9px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-family: inherit;
+}
+
+.ios-copy-btn:hover {
+    background: #fef2f2;
+}
+
+.ios-ipa-section {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 14px;
+}
+
+.ios-ipa-note {
+    font-size: 0.76rem;
+    color: #475569;
+    line-height: 1.45;
+    margin: 0 0 10px;
+}
+
+.ios-ipa-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ios-ipa-download-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: #0f172a;
+    color: #ffffff;
+    text-decoration: none;
+    font-weight: 800;
+    font-size: 0.88rem;
+    padding: 11px 14px;
+    border-radius: 12px;
+    transition: background 0.2s ease;
+}
+
+.ios-ipa-download-btn:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+
+.ios-release-link {
+    text-align: center;
+    font-size: 0.75rem;
+    color: #475569;
+    text-decoration: underline;
+    font-weight: 600;
 }
 
 @media (max-width: 768px) {

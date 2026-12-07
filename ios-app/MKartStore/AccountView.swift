@@ -1,0 +1,527 @@
+import SwiftUI
+import MKartShared
+
+struct AccountView: View {
+    @EnvironmentObject var viewModel: MKartStoreViewModel
+    @State private var selectedSubTab = 0
+    @State private var phoneLookupInput = ""
+    @State private var showAddressEditor = false
+    @State private var editingAddress: SavedAddress? = nil
+    @State private var pendingDeleteAddress: SavedAddress? = nil
+
+    private var mergedOrders: [StoreOrder] {
+        var seen = Set<String>()
+        var result: [StoreOrder] = []
+        for order in viewModel.localOrders + viewModel.cloudOrders {
+            if !seen.contains(order.orderId) {
+                seen.insert(order.orderId)
+                result.append(order)
+            }
+        }
+        return result
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                // 1. Store Header & Stats
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        Image("MKartLogo")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 44, height: 44)
+                            .cornerRadius(12)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(StoreConfig.shared.STORE_NAME)
+                                .font(.system(size: 15, weight: .heavy))
+                                .foregroundColor(.white)
+                            Text(StoreConfig.shared.STORE_TIMINGS)
+                                .font(.system(size: 11))
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                        Spacer()
+                    }
+
+                    HStack(spacing: 8) {
+                        statBadge("Orders", "\(mergedOrders.count)") { selectedSubTab = 0 }
+                        statBadge("Wishlist", "\(viewModel.wishlistProducts.count)") { selectedSubTab = 1 }
+                        statBadge("Addresses", "\(viewModel.savedAddresses.count)") { selectedSubTab = 2 }
+                    }
+                }
+                .padding(16)
+                .background(
+                    LinearGradient(
+                        colors: [.mkartDark, Color(red: 30/255, green: 41/255, blue: 59/255)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .cornerRadius(16)
+
+                // 2. Sub-tabs
+                HStack(spacing: 8) {
+                    subTabButton("Orders (\(mergedOrders.count))", index: 0)
+                    subTabButton("Wishlist (\(viewModel.wishlistProducts.count))", index: 1)
+                    subTabButton("Addresses (\(viewModel.savedAddresses.count))", index: 2)
+                }
+
+                // 3. Sub-tab Content
+                if selectedSubTab == 0 {
+                    ordersSection
+                } else if selectedSubTab == 1 {
+                    wishlistSection
+                } else {
+                    addressesSection
+                }
+
+                // 4. Recently Viewed Products Rail (Moved from Home!)
+                if !viewModel.recentlyViewedProducts.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .foregroundColor(.mkartMuted)
+                            Text("Recently Viewed")
+                                .font(.system(size: 15, weight: .heavy))
+                                .foregroundColor(.mkartDark)
+                        }
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(viewModel.recentlyViewedProducts, id: \.id) { product in
+                                    HorizontalProductRailCard(
+                                        product: product,
+                                        inCartQty: viewModel.cartQuantities[product.id] ?? 0,
+                                        onOpenDetail: { viewModel.openProductDetail(product) },
+                                        onAddToCart: { viewModel.addToCart(product) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Gajuwaka Branch Support
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("MKart Gajuwaka Store & Support")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundColor(.mkartDark)
+                    Text(StoreConfig.shared.STORE_ADDRESS)
+                        .font(.system(size: 12))
+                        .foregroundColor(.mkartMuted)
+                    HStack(spacing: 8) {
+                        Button {
+                            viewModel.bridge.actions.callStore()
+                        } label: {
+                            Label("Call", systemImage: "phone.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.mkartBorder))
+                        }
+                        Button {
+                            viewModel.bridge.actions.openWhatsApp(message: "Hi MKart Store! I need help with an accessory/order.")
+                        } label: {
+                            Label("WhatsApp", systemImage: "message.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .background(Color.mkartGreen)
+                                .cornerRadius(10)
+                        }
+                        Button {
+                            viewModel.bridge.actions.openMapsToStore()
+                        } label: {
+                            Label("Maps", systemImage: "map.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.mkartBorder))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color.white)
+                .cornerRadius(14)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+            }
+            .padding(12)
+        }
+        .background(Color.mkartBg)
+        .onAppear {
+            if phoneLookupInput.isEmpty {
+                phoneLookupInput = viewModel.savedAddresses.first?.phone ?? ""
+            }
+        }
+        .sheet(isPresented: $showAddressEditor) {
+            AddressEditorSheet(initialAddress: editingAddress) { saved in
+                viewModel.saveAddress(saved)
+                showAddressEditor = false
+                editingAddress = nil
+            }
+        }
+        .alert("Delete Address?", isPresented: Binding(
+            get: { pendingDeleteAddress != nil },
+            set: { if !$0 { pendingDeleteAddress = nil } }
+        )) {
+            Button("Delete", role: .destructive) {
+                if let addr = pendingDeleteAddress {
+                    viewModel.deleteAddress(addr.id)
+                }
+                pendingDeleteAddress = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteAddress = nil
+            }
+        } message: {
+            if let addr = pendingDeleteAddress {
+                Text("Remove \(addr.fullName) (\(addr.label)) from your saved addresses?")
+            }
+        }
+    }
+
+    private var ordersSection: some View {
+        VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sync Cloud Orders by Phone")
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundColor(.mkartDark)
+                HStack(spacing: 8) {
+                    TextField("10-digit mobile number", text: $phoneLookupInput)
+                        .keyboardType(.phonePad)
+                        .padding(10)
+                        .background(Color.mkartBg)
+                        .cornerRadius(8)
+
+                    Button {
+                        viewModel.lookupOrdersByPhone(phoneLookupInput)
+                    } label: {
+                        if viewModel.isLoadingCloudOrders {
+                            ProgressView()
+                                .tint(.white)
+                                .frame(width: 68, height: 40)
+                        } else {
+                            Text("Find")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 68, height: 40)
+                        }
+                    }
+                    .background(Color.flipkartBlue)
+                    .cornerRadius(10)
+                    .disabled(viewModel.isLoadingCloudOrders)
+                }
+                if let err = viewModel.cloudOrdersError {
+                    Text(err)
+                        .font(.system(size: 11))
+                        .foregroundColor(.mkartRed)
+                }
+            }
+            .padding(12)
+            .background(Color.white)
+            .cornerRadius(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+
+            if mergedOrders.isEmpty {
+                emptyNote("No Orders Yet", "Place an order from your bag or look up past orders using your mobile number above.")
+            } else {
+                ForEach(mergedOrders, id: \.orderId) { order in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Order \(order.orderId)")
+                                .font(.system(size: 14, weight: .heavy))
+                            Spacer()
+                            Text(order.orderStatus)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.mkartGreen)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.mkartGreenBg)
+                                .cornerRadius(6)
+                        }
+                        Text("\(order.createdAtDisplay) • \(order.deliveryType.title)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.mkartMuted)
+                        Divider()
+                        ForEach(order.items, id: \.productId) { item in
+                            Text("• \(item.title) x\(item.quantity) (\(StoreEngine.shared.formatPrice(amount: item.unitPrice * Double(item.quantity))))")
+                                .font(.system(size: 12))
+                                .lineLimit(1)
+                        }
+                        HStack {
+                            Text("Total: \(StoreEngine.shared.formatPrice(amount: order.totalAmount))")
+                                .font(.system(size: 14, weight: .heavy))
+                            Spacer()
+                            Button("WhatsApp Update") {
+                                viewModel.bridge.actions.openWhatsApp(
+                                    message: StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
+                                )
+                            }
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.mkartBorder))
+                        }
+                    }
+                    .padding(14)
+                    .background(Color.white)
+                    .cornerRadius(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+                }
+            }
+        }
+    }
+
+    private var wishlistSection: some View {
+        Group {
+            if viewModel.wishlistProducts.isEmpty {
+                emptyNote("Your Wishlist is Empty", "Tap the heart icon on any accessory to save it here for quick buying.")
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                    spacing: 10
+                ) {
+                    ForEach(viewModel.wishlistProducts, id: \.id) { product in
+                        StoreProductGridCard(
+                            product: product,
+                            isWishlisted: true,
+                            inCartQty: viewModel.cartQuantities[product.id] ?? 0,
+                            onOpenDetail: { viewModel.openProductDetail(product) },
+                            onToggleWishlist: { viewModel.toggleWishlist(product) },
+                            onAddToCart: { viewModel.addToCart(product) },
+                            onDecrementCart: {
+                                let current = Int32(viewModel.cartQuantities[product.id] ?? 0)
+                                viewModel.updateCartItemQuantity(productId: product.id, newQty: current - 1)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var addressesSection: some View {
+        VStack(spacing: 10) {
+            Button {
+                editingAddress = nil
+                showAddressEditor = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                    Text("Add New Address")
+                }
+                .font(.system(size: 13, weight: .heavy))
+                .foregroundColor(.flipkartBlue)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(Color.white)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.flipkartBlue))
+            }
+
+            if viewModel.savedAddresses.isEmpty {
+                emptyNote("No Saved Addresses", "Tap \"Add New Address\" above or save an address during checkout for one-tap reuse.")
+            } else {
+                ForEach(viewModel.savedAddresses, id: \.id) { addr in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(addr.fullName)
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundColor(.mkartDark)
+                            Text(addr.label.uppercased())
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.flipkartBlue)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.blueTintBg)
+                                .cornerRadius(6)
+                            Spacer()
+                            Button {
+                                editingAddress = addr
+                                showAddressEditor = true
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .foregroundColor(.flipkartBlue)
+                                    .padding(6)
+                            }
+                            Button {
+                                pendingDeleteAddress = addr
+                            } label: {
+                                Image(systemName: "trash")
+                                    .foregroundColor(.mkartRed)
+                                    .padding(6)
+                            }
+                        }
+
+                        let landmarkText = addr.landmark.isEmpty ? "" : " (Near \(addr.landmark))"
+                        Text("\(addr.addressLine)\(landmarkText), \(addr.area), \(addr.city) - \(addr.pincode)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.mkartMuted)
+                        Text("Mobile: \(addr.phone)")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.mkartDark)
+                    }
+                    .padding(14)
+                    .background(Color.white)
+                    .cornerRadius(14)
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+                }
+            }
+        }
+    }
+
+    private func statBadge(_ label: String, _ value: String, onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            VStack(spacing: 2) {
+                Text(value)
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundColor(.white)
+                Text(label)
+                    .font(.system(size: 10))
+                    .foregroundColor(.white.opacity(0.8))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(Color.white.opacity(0.12))
+            .cornerRadius(10)
+        }
+    }
+
+    private func subTabButton(_ label: String, index: Int) -> some View {
+        Button {
+            selectedSubTab = index
+        } label: {
+            Text(label)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(selectedSubTab == index ? .white : .mkartDark)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
+                .background(selectedSubTab == index ? Color.mkartDark : Color.white)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selectedSubTab == index ? Color.mkartDark : Color.mkartBorder))
+        }
+    }
+
+    private func emptyNote(_ title: String, _ subtitle: String) -> some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(.mkartDark)
+            Text(subtitle)
+                .font(.system(size: 12))
+                .foregroundColor(.mkartMuted)
+                .multilineTextAlignment(.center)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity)
+        .background(Color.white)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+    }
+}
+
+private struct AddressEditorSheet: View {
+    let initialAddress: SavedAddress?
+    let onSave: (SavedAddress) -> Unit
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var label = "Home"
+    @State private var fullName = ""
+    @State private var phone = ""
+    @State private var addressLine = ""
+    @State private var landmark = ""
+    @State private var area = ""
+    @State private var city = "Visakhapatnam"
+    @State private var pincode = StoreConfig.shared.DEFAULT_PINCODE
+    @State private var validationError: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Address Type") {
+                    Picker("Label", selection: $label) {
+                        Text("Home").tag("Home")
+                        Text("Work").tag("Work")
+                        Text("Other").tag("Other")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Contact & Address") {
+                    TextField("Full Name *", text: $fullName)
+                    TextField("10-Digit Mobile *", text: $phone)
+                        .keyboardType(.phonePad)
+                    TextField("House / Flat / Street *", text: $addressLine)
+                    TextField("Landmark (Optional)", text: $landmark)
+                    TextField("Area / Locality *", text: $area)
+                    TextField("City *", text: $city)
+                    TextField("6-Digit PIN Code *", text: $pincode)
+                        .keyboardType(.numberPad)
+                }
+
+                if let err = validationError {
+                    Section {
+                        Text(err)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.mkartRed)
+                    }
+                }
+            }
+            .navigationTitle(initialAddress == nil ? "Add New Address" : "Edit Address")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(initialAddress == nil ? "Save" : "Update") {
+                        let cleanPhone = phone.filter { $0.isNumber }
+                        let cleanPin = pincode.filter { $0.isNumber }
+                        if fullName.trimmingCharacters(in: .whitespaces).isEmpty {
+                            validationError = "Enter recipient's full name."
+                        } else if cleanPhone.count != 10 {
+                            validationError = "Enter a valid 10-digit mobile number."
+                        } else if addressLine.trimmingCharacters(in: .whitespaces).isEmpty {
+                            validationError = "Enter house/door no. & street address."
+                        } else if area.trimmingCharacters(in: .whitespaces).isEmpty {
+                            validationError = "Enter area or locality."
+                        } else if city.trimmingCharacters(in: .whitespaces).isEmpty {
+                            validationError = "Enter city."
+                        } else if cleanPin.count != 6 {
+                            validationError = "Enter a valid 6-digit PIN code."
+                        } else {
+                            let id = initialAddress?.id ?? "addr_\(StoreEngine.shared.generateOrderId(nowMillis: Int64(Date().timeIntervalSince1970 * 1000)))"
+                            onSave(
+                                SavedAddress(
+                                    id: id,
+                                    label: label,
+                                    fullName: fullName.trimmingCharacters(in: .whitespaces),
+                                    phone: cleanPhone,
+                                    addressLine: addressLine.trimmingCharacters(in: .whitespaces),
+                                    landmark: landmark.trimmingCharacters(in: .whitespaces),
+                                    area: area.trimmingCharacters(in: .whitespaces),
+                                    city: city.trimmingCharacters(in: .whitespaces),
+                                    pincode: cleanPin
+                                )
+                            )
+                        }
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+            .onAppear {
+                if let addr = initialAddress {
+                    label = addr.label.isEmpty ? "Home" : addr.label
+                    fullName = addr.fullName
+                    phone = addr.phone
+                    addressLine = addr.addressLine
+                    landmark = addr.landmark
+                    area = addr.area
+                    city = addr.city.isEmpty ? "Visakhapatnam" : addr.city
+                    pincode = addr.pincode
+                }
+            }
+        }
+    }
+}
