@@ -187,6 +187,73 @@ object StoreJsonCodec {
         )
     }
 
+    fun parseAppConfig(body: String): RemoteAppConfig {
+        if (body.isBlank()) return RemoteAppConfig()
+        val rootEl = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return RemoteAppConfig()
+        val rowObj = when (rootEl) {
+            is JsonArray -> rootEl.firstOrNull() as? JsonObject
+            is JsonObject -> rootEl
+            else -> null
+        } ?: return RemoteAppConfig()
+
+        val cfg = (rowObj["config_json"] as? JsonObject) ?: rowObj
+
+        val parsedCoupons = runCatching {
+            val arr = cfg["coupons"] as? JsonArray ?: return@runCatching StoreConfig.COUPONS
+            arr.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val code = str(obj, "code")
+                if (code.isBlank()) return@mapNotNull null
+                CouponOffer(
+                    code = code.uppercase(),
+                    title = str(obj, "title", code),
+                    description = str(obj, "description"),
+                    minOrderAmount = dbl(obj, "minOrderAmount", 0.0),
+                    flatDiscount = dbl(obj, "flatDiscount", 0.0),
+                    percentDiscount = int(obj, "percentDiscount", 0),
+                    maxDiscount = dbl(obj, "maxDiscount", 50.0),
+                    active = bool(obj, "active", true)
+                )
+            }
+        }.getOrDefault(StoreConfig.COUPONS)
+
+        val parsedBanners = runCatching {
+            val arr = cfg["hero_banners"] as? JsonArray ?: return@runCatching StoreConfig.HERO_BANNERS
+            arr.mapIndexedNotNull { idx, el ->
+                val obj = el as? JsonObject ?: return@mapIndexedNotNull null
+                val title = str(obj, "title")
+                if (title.isBlank()) return@mapIndexedNotNull null
+                val startHex = (obj["gradientStartHex"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0xFF0F172A
+                val endHex = (obj["gradientEndHex"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0xFF1E293B
+                HeroBanner(
+                    id = str(obj, "id", "banner_$idx"),
+                    tag = str(obj, "tag", "MKART OFFER"),
+                    title = title,
+                    subtitle = str(obj, "subtitle"),
+                    ctaText = str(obj, "ctaText", "Shop Now"),
+                    targetCategory = str(obj, "targetCategory", "All"),
+                    imagePath = str(obj, "imagePath", "images/category-cases-v2.png"),
+                    gradientStartHex = startHex,
+                    gradientEndHex = endHex
+                )
+            }.ifEmpty { StoreConfig.HERO_BANNERS }
+        }.getOrDefault(StoreConfig.HERO_BANNERS)
+
+        return RemoteAppConfig(
+            storeOpen = bool(cfg, "store_open", true),
+            announcementBanner = str(cfg, "announcement_banner"),
+            storeTimings = str(cfg, "store_timings", StoreConfig.STORE_TIMINGS),
+            storePhone = str(cfg, "store_phone", StoreConfig.STORE_PHONE_E164),
+            whatsappNumber = str(cfg, "whatsapp_number", StoreConfig.WHATSAPP_NUMBER),
+            storeEmail = str(cfg, "store_email", StoreConfig.STORE_EMAIL),
+            storeAddress = str(cfg, "store_address", StoreConfig.STORE_ADDRESS),
+            merchantUpiId = str(cfg, "merchant_upi_id", StoreConfig.DEFAULT_MERCHANT_UPI_ID),
+            merchantCode = str(cfg, "merchant_code", StoreConfig.DEFAULT_MERCHANT_CODE),
+            coupons = parsedCoupons,
+            heroBanners = parsedBanners
+        )
+    }
+
     private fun str(obj: JsonObject, key: String, fallback: String = ""): String {
         val el: JsonElement = obj[key] ?: return fallback
         val prim = el as? JsonPrimitive ?: return fallback

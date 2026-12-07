@@ -21,7 +21,11 @@ struct CheckoutView: View {
 
     private var summary: CartSummary {
         let coupon = viewModel.checkoutWasFromCart ? viewModel.appliedCouponCode : ""
-        return StoreEngine.shared.calculateCartSummary(items: items, couponCode: coupon)
+        return StoreEngine.shared.calculateCartSummary(
+            items: items,
+            couponCode: coupon,
+            availableCoupons: viewModel.appConfig.coupons
+        )
     }
 
     var body: some View {
@@ -160,7 +164,8 @@ struct CheckoutView: View {
                                 Toggle("Save address for future orders", isOn: $saveAddressToggle)
                                     .tint(.mkartRed)
                             } else {
-                                Text("Pickup Location: \(StoreConfig.shared.STORE_ADDRESS)")
+                                let addr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
+                                Text("Pickup Location: \(addr)")
                                     .font(.system(size: 12))
                                     .foregroundColor(.mkartMuted)
                             }
@@ -238,7 +243,8 @@ struct CheckoutView: View {
                             }
 
                             if paymentMethod == .upiDirect {
-                                if StoreConfig.shared.DEFAULT_MERCHANT_UPI_ID.isEmpty {
+                                let upiId = viewModel.appConfig.merchantUpiId
+                                if upiId.isEmpty {
                                     Text("Direct UPI app launch is disabled until merchant VPA is configured. Confirm order & pay via WhatsApp QR or Pay on Delivery.")
                                         .font(.system(size: 12))
                                         .foregroundColor(.mkartMuted)
@@ -254,17 +260,20 @@ struct CheckoutView: View {
 
                         Button("Confirm Order") {
                             let orderId = StoreEngine.shared.generateOrderId(nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
-                            if paymentMethod == .upiDirect && !StoreConfig.shared.DEFAULT_MERCHANT_UPI_ID.isEmpty {
+                            let liveUpi = viewModel.appConfig.merchantUpiId
+                            let liveCode = viewModel.appConfig.merchantCode
+                            if paymentMethod == .upiDirect && !liveUpi.isEmpty {
                                 let uri = StoreEngine.shared.buildUpiPayUri(
-                                    upiId: StoreConfig.shared.DEFAULT_MERCHANT_UPI_ID,
-                                    merchantCode: StoreConfig.shared.DEFAULT_MERCHANT_CODE,
+                                    upiId: liveUpi,
+                                    merchantCode: liveCode,
                                     orderId: orderId,
                                     amount: summary.finalPayable
                                 )
                                 _ = viewModel.bridge.actions.openUpiApp(upiUri: uri)
                             }
+                            let storeAddr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
                             let formattedAddr = deliveryType == .storePickup
-                                ? "Store Pickup — \(StoreConfig.shared.STORE_ADDRESS)"
+                                ? "Store Pickup — \(storeAddr)"
                                 : "\(addressLine), \(landmark.isEmpty ? "" : "Near \(landmark), ")\(area), \(city) - \(pincode)"
 
                             let snapshots = items.map {
@@ -315,9 +324,10 @@ struct CheckoutView: View {
                                 .font(.system(size: 15, weight: .heavy))
 
                             Button("Send Order on WhatsApp") {
-                                viewModel.bridge.actions.openWhatsApp(
-                                    message: StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
-                                )
+                                let wa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let msg = StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
+                                let encoded = StoreEngine.shared.urlEncode(value: msg)
+                                viewModel.bridge.actions.openUrl(url: "https://wa.me/\(wa)?text=\(encoded)")
                             }
                             .font(.system(size: 14, weight: .bold))
                             .foregroundColor(.white)

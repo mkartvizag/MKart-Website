@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mkart.store.shared.CartItem
+import com.mkart.store.shared.CouponOffer
 import com.mkart.store.shared.DeliveryType
 import com.mkart.store.shared.OrderItemSnapshot
 import com.mkart.store.shared.PaymentMethod
@@ -94,10 +95,13 @@ fun CheckoutScreen(
     onSendWhatsApp: (StoreOrder) -> Unit,
     onDoneToOrders: () -> Unit,
     onMessage: (String) -> Unit,
+    availableCoupons: List<CouponOffer> = StoreConfig.COUPONS,
+    merchantCode: String = StoreConfig.DEFAULT_MERCHANT_CODE,
+    storeAddress: String = StoreConfig.STORE_ADDRESS,
     modifier: Modifier = Modifier
 ) {
-    val summary = remember(items, appliedCouponCode) {
-        StoreEngine.calculateCartSummary(items, appliedCouponCode)
+    val summary = remember(items, appliedCouponCode, availableCoupons) {
+        StoreEngine.calculateCartSummary(items, appliedCouponCode, availableCoupons)
     }
     var step by remember { mutableIntStateOf(1) }
     var deliveryType by remember { mutableStateOf(DeliveryType.HOME_DELIVERY) }
@@ -620,7 +624,7 @@ fun CheckoutScreen(
                                             onClick = {
                                                 val uri = StoreEngine.buildUpiPayUri(
                                                     upiId = merchantUpiId,
-                                                    merchantCode = StoreConfig.DEFAULT_MERCHANT_CODE,
+                                                    merchantCode = merchantCode,
                                                     orderId = pendingOrderId,
                                                     amount = summary.finalPayable
                                                 )
@@ -665,7 +669,7 @@ fun CheckoutScreen(
                                 Button(
                                     onClick = {
                                         val formattedAddr = if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                            "Pickup at ${StoreConfig.STORE_ADDRESS}"
+                                            "Pickup at ${storeAddress.ifBlank { StoreConfig.STORE_ADDRESS }}"
                                         } else {
                                             val lm = if (landmark.isNotBlank()) " ($landmark)" else ""
                                             "$addressLine$lm, $area, $city - $pincode"

@@ -201,13 +201,18 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                 items = checkoutItems,
                 savedAddresses = state.savedAddresses,
                 appliedCouponCode = if (state.checkoutWasFromCart) state.appliedCouponCode else "",
-                merchantUpiId = StoreConfig.DEFAULT_MERCHANT_UPI_ID,
+                merchantUpiId = state.appConfig.merchantUpiId,
+                availableCoupons = state.appConfig.coupons,
+                merchantCode = state.appConfig.merchantCode,
+                storeAddress = state.appConfig.storeAddress,
                 onBack = { viewModel.closeCheckout() },
                 onSaveAddress = { viewModel.saveAddress(it) },
                 onLaunchUpiApp = { uri -> viewModel.actions.openUpiApp(uri) },
                 onPlaceOrder = { viewModel.placeOrder(it) },
                 onSendWhatsApp = { order ->
-                    viewModel.actions.openWhatsApp(StoreEngine.formatWhatsAppOrderMessage(order))
+                    val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                    val msg = StoreEngine.formatWhatsAppOrderMessage(order)
+                    viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                 },
                 onDoneToOrders = { viewModel.finishCheckoutToOrders() },
                 onMessage = { viewModel.emitMessage(it) }
@@ -434,6 +439,7 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                                 val currentQty = cartQuantities[product.id] ?: 0
                                 viewModel.updateCartItemQuantity(product.id, currentQty - 1)
                             },
+                            appConfig = state.appConfig,
                             modifier = contentModifier
                         )
                     }
@@ -480,6 +486,7 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             onOpenProduct = { viewModel.openProductDetail(it) },
                             onAddUpsellToCart = { viewModel.addToCart(it) },
                             onBrowseStore = { viewModel.selectTab(MainTab.HOME) },
+                            availableCoupons = state.appConfig.coupons,
                             modifier = contentModifier
                         )
                     }
@@ -505,15 +512,23 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             onSaveAddress = { viewModel.saveAddress(it) },
                             onDeleteAddress = { viewModel.deleteAddress(it) },
                             onSendOrderWhatsApp = { order ->
-                                viewModel.actions.openWhatsApp(StoreEngine.formatWhatsAppOrderMessage(order))
+                                val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val msg = StoreEngine.formatWhatsAppOrderMessage(order)
+                                viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                             },
-                            onCallStore = { viewModel.actions.callStore() },
+                            onCallStore = {
+                                val phone = state.appConfig.storePhone.ifBlank { StoreConfig.STORE_PHONE_E164 }
+                                viewModel.actions.openUrl("tel:$phone")
+                            },
                             onWhatsAppSupport = {
-                                viewModel.actions.openWhatsApp("Hi MKart Store! I need help with an accessory/order.")
+                                val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val msg = "Hi MKart Store! I need help with an accessory/order."
+                                viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                             },
                             onOpenMaps = { viewModel.actions.openMapsToStore() },
                             onOpenUrl = { url -> viewModel.actions.openUrl(url) },
                             onClearUserData = { viewModel.clearAllUserData() },
+                            appConfig = state.appConfig,
                             modifier = contentModifier
                         )
                     }

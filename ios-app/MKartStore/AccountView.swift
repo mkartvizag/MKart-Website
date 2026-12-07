@@ -39,7 +39,8 @@ struct AccountView: View {
                             Text(StoreConfig.shared.STORE_NAME)
                                 .font(.system(size: 15, weight: .heavy))
                                 .foregroundColor(.white)
-                            Text(StoreConfig.shared.STORE_TIMINGS)
+                            let liveTimings = viewModel.appConfig.storeTimings.isEmpty ? StoreConfig.shared.STORE_TIMINGS : viewModel.appConfig.storeTimings
+                            Text(liveTimings)
                                 .font(.system(size: 11))
                                 .foregroundColor(.white.opacity(0.8))
                         }
@@ -108,12 +109,14 @@ struct AccountView: View {
                     Text("MKart Gajuwaka Store & Support")
                         .font(.system(size: 14, weight: .heavy))
                         .foregroundColor(.mkartDark)
-                    Text(StoreConfig.shared.STORE_ADDRESS)
+                    let liveAddress = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
+                    Text(liveAddress)
                         .font(.system(size: 12))
                         .foregroundColor(.mkartMuted)
                     HStack(spacing: 8) {
                         Button {
-                            viewModel.bridge.actions.callStore()
+                            let phone = viewModel.appConfig.storePhone.isEmpty ? StoreConfig.shared.STORE_PHONE_E164 : viewModel.appConfig.storePhone
+                            viewModel.bridge.actions.openUrl(url: "tel:\(phone)")
                         } label: {
                             Label("Call", systemImage: "phone.fill")
                                 .font(.system(size: 12, weight: .bold))
@@ -122,7 +125,9 @@ struct AccountView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.mkartBorder))
                         }
                         Button {
-                            viewModel.bridge.actions.openWhatsApp(message: "Hi MKart Store! I need help with an accessory/order.")
+                            let wa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                            let encoded = StoreEngine.shared.urlEncode(value: "Hi MKart Store! I need help with an accessory/order.")
+                            viewModel.bridge.actions.openUrl(url: "https://wa.me/\(wa)?text=\(encoded)")
                         } label: {
                             Label("WhatsApp", systemImage: "message.fill")
                                 .font(.system(size: 12, weight: .bold))
@@ -275,9 +280,10 @@ struct AccountView: View {
                                 .font(.system(size: 14, weight: .heavy))
                             Spacer()
                             Button("WhatsApp Update") {
-                                viewModel.bridge.actions.openWhatsApp(
-                                    message: StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
-                                )
+                                let wa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let msg = StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
+                                let encoded = StoreEngine.shared.urlEncode(value: msg)
+                                viewModel.bridge.actions.openUrl(url: "https://wa.me/\(wa)?text=\(encoded)")
                             }
                             .font(.system(size: 11, weight: .bold))
                             .padding(.horizontal, 10)

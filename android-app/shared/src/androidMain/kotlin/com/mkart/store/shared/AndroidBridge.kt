@@ -49,6 +49,8 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
 
     fun loadSelectedPincode(): String = helper.loadSelectedPincode()
     fun saveSelectedPincode(pincode: String) = helper.saveSelectedPincode(pincode)
+    fun loadCachedAppConfig(): RemoteAppConfig = helper.loadCachedAppConfig()
+    fun saveCachedAppConfig(config: RemoteAppConfig) = helper.saveCachedAppConfig(config)
     fun clearAllUserData() = helper.clearAllUserData()
 }
 
@@ -122,6 +124,25 @@ class AndroidStoreRepository : StoreRepository {
                     error("HTTP ${response.code}: ${response.message}")
                 }
                 StoreJsonCodec.parseProductsArray(body)
+            }
+        }
+    }
+
+    override suspend fun fetchAppConfig(): Result<RemoteAppConfig> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/app_config?id=eq.mobile_store_config&select=*")
+                .get()
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("HTTP ${response.code}: ${response.message}")
+                }
+                StoreJsonCodec.parseAppConfig(body)
             }
         }
     }

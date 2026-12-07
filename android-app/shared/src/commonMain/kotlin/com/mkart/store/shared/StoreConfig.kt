@@ -1,5 +1,7 @@
 package com.mkart.store.shared
 
+import kotlinx.serialization.Serializable
+
 object StoreConfig {
     const val SUPABASE_URL = "https://qryizrgkzamytqyebmuy.supabase.co"
     const val SUPABASE_ANON_KEY = "sb_publishable_TYj0vqJF7UYuWS08CwONsQ_C17O8oxD"
@@ -261,6 +263,7 @@ data class CategoryMeta(
     val badgeText: String
 )
 
+@Serializable
 data class CouponOffer(
     val code: String,
     val title: String,
@@ -268,9 +271,11 @@ data class CouponOffer(
     val minOrderAmount: Double,
     val flatDiscount: Double,
     val percentDiscount: Int,
-    val maxDiscount: Double
+    val maxDiscount: Double,
+    val active: Boolean = true
 )
 
+@Serializable
 data class HeroBanner(
     val id: String,
     val tag: String,

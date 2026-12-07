@@ -93,12 +93,16 @@ object StoreEngine {
         }
     }
 
-    fun evaluateCoupon(codeInput: String, subtotalSelling: Double): CouponEvaluation {
+    fun evaluateCoupon(
+        codeInput: String,
+        subtotalSelling: Double,
+        availableCoupons: List<CouponOffer> = StoreConfig.COUPONS
+    ): CouponEvaluation {
         val code = codeInput.trim().uppercase()
         if (code.isBlank()) {
             return CouponEvaluation(false, "", 0.0, "Enter a coupon code.")
         }
-        val offer = StoreConfig.COUPONS.firstOrNull { it.code.equals(code, ignoreCase = true) }
+        val offer = availableCoupons.firstOrNull { it.active && it.code.equals(code, ignoreCase = true) }
             ?: return CouponEvaluation(false, code, 0.0, "Invalid coupon code \"$code\".")
 
         if (subtotalSelling < offer.minOrderAmount) {
@@ -125,7 +129,11 @@ object StoreEngine {
         )
     }
 
-    fun calculateCartSummary(items: List<CartItem>, couponCode: String = ""): CartSummary {
+    fun calculateCartSummary(
+        items: List<CartItem>,
+        couponCode: String = "",
+        availableCoupons: List<CouponOffer> = StoreConfig.COUPONS
+    ): CartSummary {
         val totalItems = items.fold(0) { acc, item -> acc + item.quantity }
         val totalMrp = items.fold(0.0) { acc, item ->
             val effectiveMrp = if (item.mrp > item.sellingPrice) item.mrp else item.sellingPrice
@@ -134,7 +142,7 @@ object StoreEngine {
         val totalSelling = items.fold(0.0) { acc, item -> acc + item.sellingPrice * item.quantity }
         val totalDiscount = (totalMrp - totalSelling).coerceAtLeast(0.0)
         val couponEval = if (couponCode.isNotBlank() && totalSelling > 0.0) {
-            evaluateCoupon(couponCode, totalSelling)
+            evaluateCoupon(couponCode, totalSelling, availableCoupons)
         } else {
             CouponEvaluation(false, "", 0.0, "")
         }

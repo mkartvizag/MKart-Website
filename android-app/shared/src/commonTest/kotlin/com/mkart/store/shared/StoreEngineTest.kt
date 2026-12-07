@@ -159,4 +159,55 @@ class StoreEngineTest {
         assertEquals("₹1,499", StoreEngine.formatPrice(1499.0))
         assertEquals("₹1,25,000", StoreEngine.formatPrice(125000.0))
     }
+
+    @Test
+    fun evaluateCoupon_supportsDynamicActiveAndInactiveOffers() {
+        val customCoupons = listOf(
+            CouponOffer("VIP100", "Flat ₹100 OFF", "Orders 500+", 500.0, 100.0, 0, 100.0, active = true),
+            CouponOffer("OLD50", "Expired", "Disabled", 100.0, 50.0, 0, 50.0, active = false)
+        )
+        val vipValid = StoreEngine.evaluateCoupon("vip100", 600.0, customCoupons)
+        assertTrue(vipValid.isValid)
+        assertEquals(100.0, vipValid.discountAmount, 0.01)
+
+        val disabled = StoreEngine.evaluateCoupon("OLD50", 600.0, customCoupons)
+        assertFalse(disabled.isValid)
+    }
+
+    @Test
+    fun parseAppConfig_readsSupabaseConfigRow() {
+        val raw = """
+            [
+              {
+                "id": "mobile_store_config",
+                "config_json": {
+                  "store_open": false,
+                  "announcement_banner": "Festival Sale Live!",
+                  "store_timings": "10 AM - 9 PM",
+                  "store_phone": "+919966258855",
+                  "whatsapp_number": "919966258855",
+                  "store_email": "sales@mkartvizag.in",
+                  "store_address": "Shop 5, Old Gajuwaka",
+                  "merchant_upi_id": "mkart@okaxis",
+                  "merchant_code": "5732",
+                  "coupons": [
+                    {"code": "VIZAG75", "title": "₹75 OFF", "description": "Orders 700+", "minOrderAmount": 700, "flatDiscount": 75, "percentDiscount": 0, "maxDiscount": 75, "active": true}
+                  ],
+                  "hero_banners": [
+                    {"id": "b1", "tag": "HOT", "title": "Admin Hero", "subtitle": "Live from Admin", "ctaText": "Buy", "targetCategory": "Fast Chargers", "imagePath": "images/chargers.png", "gradientStartHex": 4279179050, "gradientEndHex": 4280166715}
+                  ]
+                }
+              }
+            ]
+        """.trimIndent()
+        val parsed = StoreJsonCodec.parseAppConfig(raw)
+        assertFalse(parsed.storeOpen)
+        assertEquals("Festival Sale Live!", parsed.announcementBanner)
+        assertEquals("mkart@okaxis", parsed.merchantUpiId)
+        assertEquals("5732", parsed.merchantCode)
+        assertEquals(1, parsed.coupons.size)
+        assertEquals("VIZAG75", parsed.coupons.first().code)
+        assertEquals(1, parsed.heroBanners.size)
+        assertEquals("Admin Hero", parsed.heroBanners.first().title)
+    }
 }

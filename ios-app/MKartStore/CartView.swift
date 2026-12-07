@@ -5,8 +5,16 @@ struct CartView: View {
     @EnvironmentObject var viewModel: MKartStoreViewModel
     @State private var couponInput = ""
 
+    private var activeCoupons: [CouponOffer] {
+        viewModel.appConfig.coupons.filter { $0.active }
+    }
+
     private var summary: CartSummary {
-        StoreEngine.shared.calculateCartSummary(items: viewModel.cartItems, couponCode: viewModel.appliedCouponCode)
+        StoreEngine.shared.calculateCartSummary(
+            items: viewModel.cartItems,
+            couponCode: viewModel.appliedCouponCode,
+            availableCoupons: viewModel.appConfig.coupons
+        )
     }
 
     private var upsellProducts: [StoreProduct] {
@@ -48,13 +56,18 @@ struct CartView: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         // Milestone Banner
-                        let threshold = 599.0
+                        let bestCoupon = activeCoupons
+                            .filter { $0.minOrderAmount > 0 }
+                            .min { $0.minOrderAmount < $1.minOrderAmount }
+                        let threshold = bestCoupon?.minOrderAmount ?? 599.0
                         let progress = min(1.0, summary.totalSelling / threshold)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(
-                                summary.totalSelling >= threshold
-                                ? "Coupon MKART50 unlocked! Save ₹50 at checkout."
-                                : "Add \(StoreEngine.shared.formatPrice(amount: threshold - summary.totalSelling)) more to unlock ₹50 OFF (MKART50)"
+                                bestCoupon == nil
+                                ? "FREE Delivery & 15-Min Store Pickup Unlocked!"
+                                : (summary.totalSelling >= threshold
+                                    ? "Coupon \(bestCoupon!.code) (\(bestCoupon!.title)) unlocked!"
+                                    : "Add \(StoreEngine.shared.formatPrice(amount: threshold - summary.totalSelling)) more to unlock \(bestCoupon!.title) (\(bestCoupon!.code))")
                             )
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.mkartDark)
@@ -171,9 +184,10 @@ struct CartView: View {
                                 }
                             }
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(StoreConfig.shared.COUPONS, id: \.code) { offer in
+                            if !activeCoupons.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(activeCoupons, id: \.code) { offer in
                                         Button {
                                             couponInput = offer.code
                                             viewModel.applyCoupon(offer.code)
@@ -190,6 +204,7 @@ struct CartView: View {
                                             .padding(.vertical, 6)
                                             .background(Color.mkartRedBg)
                                             .cornerRadius(8)
+                                        }
                                         }
                                     }
                                 }

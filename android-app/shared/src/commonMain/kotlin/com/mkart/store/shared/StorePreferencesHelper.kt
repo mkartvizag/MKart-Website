@@ -112,6 +112,18 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
 
     fun saveSelectedPincode(pincode: String) = store.putString(KEY_PINCODE, pincode)
 
+    fun loadCachedAppConfig(): RemoteAppConfig {
+        val raw = store.getString(KEY_APP_CONFIG, "")
+        if (raw.isBlank()) return RemoteAppConfig()
+        return runCatching {
+            json.decodeFromString(RemoteAppConfig.serializer(), raw)
+        }.getOrDefault(RemoteAppConfig())
+    }
+
+    fun saveCachedAppConfig(config: RemoteAppConfig) {
+        store.putString(KEY_APP_CONFIG, json.encodeToString(RemoteAppConfig.serializer(), config))
+    }
+
     fun clearAllUserData() {
         store.putString(KEY_CART, "[]")
         store.putString(KEY_WISHLIST, "[]")
@@ -131,5 +143,6 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         private const val KEY_RECENTLY_VIEWED = "recently_viewed_ids"
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_PINCODE = "selected_pincode"
+        private const val KEY_APP_CONFIG = "cached_app_config"
     }
 }

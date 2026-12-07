@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mkart.store.shared.RemoteAppConfig
 import com.mkart.store.shared.SavedAddress
 import com.mkart.store.shared.StoreConfig
 import com.mkart.store.shared.StoreEngine
@@ -109,6 +110,7 @@ fun AccountScreen(
     onOpenMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onClearUserData: () -> Unit,
+    appConfig: RemoteAppConfig = RemoteAppConfig(),
     modifier: Modifier = Modifier
 ) {
     var selectedSubTab by remember { mutableIntStateOf(0) }
@@ -589,9 +591,15 @@ fun AccountScreen(
                         color = MKartDark
                     )
                     Text(
-                        text = StoreConfig.STORE_ADDRESS,
+                        text = appConfig.storeAddress.ifBlank { StoreConfig.STORE_ADDRESS },
                         fontSize = 12.sp,
                         color = MKartMuted
+                    )
+                    Text(
+                        text = "Timings: ${appConfig.storeTimings.ifBlank { StoreConfig.STORE_TIMINGS }}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MKartDark
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(

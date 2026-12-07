@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Tune
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mkart.store.shared.FilterCriteria
 import com.mkart.store.shared.HeroBanner
+import com.mkart.store.shared.RemoteAppConfig
 import com.mkart.store.shared.StoreConfig
 import com.mkart.store.shared.StoreEngine
 import com.mkart.store.shared.StoreProduct
@@ -108,6 +111,7 @@ fun HomeScreen(
     onToggleWishlist: (StoreProduct) -> Unit,
     onAddToCart: (StoreProduct) -> Unit,
     onDecrementCart: (StoreProduct) -> Unit,
+    appConfig: RemoteAppConfig = RemoteAppConfig(),
     modifier: Modifier = Modifier
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -175,6 +179,78 @@ fun HomeScreen(
                         tint = FlipkartBlue,
                         modifier = Modifier.size(16.dp)
                     )
+                }
+            }
+        }
+
+        // 1b. Live Store Status / Admin Announcement Banner
+        if (!appConfig.storeOpen) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MKartRedBg,
+                    border = BorderStroke(1.dp, MKartRed.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = null,
+                            tint = MKartRed,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Store Currently Closed for Instant Pickup",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MKartRed
+                            )
+                            Text(
+                                text = "Orders placed now will be processed when store reopens (${appConfig.storeTimings.ifBlank { StoreConfig.STORE_TIMINGS }})",
+                                fontSize = 11.sp,
+                                color = MKartDark
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (appConfig.announcementBanner.isNotBlank()) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = DealYellowBg,
+                    border = BorderStroke(1.dp, AmazonAmber.copy(alpha = 0.55f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Campaign,
+                            contentDescription = null,
+                            tint = MKartRed,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = appConfig.announcementBanner,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MKartDark,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -278,7 +354,7 @@ fun HomeScreen(
         if (criteria.query.isBlank() && criteria.category == "All" && criteria.maxPrice == null) {
             item {
                 HeroDealCarousel(
-                    banners = StoreConfig.HERO_BANNERS,
+                    banners = appConfig.heroBanners.ifEmpty { StoreConfig.HERO_BANNERS },
                     onBannerClick = { banner -> onSelectCategory(banner.targetCategory) }
                 )
             }

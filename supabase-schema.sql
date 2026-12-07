@@ -293,4 +293,73 @@ BEGIN
         FOR SELECT
         USING (true);
     END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow updating orders from admin') THEN
+        CREATE POLICY "Allow updating orders from admin"
+        ON public.orders
+        FOR UPDATE
+        USING (true);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow deleting orders from admin') THEN
+        CREATE POLICY "Allow deleting orders from admin"
+        ON public.orders
+        FOR DELETE
+        USING (true);
+    END IF;
 END $$;
+
+-- ==============================================================================
+-- LIVE APP CONTROL CONFIG (CONTROLS ANDROID & iOS USER APPS FROM ADMIN)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.app_config (
+    id TEXT PRIMARY KEY,
+    config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.app_config ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow public read app_config') THEN
+        CREATE POLICY "Allow public read app_config"
+        ON public.app_config
+        FOR SELECT
+        USING (true);
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow admin write app_config') THEN
+        CREATE POLICY "Allow admin write app_config"
+        ON public.app_config
+        FOR ALL
+        USING (true);
+    END IF;
+END $$;
+
+INSERT INTO public.app_config (id, config_json)
+VALUES (
+    'mobile_store_config',
+    '{
+      "store_open": true,
+      "announcement_banner": "15-Min Express Store Pickup Open at Old Gajuwaka • Best Local Prices",
+      "store_timings": "9:00 AM - 10:00 PM (Open All 7 Days)",
+      "store_phone": "+919966258855",
+      "whatsapp_number": "919966258855",
+      "store_email": "sales@mkartvizag.in",
+      "store_address": "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026",
+      "merchant_upi_id": "",
+      "merchant_code": "",
+      "coupons": [
+        {"code": "MKART50", "title": "Flat ₹50 OFF", "description": "Valid on orders ₹599 & above", "minOrderAmount": 599, "flatDiscount": 50, "percentDiscount": 0, "maxDiscount": 50, "active": true},
+        {"code": "UPI30", "title": "Instant ₹30 OFF", "description": "Special Gajuwaka launch offer on ₹349+", "minOrderAmount": 349, "flatDiscount": 30, "percentDiscount": 0, "maxDiscount": 30, "active": true},
+        {"code": "MEGA10", "title": "Extra 10% OFF", "description": "Save up to ₹150 on orders ₹999+", "minOrderAmount": 999, "flatDiscount": 0, "percentDiscount": 10, "maxDiscount": 150, "active": true}
+      ],
+      "hero_banners": [
+        {"id": "banner-flash", "tag": "FLASH DEAL • VIZAG", "title": "MagSafe & Armor Cases", "subtitle": "Drop-tested protection starting at ₹299", "ctaText": "Shop Cases", "targetCategory": "Cases & Covers", "imagePath": "images/category-cases-v2.png", "gradientStartHex": 4279179050, "gradientEndHex": 4280166715},
+        {"id": "banner-power", "tag": "65W GAN POWER", "title": "Super Fast Charging Fest", "subtitle": "GaN Chargers & 100W Braided Cables • Up to 67% OFF", "ctaText": "Explore Chargers", "targetCategory": "Fast Chargers", "imagePath": "images/category-charging-v2.png", "gradientStartHex": 4286520605, "gradientEndHex": 4293263360},
+        {"id": "banner-pickup", "tag": "15-MIN STORE PICKUP", "title": "Old Gajuwaka Express", "subtitle": "Order on app, pick up in 15 mins • Free Tempered Glass Fit", "ctaText": "Browse Gadgets", "targetCategory": "Smart Gadgets", "imagePath": "images/category-smart-v2.png", "gradientStartHex": 4280171146, "gradientEndHex": 4280841456}
+      ]
+    }'::jsonb
+)
+ON CONFLICT (id) DO NOTHING;

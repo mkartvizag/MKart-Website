@@ -18,6 +18,7 @@ interface PlatformActions {
 
 interface StoreRepository {
     suspend fun fetchProducts(): Result<List<StoreProduct>>
+    suspend fun fetchAppConfig(): Result<RemoteAppConfig>
     suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit>
     suspend fun fetchOrdersByPhone(phone: String): Result<List<StoreOrder>>
 }

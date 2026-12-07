@@ -8,6 +8,7 @@ import com.mkart.store.shared.AndroidPlatformActions
 import com.mkart.store.shared.AndroidStoreRepository
 import com.mkart.store.shared.CartItem
 import com.mkart.store.shared.FilterCriteria
+import com.mkart.store.shared.RemoteAppConfig
 import com.mkart.store.shared.SavedAddress
 import com.mkart.store.shared.SortOption
 import com.mkart.store.shared.StoreConfig
@@ -53,7 +54,8 @@ data class MKartUiState(
     val activeDetailProduct: StoreProduct? = null,
     val checkoutItems: List<CartItem>? = null,
     val checkoutWasFromCart: Boolean = false,
-    val isSearchSheetOpen: Boolean = false
+    val isSearchSheetOpen: Boolean = false,
+    val appConfig: RemoteAppConfig = RemoteAppConfig()
 )
 
 class MKartViewModel(application: Application) : AndroidViewModel(application) {
@@ -72,7 +74,8 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             localOrders = keyValueStore.loadLocalOrders(),
             recentlyViewedIds = keyValueStore.loadRecentlyViewedIds(),
             recentSearches = keyValueStore.loadRecentSearches(),
-            selectedPincode = keyValueStore.loadSelectedPincode()
+            selectedPincode = keyValueStore.loadSelectedPincode(),
+            appConfig = keyValueStore.loadCachedAppConfig()
         )
     )
     val uiState: StateFlow<MKartUiState> = _uiState.asStateFlow()
@@ -85,6 +88,12 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshStoreProducts(notify: Boolean = true) {
+        viewModelScope.launch {
+            repository.fetchAppConfig().onSuccess { cfg ->
+                keyValueStore.saveCachedAppConfig(cfg)
+                _uiState.update { it.copy(appConfig = cfg) }
+            }
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingProducts = true, loadError = null) }
             val result = repository.fetchProducts()
@@ -282,8 +291,9 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun applyCoupon(code: String) {
-        val summary = StoreEngine.calculateCartSummary(_uiState.value.cartItems)
-        val eval = StoreEngine.evaluateCoupon(code, summary.totalSelling)
+        val coupons = _uiState.value.appConfig.coupons
+        val summary = StoreEngine.calculateCartSummary(_uiState.value.cartItems, availableCoupons = coupons)
+        val eval = StoreEngine.evaluateCoupon(code, summary.totalSelling, coupons)
         if (eval.isValid) {
             _uiState.update { it.copy(appliedCouponCode = eval.code) }
         }

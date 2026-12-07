@@ -44,8 +44,10 @@ final class MKartStoreViewModel: ObservableObject {
     @Published var checkoutWasFromCart: Bool = false
     @Published var isSearchSheetOpen: Bool = false
     @Published var toastMessage: String? = nil
+    @Published var appConfig: RemoteAppConfig
 
     init() {
+        appConfig = bridge.preferences.loadCachedAppConfig()
         let cached = bridge.preferences.loadCachedProducts()
         products = cached
         isLoadingProducts = cached.isEmpty
@@ -110,6 +112,14 @@ final class MKartStoreViewModel: ObservableObject {
     }
 
     func refreshStoreProducts(notify: Bool = true) {
+        bridge.fetchAppConfig(
+            onSuccess: { [weak self] cfg in
+                guard let self else { return }
+                self.bridge.preferences.saveCachedAppConfig(config: cfg)
+                self.appConfig = cfg
+            },
+            onError: { _ in }
+        )
         isLoadingProducts = true
         loadError = nil
         bridge.fetchProducts(
@@ -280,8 +290,9 @@ final class MKartStoreViewModel: ObservableObject {
     }
 
     func applyCoupon(_ code: String) {
-        let summary = StoreEngine.shared.calculateCartSummary(items: cartItems, couponCode: "")
-        let eval = StoreEngine.shared.evaluateCoupon(codeInput: code, subtotalSelling: summary.totalSelling)
+        let coupons = appConfig.coupons
+        let summary = StoreEngine.shared.calculateCartSummary(items: cartItems, couponCode: "", availableCoupons: coupons)
+        let eval = StoreEngine.shared.evaluateCoupon(codeInput: code, subtotalSelling: summary.totalSelling, availableCoupons: coupons)
         if eval.isValid {
             appliedCouponCode = eval.code
         }

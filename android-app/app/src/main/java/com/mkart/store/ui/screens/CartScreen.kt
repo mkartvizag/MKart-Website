@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mkart.store.shared.CartItem
+import com.mkart.store.shared.CouponOffer
 import com.mkart.store.shared.StoreConfig
 import com.mkart.store.shared.StoreEngine
 import com.mkart.store.shared.StoreProduct
@@ -88,10 +89,12 @@ fun CartScreen(
     onOpenProduct: (StoreProduct) -> Unit,
     onAddUpsellToCart: (StoreProduct) -> Unit,
     onBrowseStore: () -> Unit,
+    availableCoupons: List<CouponOffer> = StoreConfig.COUPONS,
     modifier: Modifier = Modifier
 ) {
-    val summary = remember(cartItems, appliedCouponCode) {
-        StoreEngine.calculateCartSummary(cartItems, appliedCouponCode)
+    val activeCoupons = remember(availableCoupons) { availableCoupons.filter { it.active } }
+    val summary = remember(cartItems, appliedCouponCode, availableCoupons) {
+        StoreEngine.calculateCartSummary(cartItems, appliedCouponCode, availableCoupons)
     }
     val cartIds = remember(cartItems) { cartItems.map { it.productId }.toSet() }
     val upsellProducts = remember(allProducts, cartIds) {
@@ -224,7 +227,10 @@ fun CartScreen(
         ) {
             // 1. Free Delivery + Coupon Milestone Bar
             item {
-                val couponTarget = 599.0
+                val bestCoupon = activeCoupons
+                    .filter { it.minOrderAmount > 0 }
+                    .minByOrNull { it.minOrderAmount }
+                val couponTarget = bestCoupon?.minOrderAmount ?: 599.0
                 val progress = (summary.totalSelling / couponTarget).toFloat().coerceIn(0f, 1f)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -242,11 +248,13 @@ fun CartScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (summary.totalSelling >= couponTarget) {
-                                    "Free Delivery + Code MKART50 (₹50 OFF) Unlocked!"
+                                text = if (bestCoupon == null) {
+                                    "FREE Delivery & 15-Min Store Pickup Unlocked!"
+                                } else if (summary.totalSelling >= couponTarget) {
+                                    "Free Delivery + Code ${bestCoupon.code} (${bestCoupon.title}) Unlocked!"
                                 } else {
                                     val more = (couponTarget - summary.totalSelling).roundToInt()
-                                    "FREE Delivery • Add ₹$more more to unlock ₹50 OFF (MKART50)"
+                                    "FREE Delivery • Add ₹$more more to unlock ${bestCoupon.title} (${bestCoupon.code})"
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -512,8 +520,9 @@ fun CartScreen(
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(StoreConfig.COUPONS) { offer ->
+                        if (activeCoupons.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(activeCoupons, key = { it.code }) { offer ->
                                 val isApplied = summary.couponCode.equals(offer.code, ignoreCase = true)
                                 Surface(
                                     modifier = Modifier
@@ -543,6 +552,7 @@ fun CartScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }

@@ -649,9 +649,153 @@
             gap: 10px;
         }
 
+        .admin-tab-section {
+            display: none;
+        }
+        .admin-tab-section.active-tab {
+            display: block !important;
+        }
+
+        .desktop-tab-bar {
+            background: #fff;
+            border-bottom: 1px solid var(--border);
+            padding: 0 24px;
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            position: sticky;
+            top: 69px;
+            z-index: 90;
+        }
+        .desktop-tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 3px solid transparent;
+            padding: 13px 14px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+        .desktop-tab-btn:hover {
+            color: var(--text-main);
+            background: #f8fafc;
+        }
+        .desktop-tab-btn.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+        }
+        .tab-pill-badge {
+            background: #fee2e2;
+            color: var(--primary);
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 1px 7px;
+            border-radius: 99px;
+        }
+
+        .sql-alert-box {
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            border-left: 5px solid #f59e0b;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+            display: none;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+        .orders-filter-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 12px 24px;
+            border-bottom: 1px solid var(--border);
+            background: #f8fafc;
+        }
+        .filter-chip-btn {
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--text-main);
+            border-radius: 99px;
+            padding: 6px 12px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .filter-chip-btn.active {
+            background: var(--dark);
+            color: #fff;
+            border-color: var(--dark);
+        }
+        .order-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+        }
+        .order-card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            border-bottom: 1px solid #f1f5f9;
+            padding-bottom: 8px;
+        }
+        .order-items-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 0.85rem;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .order-controls-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 10px;
+            align-items: end;
+            padding-top: 6px;
+            border-top: 1px dashed var(--border);
+        }
+        .coupon-editor-row, .banner-editor-card {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+        }
+        .toggle-switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+
         @media (max-width: 768px) {
             body {
                 padding-bottom: 80px !important;
+            }
+            .desktop-tab-bar {
+                display: none !important;
             }
             .mobile-bottom-nav {
                 display: flex !important;
@@ -858,6 +1002,10 @@
         .mobile-chip-stock.in-stock {
             background: #dcfce7;
             color: #15803d;
+        }
+        .mobile-chip-stock.low-stock {
+            background: #fef3c7;
+            color: #b45309;
         }
         .mobile-chip-stock.out-of-stock {
             background: #fee2e2;
@@ -1082,6 +1230,28 @@
             </button>
         </div>
     </header>
+
+    <!-- Desktop Navigation Tab Bar -->
+    <nav class="desktop-tab-bar" aria-label="Admin sections">
+        <button type="button" class="desktop-tab-btn active" id="deskTabInventory" onclick="switchMobileTab('inventory')">
+            <i class="fa-solid fa-boxes-stacked"></i> Inventory <span class="tab-pill-badge" id="deskProdCount">0</span>
+        </button>
+        <button type="button" class="desktop-tab-btn" id="deskTabOrders" onclick="switchMobileTab('orders')">
+            <i class="fa-solid fa-bag-shopping"></i> Orders <span class="tab-pill-badge" id="deskOrdersCount">0</span>
+        </button>
+        <button type="button" class="desktop-tab-btn" id="deskTabAppControl" onclick="switchMobileTab('app-control')">
+            <i class="fa-solid fa-mobile-screen-button"></i> App Control
+        </button>
+        <button type="button" class="desktop-tab-btn" id="deskTabTrending" onclick="switchMobileTab('trending')">
+            <i class="fa-solid fa-fire"></i> Trending
+        </button>
+        <button type="button" class="desktop-tab-btn" id="deskTabAdd" onclick="switchMobileTab('add-product')">
+            <i class="fa-solid fa-circle-plus"></i> Add Product
+        </button>
+        <button type="button" class="desktop-tab-btn" id="deskTabSettings" onclick="switchMobileTab('settings')">
+            <i class="fa-solid fa-gear"></i> Settings
+        </button>
+    </nav>
 
     <div class="container">
         <!-- ========================================== -->
@@ -1335,6 +1505,7 @@
                             <label>Stock Status</label>
                             <select id="npStock" class="form-control">
                                 <option value="in_stock">In Stock (Available at Gajuwaka)</option>
+                                <option value="low_stock">Low Stock (Few Left Alert)</option>
                                 <option value="out_of_stock">Out of Stock</option>
                             </select>
                         </div>
@@ -1534,6 +1705,181 @@
         </div>
 
         <!-- ========================================== -->
+        <!-- TAB 5: LIVE ORDERS MANAGEMENT             -->
+        <!-- ========================================== -->
+        <div id="tab-orders" class="admin-tab-section">
+            <div id="ordersSqlAlert" class="sql-alert-box">
+                <div style="font-size: 0.85rem; color: #92400e;">
+                    <strong><i class="fa-solid fa-triangle-exclamation"></i> Supabase Policy Notice:</strong>
+                    To update order status or delete orders from Admin, run the latest <code>supabase-schema.sql</code> in Supabase Dashboard → SQL Editor.
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyAppControlSql()">
+                    <i class="fa-solid fa-copy"></i> Copy Setup SQL
+                </button>
+            </div>
+
+            <div class="products-table-card">
+                <div class="table-toolbar">
+                    <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px; flex-wrap: wrap;">
+                        <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">
+                            <i class="fa-solid fa-bag-shopping text-red"></i> Customer Orders (<span id="ordersTotalCount">0</span>)
+                        </h3>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="loadOrders(true)">
+                            <i class="fa-solid fa-rotate"></i> Refresh Orders
+                        </button>
+                    </div>
+                    <input type="text" id="ordersSearch" class="form-control" style="max-width: 320px;" placeholder="Search Order ID, name, phone, item..." oninput="renderOrders()">
+                </div>
+
+                <div class="orders-filter-row" id="ordersFilterRow">
+                    <button type="button" class="filter-chip-btn active" onclick="setOrderStatusFilter('ALL', this)">All</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Order Placed', this)">Order Placed</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Confirmed', this)">Confirmed</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Ready for Pickup', this)">Ready for Pickup</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Out for Delivery', this)">Out for Delivery</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Delivered', this)">Delivered</button>
+                    <button type="button" class="filter-chip-btn" onclick="setOrderStatusFilter('Cancelled', this)">Cancelled</button>
+                </div>
+
+                <div id="ordersListContainer" style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+                    <div style="text-align: center; padding: 30px; color: #64748b;">Loading customer orders from Supabase...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- TAB 6: LIVE MOBILE APP CONTROL            -->
+        <!-- ========================================== -->
+        <div id="tab-app-control" class="admin-tab-section">
+            <div id="appConfigSqlAlert" class="sql-alert-box">
+                <div style="font-size: 0.85rem; color: #92400e;">
+                    <strong><i class="fa-solid fa-database"></i> One-Time Database Setup Needed:</strong>
+                    <code>public.app_config</code> table was not found in Supabase yet. Run <code>supabase-schema.sql</code> in Supabase SQL Editor so Android &amp; iOS user apps can read live settings.
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" onclick="copyAppControlSql()">
+                    <i class="fa-solid fa-copy"></i> Copy Setup SQL
+                </button>
+            </div>
+
+            <div class="settings-card" style="border-left: 5px solid #e60000;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+                    <div>
+                        <h3 style="margin-bottom: 4px; font-size: 1.2rem;">
+                            <i class="fa-solid fa-mobile-screen-button text-red"></i> Control Android &amp; iOS User Apps Live
+                        </h3>
+                        <p style="font-size: 0.86rem; color: var(--text-muted);">
+                            Changes saved here sync straight to both the Android &amp; iOS MKart Store apps on next open or refresh.
+                        </p>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="loadAppConfig(true)">
+                            <i class="fa-solid fa-rotate"></i> Reload Cloud
+                        </button>
+                        <button type="button" class="btn btn-primary" onclick="saveAppConfig()">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Save &amp; Push to Apps
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1. Store Open/Closed & Banner -->
+                <div class="toggle-switch-row" style="margin-bottom: 16px;">
+                    <div>
+                        <div style="font-weight: 800; font-size: 0.98rem; color: #0f172a;">
+                            Store Open for Instant Pickup &amp; Orders
+                        </div>
+                        <div style="font-size: 0.8rem; color: #64748b;">
+                            Turn OFF when the shop is closed for holidays/night — apps will display a "Store Currently Closed" notice at the top of Home.
+                        </div>
+                    </div>
+                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 800;">
+                        <input type="checkbox" id="acStoreOpen" checked style="width: 22px; height: 22px; accent-color: #16a34a;">
+                        <span id="acStoreOpenLabel">OPEN</span>
+                    </label>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Live Top Announcement Banner (Shown on Mobile App Home Screen)</label>
+                        <input type="text" id="acAnnouncement" class="form-control" placeholder="e.g. 15-Min Express Store Pickup Open at Old Gajuwaka • Best Local Prices">
+                    </div>
+                    <div class="form-group">
+                        <label>Store Timings</label>
+                        <input type="text" id="acTimings" class="form-control" placeholder="9:00 AM - 10:00 PM (Open All 7 Days)">
+                    </div>
+                    <div class="form-group">
+                        <label>Store Call Phone (E.164)</label>
+                        <input type="text" id="acPhone" class="form-control" placeholder="+919966258855">
+                    </div>
+                    <div class="form-group">
+                        <label>WhatsApp Number (Country code + 10 digits)</label>
+                        <input type="text" id="acWhatsapp" class="form-control" placeholder="919966258855">
+                    </div>
+                    <div class="form-group">
+                        <label>Official Store Email</label>
+                        <input type="email" id="acEmail" class="form-control" placeholder="sales@mkartvizag.in">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Store Pickup Address</label>
+                        <input type="text" id="acAddress" class="form-control" placeholder="Shop No: 5, Indira Nagar, Old Gajuwaka...">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. UPI Checkout Control -->
+            <div class="settings-card">
+                <h3><i class="fa-solid fa-indian-rupee-sign text-red"></i> 1-Tap UPI Checkout Settings (Android &amp; iOS)</h3>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+                    Enter your business UPI ID (VPA) to enable instant GPay / PhonePe / Paytm launch in the checkout screen. Leave blank to keep UPI QR via WhatsApp mode.
+                </p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Merchant UPI ID (VPA)</label>
+                        <input type="text" id="acUpiId" class="form-control" placeholder="e.g. mkart@okaxis (or leave empty)">
+                    </div>
+                    <div class="form-group">
+                        <label>Merchant Category Code (Optional)</label>
+                        <input type="text" id="acMerchantCode" class="form-control" placeholder="e.g. 5732">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Promo Coupons Manager -->
+            <div class="settings-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div>
+                        <h3 style="margin-bottom: 2px;"><i class="fa-solid fa-ticket text-red"></i> Promo Coupons Manager</h3>
+                        <p style="font-size: 0.84rem; color: var(--text-muted);">Add, pause, or edit coupon codes shown in the Cart/Bag screen of Android &amp; iOS apps.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addAppCouponRow()">
+                        <i class="fa-solid fa-plus"></i> Add Coupon
+                    </button>
+                </div>
+                <div id="acCouponsList"></div>
+            </div>
+
+            <!-- 4. Home Hero Banners Manager -->
+            <div class="settings-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div>
+                        <h3 style="margin-bottom: 2px;"><i class="fa-solid fa-images text-red"></i> Home Hero Deal Banners</h3>
+                        <p style="font-size: 0.84rem; color: var(--text-muted);">Customize the top auto-scrolling deal cards displayed on the Home tab of Android &amp; iOS apps.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="addAppBannerRow()">
+                        <i class="fa-solid fa-plus"></i> Add Banner
+                    </button>
+                </div>
+                <div id="acBannersList"></div>
+
+                <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline" onclick="resetAppConfigDefaults()">Reset to Defaults</button>
+                    <button type="button" class="btn btn-primary" onclick="saveAppConfig()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Save &amp; Push to Android &amp; iOS Apps
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================== -->
         <!-- TAB 4: SETTINGS, SUPABASE & PIN SECURITY  -->
         <!-- ========================================== -->
         <div id="tab-settings" class="admin-tab-section">
@@ -1651,6 +1997,7 @@
                         <label>Stock Status</label>
                         <select id="epStock" class="form-control">
                             <option value="in_stock">In Stock</option>
+                            <option value="low_stock">Low Stock</option>
                             <option value="out_of_stock">Out of Stock</option>
                         </select>
                     </div>
@@ -1990,12 +2337,17 @@
 
             if (totalCount) totalCount.textContent = filtered.length;
             if (navBadge) navBadge.textContent = filtered.length;
+            const deskProdBadge = document.getElementById('deskProdCount');
+            if (deskProdBadge) deskProdBadge.textContent = filtered.length;
 
             // Render Desktop Table
             if (tbody) {
                 tbody.innerHTML = filtered.map((p) => {
                     const coverImg = (Array.isArray(p.images) && p.images.length > 0) ? p.images[0] : (p.image || 'images/category-cases-v2.png');
                     const imgCount = Array.isArray(p.images) ? p.images.length : (p.image ? 1 : 0);
+                    const stockLabel = p.stock_status === 'in_stock' ? 'In Stock' : (p.stock_status === 'low_stock' ? 'Low Stock' : 'Out of Stock');
+                    const stockBg = p.stock_status === 'in_stock' ? '#dcfce7' : (p.stock_status === 'low_stock' ? '#fef3c7' : '#fee2e2');
+                    const stockColor = p.stock_status === 'in_stock' ? '#15803d' : (p.stock_status === 'low_stock' ? '#b45309' : '#b91c1c');
 
                     return `
                     <tr>
@@ -2022,8 +2374,8 @@
                             <br><small style="color: #16a34a; font-weight: 700;">${p.discount_percent || 0}% OFF</small>
                         </td>
                         <td>
-                            <span class="photo-badge ${p.stock_status === 'in_stock' ? 'photo-badge-cover' : 'photo-badge-sub'}" style="background: ${p.stock_status === 'in_stock' ? '#dcfce7' : '#fee2e2'}; color: ${p.stock_status === 'in_stock' ? '#15803d' : '#b91c1c'};">
-                                ${p.stock_status === 'in_stock' ? 'In Stock' : 'Out of Stock'}
+                            <span class="photo-badge ${p.stock_status === 'in_stock' ? 'photo-badge-cover' : 'photo-badge-sub'}" style="background: ${stockBg}; color: ${stockColor};">
+                                ${stockLabel}
                             </span>
                         </td>
                         <td>
@@ -2053,7 +2405,8 @@
                         const coverImg = (Array.isArray(p.images) && p.images.length > 0) ? p.images[0] : (p.image || 'images/category-cases-v2.png');
                         const imgCount = Array.isArray(p.images) ? p.images.length : (p.image ? 1 : 0);
                         const isTrending = p.specs && p.specs.is_trending;
-                        const inStock = p.stock_status === 'in_stock';
+                        const stockClass = p.stock_status === 'in_stock' ? 'in-stock' : (p.stock_status === 'low_stock' ? 'low-stock' : 'out-of-stock');
+                        const stockLabel = p.stock_status === 'in_stock' ? 'In Stock' : (p.stock_status === 'low_stock' ? 'Low Stock' : 'Out of Stock');
                         return `
                         <div class="mobile-prod-card">
                             <div class="mobile-card-thumb-box">
@@ -2063,8 +2416,8 @@
                             <div class="mobile-card-info">
                                 <div class="mobile-card-chips">
                                     ${isTrending ? `<span class="mobile-chip mobile-chip-trending"><i class="fa-solid fa-fire"></i> #${p.specs.trending_rank || 1}</span>` : ''}
-                                    <span class="mobile-chip mobile-chip-stock ${inStock ? 'in-stock' : 'out-of-stock'}">
-                                        ${inStock ? 'In Stock' : 'Out of Stock'}
+                                    <span class="mobile-chip mobile-chip-stock ${stockClass}">
+                                        ${stockLabel}
                                     </span>
                                     ${p.badge ? `<span class="mobile-chip mobile-chip-badge">${p.badge}</span>` : ''}
                                 </div>
@@ -3505,7 +3858,11 @@
             showToast('Downloaded products.json backup');
         });
 
-        document.getElementById('refreshBtn').addEventListener('click', loadProducts);
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            loadProducts();
+            loadOrders(false);
+            loadAppConfig(false);
+        });
         document.getElementById('tableSearch').addEventListener('input', (e) => renderTable(e.target.value));
 
         function showToast(msg) {
@@ -3619,10 +3976,10 @@
         }
 
         // ====================================================================
-        // MOBILE APP TAB SWITCHING
+        // MOBILE & DESKTOP ADMIN TAB SWITCHING
         // ====================================================================
         function switchMobileTab(tabKey) {
-            const tabs = ['inventory', 'trending', 'add-product', 'settings'];
+            const tabs = ['inventory', 'orders', 'app-control', 'trending', 'add-product', 'settings'];
             tabs.forEach(t => {
                 const el = document.getElementById(`tab-${t}`);
                 if (el) el.classList.remove('active-tab');
@@ -3634,10 +3991,12 @@
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
 
-            // Update bottom navigation active class
+            // Update mobile bottom navigation active class
             document.querySelectorAll('.mobile-nav-item').forEach(b => b.classList.remove('active'));
             const activeMap = {
                 'inventory': 'navItemInventory',
+                'orders': 'navItemOrders',
+                'app-control': 'navItemAppControl',
                 'trending': 'navItemTrending',
                 'add-product': 'navItemAdd',
                 'settings': 'navItemSettings'
@@ -3645,9 +4004,558 @@
             const activeBtn = document.getElementById(activeMap[tabKey]);
             if (activeBtn) activeBtn.classList.add('active');
 
+            // Update desktop tab bar active class
+            document.querySelectorAll('.desktop-tab-btn').forEach(b => b.classList.remove('active'));
+            const deskMap = {
+                'inventory': 'deskTabInventory',
+                'orders': 'deskTabOrders',
+                'app-control': 'deskTabAppControl',
+                'trending': 'deskTabTrending',
+                'add-product': 'deskTabAdd',
+                'settings': 'deskTabSettings'
+            };
+            const deskBtn = document.getElementById(deskMap[tabKey]);
+            if (deskBtn) deskBtn.classList.add('active');
+
             if (tabKey === 'trending') {
                 refreshTrendingDropdowns(true);
+            } else if (tabKey === 'orders') {
+                loadOrders(false);
+            } else if (tabKey === 'app-control') {
+                loadAppConfig(false);
             }
+        }
+
+        // ====================================================================
+        // LIVE ORDERS MANAGEMENT (SUPABASE public.orders)
+        // ====================================================================
+        let ordersList = [];
+        let activeOrderStatusFilter = 'ALL';
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function setOrderStatusFilter(status, btnEl) {
+            activeOrderStatusFilter = status;
+            document.querySelectorAll('#ordersFilterRow .filter-chip-btn').forEach(b => b.classList.remove('active'));
+            if (btnEl) btnEl.classList.add('active');
+            renderOrders();
+        }
+
+        async function loadOrders(notify = false) {
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (!url) return;
+            try {
+                const res = await fetch(`${url}/rest/v1/orders?select=*&order=created_at.desc`, {
+                    headers: getHeaders()
+                });
+                if (res.ok) {
+                    ordersList = await res.json();
+                    updateOrdersBadges();
+                    renderOrders();
+                    if (notify) showToast(`Synced ${ordersList.length} order(s) from Supabase`);
+                } else {
+                    const container = document.getElementById('ordersListContainer');
+                    if (container) {
+                        container.innerHTML = `<div style="padding: 20px; color: #b91c1c;">Could not load orders (HTTP ${res.status}). Ensure <code>supabase-schema.sql</code> is applied.</div>`;
+                    }
+                }
+            } catch (e) {
+                console.warn('Orders fetch failed:', e);
+            }
+        }
+
+        function updateOrdersBadges() {
+            const openCount = ordersList.filter(o => !['Delivered', 'Cancelled'].includes(o.order_status)).length;
+            const totalEl = document.getElementById('ordersTotalCount');
+            const mobBadge = document.getElementById('navOrdersCount');
+            const deskBadge = document.getElementById('deskOrdersCount');
+            if (totalEl) totalEl.textContent = ordersList.length;
+            if (mobBadge) {
+                mobBadge.textContent = openCount;
+                mobBadge.style.display = openCount > 0 ? 'inline-block' : 'none';
+            }
+            if (deskBadge) deskBadge.textContent = openCount;
+        }
+
+        function renderOrders() {
+            const container = document.getElementById('ordersListContainer');
+            if (!container) return;
+            const q = (document.getElementById('ordersSearch')?.value || '').trim().toLowerCase();
+            const filtered = ordersList.filter(o => {
+                if (activeOrderStatusFilter !== 'ALL' && o.order_status !== activeOrderStatusFilter) {
+                    return false;
+                }
+                if (!q) return true;
+                const itemsText = Array.isArray(o.items_json) ? o.items_json.map(i => i.title || '').join(' ') : '';
+                return (
+                    (o.order_id || '').toLowerCase().includes(q) ||
+                    (o.customer_name || '').toLowerCase().includes(q) ||
+                    (o.phone || '').toLowerCase().includes(q) ||
+                    (o.address_text || '').toLowerCase().includes(q) ||
+                    itemsText.toLowerCase().includes(q)
+                );
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div style="text-align: center; padding: 30px; color: #94a3b8;">No orders found for the current filter.</div>`;
+                return;
+            }
+
+            const statuses = ['Order Placed', 'Confirmed', 'Ready for Pickup', 'Out for Delivery', 'Delivered', 'Cancelled'];
+            const payStatuses = ['Pending', 'Cash on Delivery', 'Pay at Store (Reserved)', 'Paid via UPI (Pending Verification)', 'Paid / Verified'];
+
+            container.innerHTML = filtered.map(o => {
+                const items = Array.isArray(o.items_json) ? o.items_json : [];
+                const createdStr = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent';
+                const statusBg = o.order_status === 'Delivered' ? '#dcfce7' : (o.order_status === 'Cancelled' ? '#fee2e2' : '#eff6ff');
+                const statusColor = o.order_status === 'Delivered' ? '#15803d' : (o.order_status === 'Cancelled' ? '#b91c1c' : '#1d4ed8');
+                const cleanPhone = String(o.phone || '').replace(/\D/g, '').slice(-10);
+                const statusOptions = statuses.includes(o.order_status) ? statuses : [o.order_status, ...statuses];
+                const payOptions = payStatuses.includes(o.payment_status) ? payStatuses : [o.payment_status, ...payStatuses];
+
+                return `
+                <div class="order-card">
+                    <div class="order-card-head">
+                        <div>
+                            <strong style="font-size: 1rem; color: #0f172a;">#${escapeHtml(o.order_id)}</strong>
+                            <span style="font-size: 0.78rem; color: #64748b; margin-left: 8px;">${escapeHtml(createdStr)}</span>
+                        </div>
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <span class="photo-badge" style="background: #f1f5f9; color: #0f172a;">
+                                ${o.delivery_type === 'STORE_PICKUP' ? '🏪 15m Store Pickup' : '🚚 Home Delivery'}
+                            </span>
+                            <span class="photo-badge" style="background: ${statusBg}; color: ${statusColor};">
+                                ${escapeHtml(o.order_status || 'Order Placed')}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 0.88rem;">
+                        <div>
+                            <strong>${escapeHtml(o.customer_name)}</strong> •
+                            <a href="tel:+91${cleanPhone}" style="color: #2563eb; font-weight: 700; text-decoration: none;">
+                                <i class="fa-solid fa-phone"></i> ${escapeHtml(o.phone)}
+                            </a>
+                            <div style="color: #475569; font-size: 0.82rem; margin-top: 2px;">
+                                <i class="fa-solid fa-location-dot"></i> ${escapeHtml(o.address_text)}
+                            </div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">₹${Number(o.total_amount || 0).toLocaleString('en-IN')}</div>
+                            <div style="font-size: 0.78rem; color: #64748b;">${escapeHtml(o.payment_method)} • <strong>${escapeHtml(o.payment_status)}</strong></div>
+                            ${o.utr_ref ? `<div style="font-size: 0.76rem; color: #16a34a; font-weight: 700;">UTR: ${escapeHtml(o.utr_ref)}</div>` : ''}
+                        </div>
+                    </div>
+
+                    <div class="order-items-box">
+                        ${items.length ? items.map(it => `
+                            <div style="display: flex; justify-content: space-between; gap: 8px;">
+                                <span>• ${escapeHtml(it.title)} × <strong>${Number(it.quantity || 1)}</strong></span>
+                                <strong>₹${Number((it.unit_price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}</strong>
+                            </div>
+                        `).join('') : '<span style="color: #94a3b8;">No item details recorded</span>'}
+                    </div>
+
+                    <div class="order-controls-row">
+                        <div class="form-group">
+                            <label>Order Status</label>
+                            <select class="form-control" onchange="updateOrderField('${escapeHtml(o.order_id)}', 'order_status', this.value)">
+                                ${statusOptions.map(s => `<option value="${escapeHtml(s)}" ${s === o.order_status ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Payment Status</label>
+                            <select class="form-control" onchange="updateOrderField('${escapeHtml(o.order_id)}', 'payment_status', this.value)">
+                                ${payOptions.map(s => `<option value="${escapeHtml(s)}" ${s === o.payment_status ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-success btn-sm" onclick="whatsappCustomerOrder('${escapeHtml(o.order_id)}')" style="flex: 1;">
+                                <i class="fa-brands fa-whatsapp"></i> WhatsApp Customer
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="deleteOrderRecord('${escapeHtml(o.order_id)}')" title="Delete order (Data privacy request)">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        async function updateOrderField(orderId, field, value) {
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (!url) return;
+            try {
+                const res = await fetch(`${url}/rest/v1/orders?order_id=eq.${encodeURIComponent(orderId)}`, {
+                    method: 'PATCH',
+                    headers: {
+                        ...getHeaders(),
+                        'Prefer': 'return=representation'
+                    },
+                    body: JSON.stringify({ [field]: value })
+                });
+                if (!res.ok) {
+                    document.getElementById('ordersSqlAlert').style.display = 'flex';
+                    showToast(`Order update failed (HTTP ${res.status}). Run supabase-schema.sql.`);
+                    return;
+                }
+                const target = ordersList.find(o => o.order_id === orderId);
+                if (target) target[field] = value;
+                updateOrdersBadges();
+                renderOrders();
+                showToast(`Order ${orderId} updated to "${value}"`);
+            } catch (e) {
+                showToast(`Failed to update order: ${e.message}`);
+            }
+        }
+
+        function whatsappCustomerOrder(orderId) {
+            const o = ordersList.find(x => x.order_id === orderId);
+            if (!o) return;
+            const digits = String(o.phone || '').replace(/\D/g, '');
+            const waTarget = digits.length === 10 ? `91${digits}` : digits;
+            const msg = `Hello ${o.customer_name}, update on your MKart Order *#${o.order_id}* (₹${Number(o.total_amount || 0).toLocaleString('en-IN')}):\n\nCurrent Status: *${o.order_status}*\nPayment: ${o.payment_status}\n\nThank you for shopping at MKart Old Gajuwaka!`;
+            window.open(`https://wa.me/${waTarget}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        async function deleteOrderRecord(orderId) {
+            if (!confirm(`Delete order #${orderId} from Supabase? Use this for cancelled duplicates or customer data deletion requests.`)) return;
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (!url) return;
+            try {
+                const res = await fetch(`${url}/rest/v1/orders?order_id=eq.${encodeURIComponent(orderId)}`, {
+                    method: 'DELETE',
+                    headers: getHeaders()
+                });
+                if (!res.ok) {
+                    document.getElementById('ordersSqlAlert').style.display = 'flex';
+                    showToast(`Order delete failed (HTTP ${res.status}). Run supabase-schema.sql.`);
+                    return;
+                }
+                ordersList = ordersList.filter(o => o.order_id !== orderId);
+                updateOrdersBadges();
+                renderOrders();
+                showToast(`Deleted order #${orderId}`);
+            } catch (e) {
+                showToast(`Network error: ${e.message}`);
+            }
+        }
+
+        // ====================================================================
+        // LIVE MOBILE APP CONTROL (SUPABASE public.app_config)
+        // ====================================================================
+        const DEFAULT_APP_CONFIG = {
+            store_open: true,
+            announcement_banner: '15-Min Express Store Pickup Open at Old Gajuwaka • Best Local Prices',
+            store_timings: '9:00 AM - 10:00 PM (Open All 7 Days)',
+            store_phone: '+919966258855',
+            whatsapp_number: '919966258855',
+            store_email: 'sales@mkartvizag.in',
+            store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
+            merchant_upi_id: '',
+            merchant_code: '',
+            coupons: [
+                { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
+                { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special Gajuwaka launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
+                { code: 'MEGA10', title: 'Extra 10% OFF', description: 'Save up to ₹150 on orders ₹999+', minOrderAmount: 999, flatDiscount: 0, percentDiscount: 10, maxDiscount: 150, active: true }
+            ],
+            hero_banners: [
+                { id: 'banner-flash', tag: 'FLASH DEAL • VIZAG', title: 'MagSafe & Armor Cases', subtitle: 'Drop-tested protection starting at ₹299', ctaText: 'Shop Cases', targetCategory: 'Cases & Covers', imagePath: 'images/category-cases-v2.png', gradientStartHex: 4279179050, gradientEndHex: 4280166715 },
+                { id: 'banner-power', tag: '65W GAN POWER', title: 'Super Fast Charging Fest', subtitle: 'GaN Chargers & 100W Braided Cables • Up to 67% OFF', ctaText: 'Explore Chargers', targetCategory: 'Fast Chargers', imagePath: 'images/category-charging-v2.png', gradientStartHex: 4286520605, gradientEndHex: 4293263360 },
+                { id: 'banner-pickup', tag: '15-MIN STORE PICKUP', title: 'Old Gajuwaka Express', subtitle: 'Order on app, pick up in 15 mins • Free Tempered Glass Fit', ctaText: 'Browse Gadgets', targetCategory: 'Smart Gadgets', imagePath: 'images/category-smart-v2.png', gradientStartHex: 4280171146, gradientEndHex: 4280841456 }
+            ]
+        };
+
+        const BANNER_GRADIENT_THEMES = [
+            { label: 'Midnight Navy', start: 4279179050, end: 4280166715 },
+            { label: 'Crimson Ember', start: 4286520605, end: 4293263360 },
+            { label: 'Royal Teal', start: 4280171146, end: 4280841456 },
+            { label: 'Deep Purple', start: 4282265702, end: 4286327499 },
+            { label: 'Forest Emerald', start: 4278598947, end: 4279663700 }
+        ];
+
+        let currentAppConfig = JSON.parse(JSON.stringify(DEFAULT_APP_CONFIG));
+
+        function populateAppConfigForm() {
+            const c = currentAppConfig;
+            const openEl = document.getElementById('acStoreOpen');
+            const openLbl = document.getElementById('acStoreOpenLabel');
+            if (openEl) {
+                openEl.checked = c.store_open !== false;
+                if (openLbl) openLbl.textContent = openEl.checked ? 'OPEN' : 'CLOSED';
+                openEl.onchange = () => {
+                    if (openLbl) openLbl.textContent = openEl.checked ? 'OPEN' : 'CLOSED';
+                };
+            }
+            document.getElementById('acAnnouncement').value = c.announcement_banner || '';
+            document.getElementById('acTimings').value = c.store_timings || '';
+            document.getElementById('acPhone').value = c.store_phone || '';
+            document.getElementById('acWhatsapp').value = c.whatsapp_number || '';
+            document.getElementById('acEmail').value = c.store_email || 'sales@mkartvizag.in';
+            document.getElementById('acAddress').value = c.store_address || '';
+            document.getElementById('acUpiId').value = c.merchant_upi_id || '';
+            document.getElementById('acMerchantCode').value = c.merchant_code || '';
+            renderAppCoupons();
+            renderAppBanners();
+        }
+
+        function renderAppCoupons() {
+            const listEl = document.getElementById('acCouponsList');
+            if (!listEl) return;
+            const coupons = Array.isArray(currentAppConfig.coupons) ? currentAppConfig.coupons : [];
+            if (!coupons.length) {
+                listEl.innerHTML = `<div style="color: #94a3b8; font-size: 0.85rem; padding: 10px 0;">No coupons configured. Click "Add Coupon" above.</div>`;
+                return;
+            }
+            listEl.innerHTML = coupons.map((cp, idx) => `
+                <div class="coupon-editor-row">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <label style="display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 0.85rem; cursor: pointer;">
+                            <input type="checkbox" ${cp.active !== false ? 'checked' : ''} onchange="updateAppCoupon(${idx}, 'active', this.checked)" style="accent-color: #16a34a;">
+                            Active Coupon #${idx + 1}
+                        </label>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="removeAppCoupon(${idx})"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                    <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
+                        <div class="form-group">
+                            <label>Code *</label>
+                            <input type="text" class="form-control" value="${escapeHtml(cp.code)}" oninput="updateAppCoupon(${idx}, 'code', this.value.toUpperCase())">
+                        </div>
+                        <div class="form-group">
+                            <label>Title *</label>
+                            <input type="text" class="form-control" value="${escapeHtml(cp.title)}" oninput="updateAppCoupon(${idx}, 'title', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Description</label>
+                            <input type="text" class="form-control" value="${escapeHtml(cp.description)}" oninput="updateAppCoupon(${idx}, 'description', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Min Order (₹)</label>
+                            <input type="number" class="form-control" value="${Number(cp.minOrderAmount || 0)}" oninput="updateAppCoupon(${idx}, 'minOrderAmount', Number(this.value) || 0)">
+                        </div>
+                        <div class="form-group">
+                            <label>Flat Off (₹)</label>
+                            <input type="number" class="form-control" value="${Number(cp.flatDiscount || 0)}" oninput="updateAppCoupon(${idx}, 'flatDiscount', Number(this.value) || 0)">
+                        </div>
+                        <div class="form-group">
+                            <label>Percent Off (%)</label>
+                            <input type="number" class="form-control" value="${Number(cp.percentDiscount || 0)}" oninput="updateAppCoupon(${idx}, 'percentDiscount', parseInt(this.value || '0', 10))">
+                        </div>
+                        <div class="form-group">
+                            <label>Max Cap (₹)</label>
+                            <input type="number" class="form-control" value="${Number(cp.maxDiscount || 0)}" oninput="updateAppCoupon(${idx}, 'maxDiscount', Number(this.value) || 0)">
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateAppCoupon(idx, field, val) {
+            if (!currentAppConfig.coupons[idx]) return;
+            currentAppConfig.coupons[idx][field] = val;
+        }
+
+        function addAppCouponRow() {
+            currentAppConfig.coupons = currentAppConfig.coupons || [];
+            currentAppConfig.coupons.push({
+                code: 'SAVE50',
+                title: 'Flat ₹50 OFF',
+                description: 'Valid on ₹499+',
+                minOrderAmount: 499,
+                flatDiscount: 50,
+                percentDiscount: 0,
+                maxDiscount: 50,
+                active: true
+            });
+            renderAppCoupons();
+        }
+
+        function removeAppCoupon(idx) {
+            currentAppConfig.coupons.splice(idx, 1);
+            renderAppCoupons();
+        }
+
+        function renderAppBanners() {
+            const listEl = document.getElementById('acBannersList');
+            if (!listEl) return;
+            const banners = Array.isArray(currentAppConfig.hero_banners) ? currentAppConfig.hero_banners : [];
+            const categories = ['All', 'Cases & Covers', 'Fast Chargers', 'Screen Protectors', 'Audio & Speakers', 'Smart Gadgets', 'Holders & Stands'];
+            if (!banners.length) {
+                listEl.innerHTML = `<div style="color: #94a3b8; font-size: 0.85rem; padding: 10px 0;">No hero banners configured. Click "Add Banner" above.</div>`;
+                return;
+            }
+            listEl.innerHTML = banners.map((b, idx) => {
+                const matchedTheme = BANNER_GRADIENT_THEMES.findIndex(t => t.start === Number(b.gradientStartHex));
+                return `
+                <div class="banner-editor-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <strong style="font-size: 0.9rem;">Hero Banner #${idx + 1}</strong>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="removeAppBanner(${idx})"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                    <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;">
+                        <div class="form-group">
+                            <label>Badge Tag</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.tag)}" oninput="updateAppBanner(${idx}, 'tag', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Headline *</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.title)}" oninput="updateAppBanner(${idx}, 'title', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Subtitle</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.subtitle)}" oninput="updateAppBanner(${idx}, 'subtitle', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Button CTA</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.ctaText)}" oninput="updateAppBanner(${idx}, 'ctaText', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>Target Category</label>
+                            <select class="form-control" onchange="updateAppBanner(${idx}, 'targetCategory', this.value)">
+                                ${categories.map(cat => `<option value="${cat}" ${cat === b.targetCategory ? 'selected' : ''}>${cat}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Card Color Theme</label>
+                            <select class="form-control" onchange="applyBannerTheme(${idx}, this.value)">
+                                ${BANNER_GRADIENT_THEMES.map((t, ti) => `<option value="${ti}" ${ti === (matchedTheme >= 0 ? matchedTheme : 0) ? 'selected' : ''}>${t.label}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="form-group" style="grid-column: 1 / -1;">
+                            <label>Image Path or Supabase URL</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.imagePath)}" oninput="updateAppBanner(${idx}, 'imagePath', this.value)">
+                        </div>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function updateAppBanner(idx, field, val) {
+            if (!currentAppConfig.hero_banners[idx]) return;
+            currentAppConfig.hero_banners[idx][field] = val;
+        }
+
+        function applyBannerTheme(idx, themeIdx) {
+            const theme = BANNER_GRADIENT_THEMES[Number(themeIdx)] || BANNER_GRADIENT_THEMES[0];
+            if (!currentAppConfig.hero_banners[idx]) return;
+            currentAppConfig.hero_banners[idx].gradientStartHex = theme.start;
+            currentAppConfig.hero_banners[idx].gradientEndHex = theme.end;
+        }
+
+        function addAppBannerRow() {
+            currentAppConfig.hero_banners = currentAppConfig.hero_banners || [];
+            currentAppConfig.hero_banners.push({
+                id: 'banner-' + Date.now().toString(36),
+                tag: 'NEW OFFER • VIZAG',
+                title: 'Latest Mobile Accessories',
+                subtitle: 'Check out fresh arrivals at Old Gajuwaka',
+                ctaText: 'Shop Now',
+                targetCategory: 'All',
+                imagePath: 'images/gadgets.png',
+                gradientStartHex: BANNER_GRADIENT_THEMES[0].start,
+                gradientEndHex: BANNER_GRADIENT_THEMES[0].end
+            });
+            renderAppBanners();
+        }
+
+        function removeAppBanner(idx) {
+            currentAppConfig.hero_banners.splice(idx, 1);
+            renderAppBanners();
+        }
+
+        function resetAppConfigDefaults() {
+            if (!confirm('Reset App Control fields to MKart defaults? (Click Save & Push afterwards to publish)')) return;
+            currentAppConfig = JSON.parse(JSON.stringify(DEFAULT_APP_CONFIG));
+            populateAppConfigForm();
+            showToast('Loaded defaults into editor — click Save & Push to publish.');
+        }
+
+        async function loadAppConfig(notify = false) {
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (!url) {
+                populateAppConfigForm();
+                return;
+            }
+            try {
+                const res = await fetch(`${url}/rest/v1/app_config?id=eq.mobile_store_config&select=*`, {
+                    headers: getHeaders()
+                });
+                if (res.ok) {
+                    const rows = await res.json();
+                    const alertBox = document.getElementById('appConfigSqlAlert');
+                    if (alertBox) alertBox.style.display = 'none';
+                    if (Array.isArray(rows) && rows.length > 0 && rows[0].config_json) {
+                        currentAppConfig = { ...JSON.parse(JSON.stringify(DEFAULT_APP_CONFIG)), ...rows[0].config_json };
+                    }
+                    populateAppConfigForm();
+                    if (notify) showToast('Loaded live App Control config from Supabase');
+                } else {
+                    const alertBox = document.getElementById('appConfigSqlAlert');
+                    if (alertBox) alertBox.style.display = 'flex';
+                    populateAppConfigForm();
+                }
+            } catch (e) {
+                populateAppConfigForm();
+            }
+        }
+
+        async function saveAppConfig() {
+            currentAppConfig.store_open = Boolean(document.getElementById('acStoreOpen')?.checked);
+            currentAppConfig.announcement_banner = document.getElementById('acAnnouncement').value.trim();
+            currentAppConfig.store_timings = document.getElementById('acTimings').value.trim();
+            currentAppConfig.store_phone = document.getElementById('acPhone').value.trim();
+            currentAppConfig.whatsapp_number = document.getElementById('acWhatsapp').value.trim();
+            currentAppConfig.store_email = document.getElementById('acEmail').value.trim() || 'sales@mkartvizag.in';
+            currentAppConfig.store_address = document.getElementById('acAddress').value.trim();
+            currentAppConfig.merchant_upi_id = document.getElementById('acUpiId').value.trim();
+            currentAppConfig.merchant_code = document.getElementById('acMerchantCode').value.trim();
+
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (!url) {
+                alert('Please configure Supabase URL in Settings.');
+                return;
+            }
+            try {
+                const res = await fetch(`${url}/rest/v1/app_config`, {
+                    method: 'POST',
+                    headers: {
+                        ...getHeaders(),
+                        'Prefer': 'resolution=merge-duplicates,return=representation'
+                    },
+                    body: JSON.stringify({
+                        id: 'mobile_store_config',
+                        config_json: currentAppConfig,
+                        updated_at: new Date().toISOString()
+                    })
+                });
+                if (res.ok) {
+                    const alertBox = document.getElementById('appConfigSqlAlert');
+                    if (alertBox) alertBox.style.display = 'none';
+                    showToast('✅ Pushed live App Control updates to Android & iOS apps!');
+                } else {
+                    const alertBox = document.getElementById('appConfigSqlAlert');
+                    if (alertBox) alertBox.style.display = 'flex';
+                    const err = await res.json().catch(() => ({}));
+                    alert(`Could not save App Control (HTTP ${res.status}): ${err.message || 'Run supabase-schema.sql in Supabase SQL Editor first.'}`);
+                }
+            } catch (e) {
+                alert(`Network error saving App Control: ${e.message}`);
+            }
+        }
+
+        function copyAppControlSql() {
+            const sqlSnippet = `-- Run in Supabase Dashboard -> SQL Editor\nDO $$ BEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow updating orders from admin') THEN\n    CREATE POLICY "Allow updating orders from admin" ON public.orders FOR UPDATE USING (true);\n  END IF;\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow deleting orders from admin') THEN\n    CREATE POLICY "Allow deleting orders from admin" ON public.orders FOR DELETE USING (true);\n  END IF;\nEND $$;\n\nCREATE TABLE IF NOT EXISTS public.app_config (\n  id TEXT PRIMARY KEY,\n  config_json JSONB NOT NULL DEFAULT '{}'::jsonb,\n  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL\n);\nALTER TABLE public.app_config ENABLE ROW LEVEL SECURITY;\nDO $$ BEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow public read app_config') THEN\n    CREATE POLICY "Allow public read app_config" ON public.app_config FOR SELECT USING (true);\n  END IF;\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow admin write app_config') THEN\n    CREATE POLICY "Allow admin write app_config" ON public.app_config FOR ALL USING (true);\n  END IF;\nEND $$;`;
+            navigator.clipboard.writeText(sqlSnippet)
+                .then(() => showToast('Copied Supabase setup SQL! Paste & Run in Supabase SQL Editor.'))
+                .catch(() => alert('Open supabase-schema.sql in your repository and run it in Supabase SQL Editor.'));
         }
 
         // ====================================================================
@@ -3723,6 +4631,8 @@
 
         checkPinAuth();
         loadProducts();
+        loadOrders(false);
+        loadAppConfig(false);
         updateNewProdDiscount();
         updateBadgePreview('np');
     </script>
@@ -3769,8 +4679,17 @@
     <nav class="mobile-bottom-nav">
         <button type="button" class="mobile-nav-item active" id="navItemInventory" onclick="switchMobileTab('inventory')">
             <i class="fa-solid fa-boxes-stacked"></i>
-            <span>Inventory</span>
+            <span>Stock</span>
             <span class="nav-count-badge" id="navProdCount">0</span>
+        </button>
+        <button type="button" class="mobile-nav-item" id="navItemOrders" onclick="switchMobileTab('orders')">
+            <i class="fa-solid fa-bag-shopping"></i>
+            <span>Orders</span>
+            <span class="nav-count-badge" id="navOrdersCount" style="display: none;">0</span>
+        </button>
+        <button type="button" class="mobile-nav-item" id="navItemAppControl" onclick="switchMobileTab('app-control')">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+            <span>App Ctrl</span>
         </button>
         <button type="button" class="mobile-nav-item" id="navItemTrending" onclick="switchMobileTab('trending')">
             <i class="fa-solid fa-fire"></i>
@@ -3778,7 +4697,7 @@
         </button>
         <button type="button" class="mobile-nav-item" id="navItemAdd" onclick="switchMobileTab('add-product')">
             <i class="fa-solid fa-circle-plus"></i>
-            <span>Add New</span>
+            <span>Add</span>
         </button>
         <button type="button" class="mobile-nav-item" id="navItemSettings" onclick="switchMobileTab('settings')">
             <i class="fa-solid fa-gear"></i>

@@ -56,6 +56,47 @@ struct HomeView: View {
                     .background(Color.blueTintBg)
                 }
 
+                // 1b. Live Store Status / Admin Announcement Banner
+                if !viewModel.appConfig.storeOpen {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.badge.exclamationmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.mkartRed)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Store Currently Closed for Instant Pickup")
+                                .font(.system(size: 12, weight: .heavy))
+                                .foregroundColor(.mkartRed)
+                            let timings = viewModel.appConfig.storeTimings.isEmpty ? StoreConfig.shared.STORE_TIMINGS : viewModel.appConfig.storeTimings
+                            Text("Orders placed now will be processed when store reopens (\(timings))")
+                                .font(.system(size: 11))
+                                .foregroundColor(.mkartDark)
+                        }
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(Color.mkartRedBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.mkartRed.opacity(0.4)))
+                    .padding(.horizontal, 12)
+                } else if !viewModel.appConfig.announcementBanner.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "megaphone.fill")
+                            .font(.system(size: 14))
+                            .foregroundColor(.mkartRed)
+                        Text(viewModel.appConfig.announcementBanner)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.mkartDark)
+                            .lineLimit(2)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color.dealYellowBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.amazonAmber.opacity(0.55)))
+                    .padding(.horizontal, 12)
+                }
+
                 // 2. Active Search Chip (when searching from top bar icon)
                 if !viewModel.query.isEmpty {
                     HStack(spacing: 8) {
@@ -284,7 +325,7 @@ struct HomeView: View {
     }
 
     private var heroCarousel: some View {
-        let banners = StoreConfig.shared.HERO_BANNERS
+        let banners = viewModel.appConfig.heroBanners.isEmpty ? StoreConfig.shared.HERO_BANNERS : viewModel.appConfig.heroBanners
         return VStack(spacing: 8) {
             TabView(selection: $bannerIndex) {
                 ForEach(Array(banners.enumerated()), id: \.offset) { idx, banner in

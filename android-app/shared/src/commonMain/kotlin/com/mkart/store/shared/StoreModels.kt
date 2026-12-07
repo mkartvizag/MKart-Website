@@ -158,3 +158,18 @@ enum class PaymentMethod(val title: String, val subtitle: String) {
     PAY_AT_STORE("Pay at Gajuwaka Store", "Reserve now & pay during pickup"),
     UPI_DIRECT("Pay via UPI App / QR", "PhonePe, GPay, Paytm or Any UPI")
 }
+
+@Serializable
+data class RemoteAppConfig(
+    val storeOpen: Boolean = true,
+    val announcementBanner: String = "",
+    val storeTimings: String = StoreConfig.STORE_TIMINGS,
+    val storePhone: String = StoreConfig.STORE_PHONE_E164,
+    val whatsappNumber: String = StoreConfig.WHATSAPP_NUMBER,
+    val storeEmail: String = StoreConfig.STORE_EMAIL,
+    val storeAddress: String = StoreConfig.STORE_ADDRESS,
+    val merchantUpiId: String = StoreConfig.DEFAULT_MERCHANT_UPI_ID,
+    val merchantCode: String = StoreConfig.DEFAULT_MERCHANT_CODE,
+    val coupons: List<CouponOffer> = StoreConfig.COUPONS,
+    val heroBanners: List<HeroBanner> = StoreConfig.HERO_BANNERS
+)

@@ -113,6 +113,19 @@ class IosStoreRepository : StoreRepository {
         StoreJsonCodec.parseProductsArray(body)
     }
 
+    override suspend fun fetchAppConfig(): Result<RemoteAppConfig> = runCatching {
+        val body = performHttpRequest(
+            urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/app_config?id=eq.mobile_store_config&select=*",
+            method = "GET",
+            headers = mapOf(
+                "apikey" to StoreConfig.SUPABASE_ANON_KEY,
+                "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}"
+            ),
+            body = null
+        )
+        StoreJsonCodec.parseAppConfig(body)
+    }
+
     override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = runCatching {
         val payload = StoreJsonCodec.buildOrderPayloadJson(order)
         performHttpRequest(
@@ -245,5 +258,13 @@ class MKartIosBridge {
 
     fun clearAllUserData() {
         preferences.clearAllUserData()
+    }
+
+    fun fetchAppConfig(onSuccess: (RemoteAppConfig) -> Unit, onError: (String) -> Unit) {
+        scope.launch {
+            repository.fetchAppConfig()
+                .onSuccess { onSuccess(it) }
+                .onFailure { onError(it.message ?: "Network error") }
+        }
     }
 }
