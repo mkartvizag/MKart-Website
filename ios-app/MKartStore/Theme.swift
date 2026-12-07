@@ -64,15 +64,6 @@ struct StoreProductGridCard: View {
                     .cornerRadius(10)
 
                 HStack {
-                    if product.discountPercent > 0 {
-                        Text("\(product.discountPercent)% OFF")
-                            .font(.system(size: 10, weight: .heavy))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Color.mkartRed)
-                            .cornerRadius(6)
-                    }
                     Spacer()
                     Button(action: onToggleWishlist) {
                         Image(systemName: isWishlisted ? "heart.fill" : "heart")
@@ -98,21 +89,6 @@ struct StoreProductGridCard: View {
                             .padding(.bottom, 8)
                     }
                     .frame(maxWidth: .infinity)
-                } else if !product.badge.isEmpty {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Text(product.badge)
-                                .font(.system(size: 9, weight: .heavy))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.mkartDark)
-                                .cornerRadius(4)
-                            Spacer()
-                        }
-                        .padding(6)
-                    }
                 }
             }
 
@@ -224,17 +200,6 @@ struct HorizontalProductRailCard: View {
                     .padding(8)
                     .background(Color.mkartBg)
                     .cornerRadius(10)
-
-                if product.discountPercent > 0 {
-                    Text("\(product.discountPercent)% OFF")
-                        .font(.system(size: 9, weight: .heavy))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Color.mkartRed)
-                        .cornerRadius(5)
-                        .padding(6)
-                }
             }
 
             Text(product.title)

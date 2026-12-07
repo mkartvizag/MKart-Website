@@ -15,6 +15,7 @@ import com.mkart.store.shared.StoreConfig
 import com.mkart.store.shared.StoreEngine
 import com.mkart.store.shared.StoreOrder
 import com.mkart.store.shared.StoreProduct
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 enum class MainTab {
@@ -84,8 +86,17 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+    private var lastSyncTimeMs: Long = 0L
+    private var isBackgroundSyncing: Boolean = false
+
     init {
         refreshStoreProducts(notify = false)
+        viewModelScope.launch {
+            while (isActive) {
+                delay(45_000L)
+                syncInBackground()
+            }
+        }
     }
 
     fun refreshStoreProducts(notify: Boolean = true) {
@@ -99,6 +110,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoadingProducts = true, loadError = null) }
             val result = repository.fetchProducts()
             result.onSuccess { fetched ->
+                lastSyncTimeMs = System.currentTimeMillis()
                 keyValueStore.saveCachedProducts(fetched)
                 val currentDetailId = _uiState.value.activeDetailProduct?.id
                 val updatedDetail = currentDetailId?.let { id -> fetched.firstOrNull { it.id == id } }
@@ -130,6 +142,40 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun syncInBackground(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (isBackgroundSyncing) return
+        if (!force && _uiState.value.products.isNotEmpty() && (now - lastSyncTimeMs) < 12_000L) {
+            return
+        }
+        isBackgroundSyncing = true
+        viewModelScope.launch {
+            try {
+                repository.fetchAppConfig().onSuccess { cfg ->
+                    keyValueStore.saveCachedAppConfig(cfg)
+                    _uiState.update { it.copy(appConfig = cfg) }
+                }
+                repository.fetchProducts().onSuccess { fetched ->
+                    lastSyncTimeMs = System.currentTimeMillis()
+                    keyValueStore.saveCachedProducts(fetched)
+                    val currentDetailId = _uiState.value.activeDetailProduct?.id
+                    val updatedDetail = currentDetailId?.let { id -> fetched.firstOrNull { it.id == id } }
+                    _uiState.update { state ->
+                        state.copy(
+                            products = fetched,
+                            isLoadingProducts = false,
+                            loadError = null,
+                            isOfflineCached = false,
+                            activeDetailProduct = updatedDetail ?: state.activeDetailProduct
+                        )
+                    }
+                }
+            } finally {
+                isBackgroundSyncing = false
+            }
+        }
+    }
+
     fun selectTab(tab: MainTab) {
         _uiState.update {
             it.copy(
@@ -139,6 +185,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 isSearchSheetOpen = false
             )
         }
+        syncInBackground()
     }
 
     fun openProductDetail(product: StoreProduct) {
@@ -151,14 +198,17 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 isSearchSheetOpen = false
             )
         }
+        syncInBackground()
     }
 
     fun closeProductDetail() {
         _uiState.update { it.copy(activeDetailProduct = null) }
+        syncInBackground()
     }
 
     fun openSearchOverlay(open: Boolean) {
         _uiState.update { it.copy(isSearchSheetOpen = open) }
+        if (!open) syncInBackground()
     }
 
     fun submitSearchQuery(query: String) {

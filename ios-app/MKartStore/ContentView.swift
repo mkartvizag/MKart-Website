@@ -3,6 +3,7 @@ import MKartShared
 
 struct ContentView: View {
     @EnvironmentObject var viewModel: MKartStoreViewModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showLaunchSplash = true
 
     var body: some View {
@@ -46,6 +47,14 @@ struct ContentView: View {
         .task {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             showLaunchSplash = false
+        }
+        .onChange(of: viewModel.selectedTab) { _ in
+            viewModel.syncInBackground()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                viewModel.syncInBackground()
+            }
         }
     }
 
@@ -104,15 +113,6 @@ struct ContentView: View {
                                 .offset(x: 2, y: 2)
                         }
                     }
-                }
-
-                Button {
-                    viewModel.refreshStoreProducts(notify: true)
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(8)
                 }
             }
             .padding(.horizontal, 12)

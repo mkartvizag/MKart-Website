@@ -47,6 +47,10 @@ final class MKartStoreViewModel: ObservableObject {
     @Published var toastMessage: String? = nil
     @Published var appConfig: RemoteAppConfig
 
+    private var lastSyncDate: Date = .distantPast
+    private var isBackgroundSyncing: Bool = false
+    private var autoSyncTask: Task<Void, Never>? = nil
+
     init() {
         appConfig = bridge.preferences.loadCachedAppConfig()
         let cached = bridge.preferences.loadCachedProducts()
@@ -61,6 +65,16 @@ final class MKartStoreViewModel: ObservableObject {
         recentSearches = bridge.preferences.loadRecentSearches()
         selectedPincode = bridge.preferences.loadSelectedPincode()
         refreshStoreProducts(notify: false)
+        autoSyncTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+                self?.syncInBackground()
+            }
+        }
+    }
+
+    deinit {
+        autoSyncTask?.cancel()
     }
 
     var filteredProducts: [StoreProduct] {
@@ -126,6 +140,7 @@ final class MKartStoreViewModel: ObservableObject {
         bridge.fetchProducts(
             onSuccess: { [weak self] fetched in
                 guard let self else { return }
+                self.lastSyncDate = Date()
                 self.bridge.preferences.saveCachedProducts(list: fetched)
                 self.products = fetched
                 self.isLoadingProducts = false
@@ -151,11 +166,48 @@ final class MKartStoreViewModel: ObservableObject {
         )
     }
 
+    func syncInBackground(force: Bool = false) {
+        let elapsed = Date().timeIntervalSince(lastSyncDate)
+        if isBackgroundSyncing { return }
+        if !force && !products.isEmpty && elapsed < 12.0 { return }
+        isBackgroundSyncing = true
+
+        bridge.fetchAppConfig(
+            onSuccess: { [weak self] cfg in
+                guard let self else { return }
+                self.bridge.preferences.saveCachedAppConfig(config: cfg)
+                self.appConfig = cfg
+            },
+            onError: { _ in }
+        )
+
+        bridge.fetchProducts(
+            onSuccess: { [weak self] fetched in
+                guard let self else { return }
+                self.isBackgroundSyncing = false
+                self.lastSyncDate = Date()
+                self.bridge.preferences.saveCachedProducts(list: fetched)
+                self.products = fetched
+                self.isLoadingProducts = false
+                self.loadError = nil
+                self.isOfflineCached = false
+                if let detailId = self.activeDetailProduct?.id,
+                   let updated = fetched.first(where: { $0.id == detailId }) {
+                    self.activeDetailProduct = updated
+                }
+            },
+            onError: { [weak self] _ in
+                self?.isBackgroundSyncing = false
+            }
+        )
+    }
+
     func selectTab(_ tab: IosMainTab) {
         selectedTab = tab
         activeDetailProduct = nil
         checkoutItems = nil
         isSearchSheetOpen = false
+        syncInBackground()
     }
 
     func openProductDetail(_ product: StoreProduct) {
@@ -164,6 +216,7 @@ final class MKartStoreViewModel: ObservableObject {
         bridge.preferences.saveRecentlyViewedIds(ids: updated)
         activeDetailProduct = product
         isSearchSheetOpen = false
+        syncInBackground()
     }
 
     func submitSearchQuery(_ newQuery: String) {

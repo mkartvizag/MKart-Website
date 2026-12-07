@@ -137,29 +137,17 @@ fun StoreProductGridCard(
                     contentScale = ContentScale.Fit
                 )
 
-                // Top-left Badge (Bestseller / Trending / Discount)
-                val badgeText = when {
-                    !product.isAvailable -> "OUT OF STOCK"
-                    product.badge.isNotBlank() -> product.badge.uppercase(Locale.getDefault())
-                    product.discountPercent >= 40 -> "${product.discountPercent}% OFF"
-                    else -> ""
-                }
-                if (badgeText.isNotBlank()) {
-                    val badgeBg = when {
-                        !product.isAvailable -> Color(0xFF475569)
-                        badgeText.contains("HOT") || badgeText.contains("TREND") -> MKartRed
-                        badgeText.contains("BEST") -> MKartDark
-                        else -> FlipkartBlue
-                    }
+                // Top-left Badge (Only show Out of Stock when unavailable)
+                if (!product.isAvailable) {
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(8.dp),
                         shape = RoundedCornerShape(6.dp),
-                        color = badgeBg
+                        color = Color(0xFF475569)
                     ) {
                         Text(
-                            text = badgeText,
+                            text = "OUT OF STOCK",
                             color = Color.White,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -433,23 +421,6 @@ fun HorizontalProductRailCard(
                         .padding(6.dp),
                     contentScale = ContentScale.Fit
                 )
-                if (product.discountPercent > 0) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(4.dp),
-                        shape = RoundedCornerShape(4.dp),
-                        color = MKartRed
-                    ) {
-                        Text(
-                            text = "${product.discountPercent}% OFF",
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
-                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
