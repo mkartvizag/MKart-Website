@@ -242,4 +242,8 @@ class MKartIosBridge {
             )
         )
     }
+
+    fun clearAllUserData() {
+        preferences.clearAllUserData()
+    }
 }

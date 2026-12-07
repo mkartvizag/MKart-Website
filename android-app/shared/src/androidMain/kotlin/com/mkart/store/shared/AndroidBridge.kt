@@ -49,6 +49,7 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
 
     fun loadSelectedPincode(): String = helper.loadSelectedPincode()
     fun saveSelectedPincode(pincode: String) = helper.saveSelectedPincode(pincode)
+    fun clearAllUserData() = helper.clearAllUserData()
 }
 
 class AndroidPlatformActions(private val context: Context) : PlatformActions {

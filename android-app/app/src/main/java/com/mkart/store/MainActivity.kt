@@ -512,6 +512,8 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                                 viewModel.actions.openWhatsApp("Hi MKart Store! I need help with an accessory/order.")
                             },
                             onOpenMaps = { viewModel.actions.openMapsToStore() },
+                            onOpenUrl = { url -> viewModel.actions.openUrl(url) },
+                            onClearUserData = { viewModel.clearAllUserData() },
                             modifier = contentModifier
                         )
                     }

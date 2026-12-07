@@ -8,6 +8,8 @@ struct AccountView: View {
     @State private var showAddressEditor = false
     @State private var editingAddress: SavedAddress? = nil
     @State private var pendingDeleteAddress: SavedAddress? = nil
+    @State private var activePolicySheet: IosLegalSheetContent? = nil
+    @State private var showClearDataAlert = false
 
     private var mergedOrders: [StoreOrder] {
         var seen = Set<String>()
@@ -145,6 +147,9 @@ struct AccountView: View {
                 .background(Color.white)
                 .cornerRadius(14)
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+
+                // 6. About, Legal & Data Privacy
+                legalAndAboutSection
             }
             .padding(12)
         }
@@ -159,6 +164,11 @@ struct AccountView: View {
                 viewModel.saveAddress(saved)
                 showAddressEditor = false
                 editingAddress = nil
+            }
+        }
+        .sheet(item: $activePolicySheet) { policy in
+            PolicySheetView(policy: policy) { url in
+                viewModel.bridge.actions.openUrl(url: url)
             }
         }
         .alert("Delete Address?", isPresented: Binding(
@@ -178,6 +188,17 @@ struct AccountView: View {
             if let addr = pendingDeleteAddress {
                 Text("Remove \(addr.fullName) (\(addr.label)) from your saved addresses?")
             }
+        }
+        .alert("Clear App Data & Delete Info", isPresented: $showClearDataAlert) {
+            Button("Clear Device Data", role: .destructive) {
+                viewModel.clearAllUserData()
+            }
+            Button("Request Cloud Deletion") {
+                viewModel.bridge.actions.openUrl(url: StoreConfig.shared.DATA_DELETION_URL)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Clear all locally saved addresses, shopping bag, wishlist, search history, and order history from this device. Tap \"Request Cloud Deletion\" to remove past server order records.")
         }
     }
 
@@ -419,6 +440,180 @@ struct AccountView: View {
         .background(Color.white)
         .cornerRadius(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+    }
+
+    private var legalAndAboutSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("About, Legal & Data Privacy")
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundColor(.mkartDark)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+
+            Divider()
+
+            legalRow(
+                icon: "info.circle",
+                title: "About MKart Store",
+                subtitle: "App v\(StoreConfig.shared.APP_VERSION_NAME) • Store & contact details",
+                tint: .mkartDark
+            ) {
+                activePolicySheet = IosLegalSheetContent(
+                    id: "about",
+                    title: "About MKart Store",
+                    body: StoreConfig.shared.ABOUT_APP_TEXT,
+                    webUrl: StoreConfig.shared.SITE_URL,
+                    webLabel: "Visit Website"
+                )
+            }
+            Divider().padding(.horizontal, 14)
+
+            legalRow(
+                icon: "hand.raised",
+                title: "Privacy Policy",
+                subtitle: "How order & device data is handled",
+                tint: .mkartDark
+            ) {
+                activePolicySheet = IosLegalSheetContent(
+                    id: "privacy",
+                    title: "Privacy Policy",
+                    body: StoreConfig.shared.PRIVACY_POLICY_TEXT,
+                    webUrl: StoreConfig.shared.PRIVACY_POLICY_URL,
+                    webLabel: "Open Full Web Policy"
+                )
+            }
+            Divider().padding(.horizontal, 14)
+
+            legalRow(
+                icon: "doc.text",
+                title: "Terms & Conditions",
+                subtitle: "Pricing, pickup, payments & terms of use",
+                tint: .mkartDark
+            ) {
+                activePolicySheet = IosLegalSheetContent(
+                    id: "terms",
+                    title: "Terms & Conditions",
+                    body: StoreConfig.shared.TERMS_AND_CONDITIONS_TEXT,
+                    webUrl: StoreConfig.shared.TERMS_URL,
+                    webLabel: "Open Full Web Terms"
+                )
+            }
+            Divider().padding(.horizontal, 14)
+
+            legalRow(
+                icon: "shippingbox",
+                title: "Shipping, Return & Refund Policy",
+                subtitle: "Delivery, store pickup, warranty & refund rules",
+                tint: .mkartDark
+            ) {
+                activePolicySheet = IosLegalSheetContent(
+                    id: "refund",
+                    title: "Shipping, Return & Refund Policy",
+                    body: StoreConfig.shared.SHIPPING_RETURN_REFUND_TEXT,
+                    webUrl: StoreConfig.shared.REFUND_POLICY_URL,
+                    webLabel: "View Policy Online"
+                )
+            }
+            Divider().padding(.horizontal, 14)
+
+            legalRow(
+                icon: "trash.slash",
+                title: "Clear App Data & Delete Info",
+                subtitle: "Erase saved addresses, bag, wishlist & request server deletion",
+                tint: .mkartRed
+            ) {
+                showClearDataAlert = true
+            }
+        }
+        .background(Color.white)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+    }
+
+    private func legalRow(
+        icon: String,
+        title: String,
+        subtitle: String,
+        tint: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(tint)
+                    .frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(tint)
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundColor(.mkartMuted)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.mkartMuted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+        }
+    }
+}
+
+private struct IosLegalSheetContent: Identifiable {
+    let id: String
+    let title: String
+    let body: String
+    let webUrl: String?
+    let webLabel: String?
+}
+
+private struct PolicySheetView: View {
+    let policy: IosLegalSheetContent
+    let onOpenUrl: (String) -> Unit
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(policy.body)
+                        .font(.system(size: 13))
+                        .foregroundColor(.mkartDark)
+                        .lineSpacing(4)
+
+                    if let url = policy.webUrl {
+                        Button {
+                            dismiss()
+                            onOpenUrl(url)
+                        } label: {
+                            HStack {
+                                Image(systemName: "safari")
+                                Text(policy.webLabel ?? "Open Online")
+                            }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(Color.flipkartBlue)
+                            .cornerRadius(12)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .navigationTitle(policy.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
+        }
     }
 }
 

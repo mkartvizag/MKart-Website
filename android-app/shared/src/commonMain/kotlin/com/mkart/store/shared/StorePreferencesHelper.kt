@@ -112,6 +112,16 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
 
     fun saveSelectedPincode(pincode: String) = store.putString(KEY_PINCODE, pincode)
 
+    fun clearAllUserData() {
+        store.putString(KEY_CART, "[]")
+        store.putString(KEY_WISHLIST, "[]")
+        store.putString(KEY_ADDRESSES, "[]")
+        store.putString(KEY_ORDERS, "[]")
+        store.putString(KEY_RECENTLY_VIEWED, "[]")
+        store.putString(KEY_RECENT_SEARCHES, "[]")
+        store.putString(KEY_PINCODE, StoreConfig.DEFAULT_PINCODE)
+    }
+
     companion object {
         private const val KEY_CART = "cart_items"
         private const val KEY_WISHLIST = "wishlist_ids"

@@ -394,4 +394,19 @@ final class MKartStoreViewModel: ObservableObject {
         let text = "Check out \(product.title) at MKart Store for just \(priceText)! \(StoreConfig.shared.SITE_URL)/product.html?id=\(product.id)"
         bridge.actions.shareText(title: product.title, text: text)
     }
+
+    func clearAllUserData() {
+        bridge.clearAllUserData()
+        cartItems = []
+        appliedCouponCode = ""
+        wishlistIds = []
+        savedAddresses = []
+        localOrders = []
+        cloudOrders = []
+        cloudOrdersError = nil
+        recentlyViewedIds = []
+        recentSearches = []
+        selectedPincode = StoreConfig.shared.DEFAULT_PINCODE
+        showToast("Saved device data cleared")
+    }
 }

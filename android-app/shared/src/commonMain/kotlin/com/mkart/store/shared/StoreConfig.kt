@@ -14,6 +14,79 @@ object StoreConfig {
         "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026"
     const val STORE_TIMINGS = "9:00 AM - 10:00 PM (Open All 7 Days)"
     const val DEFAULT_PINCODE = "530026"
+    const val APP_VERSION_NAME = "2.0.0"
+
+    const val PRIVACY_POLICY_URL = "$SITE_URL/privacy-policy.html"
+    const val TERMS_URL = "$SITE_URL/terms.html"
+    const val REFUND_POLICY_URL = "$SITE_URL/terms.html#refund-policy"
+    const val DATA_DELETION_URL = "$SITE_URL/privacy-policy.html#data-deletion"
+
+    val ABOUT_APP_TEXT = """
+        $STORE_NAME (App v$APP_VERSION_NAME)
+
+        Wholesale & retail destination in Old Gajuwaka, Visakhapatnam for genuine mobile cases, tempered glass guards, fast chargers, audio gear, and smart gadgets.
+
+        Store Address:
+        $STORE_ADDRESS
+
+        Store Hours: $STORE_TIMINGS
+        Phone / WhatsApp: $STORE_PHONE_E164
+        Email: $STORE_EMAIL
+        Website: $SITE_URL
+    """.trimIndent()
+
+    val PRIVACY_POLICY_TEXT = """
+        Effective Date: December 7, 2026
+
+        1. Data Collected
+        • Order & Delivery Details: Full name, 10-digit mobile number, delivery address, landmark, area, city, PIN code, and selected payment mode when you place an order.
+        • Local Device Storage: Your bag, wishlist, saved addresses, recently viewed products, search history, and recent orders are stored locally on your device for instant access without passwords.
+        • Order Lookup: Entering your mobile number in Account → Orders queries our order database to show past orders.
+
+        2. What We Do NOT Collect
+        • We do not collect contacts, photos, microphone audio, or background GPS location.
+        • We do not run third-party ads or sell/rent your personal data.
+
+        3. Third-Party Services
+        • Supabase (HTTPS): Hosts our live product catalog and stores submitted orders.
+        • WhatsApp & UPI Apps: Launched only when you tap to confirm an order or pay via UPI. We never see or store your UPI PIN.
+
+        4. Data Deletion
+        • Clear device data anytime in Account → Clear App Data & Delete Info.
+        • To delete cloud order records, email $STORE_EMAIL or message WhatsApp $STORE_PHONE_E164 with your mobile number and Order ID (processed within 7 business days).
+    """.trimIndent()
+
+    val TERMS_AND_CONDITIONS_TEXT = """
+        Effective Date: December 7, 2026
+
+        1. Store & Pricing
+        • All prices are in Indian Rupees (₹ INR) and subject to store stock availability at our Gajuwaka branch.
+        • Promotional coupons (MKART50, UPI30, MEGA10) apply only when minimum order conditions are satisfied.
+
+        2. Delivery & 15-Min Store Pickup
+        • Store Pickup orders can be collected during open hours ($STORE_TIMINGS).
+        • PIN code delivery timelines are estimates and depend on local dispatch availability.
+
+        3. Payments & Confirmation
+        • Cash on Delivery / Pay at Store Pickup and UPI payments are supported. Orders may be verified via WhatsApp or phone call prior to dispatch.
+
+        4. Governing Law
+        • Governed by the laws of India (Visakhapatnam, Andhra Pradesh jurisdiction). Contact $STORE_PHONE_E164 or $STORE_EMAIL for support.
+    """.trimIndent()
+
+    val SHIPPING_RETURN_REFUND_TEXT = """
+        Shipping & Store Pickup
+        • 15-Min Express Store Pickup: Collect directly at Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026.
+        • Local Visakhapatnam & Standard Delivery: Estimated timelines appear after entering your 6-digit PIN code on the product page.
+
+        Warranty, Exchange, Return & Refund Policy
+        • Warranty: No Warranty (unless separately provided by the original brand service center).
+        • Exchange Policy: No Exchange after sale.
+        • Return Policy: No Return after delivery or pickup.
+        • Refund Policy: No Refund once payment is completed and the item is handed over/delivered.
+
+        Tip: When choosing Store Pickup, you may inspect and test your accessory at our counter before completing payment.
+    """.trimIndent()
 
     // Configure your live merchant VPA here to enable one-tap GPay/PhonePe/Paytm/BHIM launch.
     const val DEFAULT_MERCHANT_UPI_ID = ""

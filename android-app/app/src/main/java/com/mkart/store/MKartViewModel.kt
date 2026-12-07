@@ -436,6 +436,26 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         actions.shareText(product.title, msg)
     }
 
+    fun clearAllUserData() {
+        keyValueStore.clearAllUserData()
+        _uiState.update { state ->
+            state.copy(
+                cartItems = emptyList(),
+                appliedCouponCode = "",
+                wishlistIds = emptySet(),
+                savedAddresses = emptyList(),
+                localOrders = emptyList(),
+                cloudOrders = emptyList(),
+                cloudOrdersPhoneQuery = "",
+                cloudOrdersError = null,
+                recentlyViewedIds = emptyList(),
+                recentSearches = emptyList(),
+                selectedPincode = StoreConfig.DEFAULT_PINCODE
+            )
+        }
+        emitMessage("Saved device data cleared")
+    }
+
     fun emitMessage(message: String) {
         _messages.tryEmit(message)
     }

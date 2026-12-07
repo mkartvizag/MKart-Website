@@ -26,13 +26,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalShipping
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,6 +107,8 @@ fun AccountScreen(
     onCallStore: () -> Unit,
     onWhatsAppSupport: () -> Unit,
     onOpenMaps: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onClearUserData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedSubTab by remember { mutableIntStateOf(0) }
@@ -110,6 +118,8 @@ fun AccountScreen(
     var showAddressDialog by remember { mutableStateOf(false) }
     var editingAddress by remember { mutableStateOf<SavedAddress?>(null) }
     var pendingDeleteAddress by remember { mutableStateOf<SavedAddress?>(null) }
+    var activePolicyDialog by remember { mutableStateOf<LegalDialogContent?>(null) }
+    var showClearDataDialog by remember { mutableStateOf(false) }
 
     val mergedOrders = remember(orders, cloudOrders) {
         val seen = LinkedHashMap<String, StoreOrder>()
@@ -616,6 +626,95 @@ fun AccountScreen(
                 }
             }
         }
+
+        // 6. About, Legal & Data Privacy (Play Store & App Store Compliance)
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, MKartBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Text(
+                        text = "About, Legal & Data Privacy",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MKartDark,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                    HorizontalDivider(color = MKartBorder)
+
+                    LegalMenuRow(
+                        icon = Icons.Outlined.Info,
+                        title = "About MKart Store",
+                        subtitle = "App v${StoreConfig.APP_VERSION_NAME} • Store & contact details",
+                        onClick = {
+                            activePolicyDialog = LegalDialogContent(
+                                title = "About MKart Store",
+                                body = StoreConfig.ABOUT_APP_TEXT,
+                                webUrl = StoreConfig.SITE_URL,
+                                webLabel = "Visit Website"
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    LegalMenuRow(
+                        icon = Icons.Outlined.PrivacyTip,
+                        title = "Privacy Policy",
+                        subtitle = "How order & device data is handled",
+                        onClick = {
+                            activePolicyDialog = LegalDialogContent(
+                                title = "Privacy Policy",
+                                body = StoreConfig.PRIVACY_POLICY_TEXT,
+                                webUrl = StoreConfig.PRIVACY_POLICY_URL,
+                                webLabel = "Open Full Web Policy"
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    LegalMenuRow(
+                        icon = Icons.Outlined.Description,
+                        title = "Terms & Conditions",
+                        subtitle = "Pricing, pickup, payments & terms of use",
+                        onClick = {
+                            activePolicyDialog = LegalDialogContent(
+                                title = "Terms & Conditions",
+                                body = StoreConfig.TERMS_AND_CONDITIONS_TEXT,
+                                webUrl = StoreConfig.TERMS_URL,
+                                webLabel = "Open Full Web Terms"
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    LegalMenuRow(
+                        icon = Icons.Outlined.LocalShipping,
+                        title = "Shipping, Return & Refund Policy",
+                        subtitle = "Delivery, store pickup, warranty & refund rules",
+                        onClick = {
+                            activePolicyDialog = LegalDialogContent(
+                                title = "Shipping, Return & Refund Policy",
+                                body = StoreConfig.SHIPPING_RETURN_REFUND_TEXT,
+                                webUrl = StoreConfig.REFUND_POLICY_URL,
+                                webLabel = "View Policy Online"
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    LegalMenuRow(
+                        icon = Icons.Outlined.DeleteSweep,
+                        title = "Clear App Data & Delete Info",
+                        subtitle = "Erase saved addresses, bag, wishlist & request server deletion",
+                        tintColor = MKartRed,
+                        onClick = { showClearDataDialog = true }
+                    )
+                }
+            }
+        }
     }
 
     if (showAddressDialog) {
@@ -660,6 +759,146 @@ fun AccountScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    activePolicyDialog?.let { policy ->
+        AlertDialog(
+            onDismissRequest = { activePolicyDialog = null },
+            title = {
+                Text(
+                    text = policy.title,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MKartDark
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = policy.body,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = MKartDark
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activePolicyDialog = null }) {
+                    Text("Close", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                policy.webUrl?.let { url ->
+                    TextButton(onClick = {
+                        activePolicyDialog = null
+                        onOpenUrl(url)
+                    }) {
+                        Text(policy.webLabel ?: "Open Online", fontWeight = FontWeight.Bold, color = FlipkartBlue)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showClearDataDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDataDialog = false },
+            title = {
+                Text(
+                    text = "Clear App Data & Delete Info",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MKartDark
+                )
+            },
+            text = {
+                Text(
+                    text = "Clear all locally saved addresses, shopping bag, wishlist, search history, and order history from this device.\n\nIf you also want past order records removed from our cloud database, tap \"Request Cloud Deletion\".",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MKartMuted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearUserData()
+                        showClearDataDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MKartRed)
+                ) {
+                    Text("Clear Device Data", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        showClearDataDialog = false
+                        onOpenUrl(StoreConfig.DATA_DELETION_URL)
+                    }) {
+                        Text("Request Cloud Deletion", fontSize = 12.sp, color = FlipkartBlue)
+                    }
+                    TextButton(onClick = { showClearDataDialog = false }) {
+                        Text("Cancel", fontSize = 12.sp)
+                    }
+                }
+            }
+        )
+    }
+}
+
+private data class LegalDialogContent(
+    val title: String,
+    val body: String,
+    val webUrl: String? = null,
+    val webLabel: String? = null
+)
+
+@Composable
+private fun LegalMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    tintColor: Color = MKartDark,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tintColor,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = tintColor
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = MKartMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MKartMuted,
+            modifier = Modifier.size(18.dp)
         )
     }
 }
