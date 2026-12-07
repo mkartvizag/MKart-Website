@@ -350,6 +350,11 @@ VALUES (
       "store_address": "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026",
       "merchant_upi_id": "",
       "merchant_code": "",
+      "latest_version_code": 2,
+      "latest_version_name": "2.0.0",
+      "android_update_url": "https://www.mkartvizag.in/downloads/MKartStore.apk",
+      "ios_update_url": "https://www.mkartvizag.in/#download-app",
+      "update_notes": "",
       "coupons": [
         {"code": "MKART50", "title": "Flat ₹50 OFF", "description": "Valid on orders ₹599 & above", "minOrderAmount": 599, "flatDiscount": 50, "percentDiscount": 0, "maxDiscount": 50, "active": true},
         {"code": "UPI30", "title": "Instant ₹30 OFF", "description": "Special Gajuwaka launch offer on ₹349+", "minOrderAmount": 349, "flatDiscount": 30, "percentDiscount": 0, "maxDiscount": 30, "active": true},

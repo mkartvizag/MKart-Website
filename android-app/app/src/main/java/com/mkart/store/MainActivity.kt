@@ -528,6 +528,8 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             onOpenMaps = { viewModel.actions.openMapsToStore() },
                             onOpenUrl = { url -> viewModel.actions.openUrl(url) },
                             onClearUserData = { viewModel.clearAllUserData() },
+                            isCheckingUpdate = state.isCheckingUpdate,
+                            onCheckForUpdate = { viewModel.checkForAppUpdate() },
                             appConfig = state.appConfig,
                             modifier = contentModifier
                         )

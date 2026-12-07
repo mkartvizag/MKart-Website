@@ -55,6 +55,7 @@ data class MKartUiState(
     val checkoutItems: List<CartItem>? = null,
     val checkoutWasFromCart: Boolean = false,
     val isSearchSheetOpen: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
     val appConfig: RemoteAppConfig = RemoteAppConfig()
 )
 
@@ -464,6 +465,30 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         emitMessage("Saved device data cleared")
+    }
+
+    fun checkForAppUpdate() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingUpdate = true) }
+            repository.fetchAppConfig()
+                .onSuccess { cfg ->
+                    keyValueStore.saveCachedAppConfig(cfg)
+                    val available = StoreEngine.isUpdateAvailable(
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        latestVersionCode = cfg.latestVersionCode
+                    )
+                    _uiState.update { it.copy(appConfig = cfg, isCheckingUpdate = false) }
+                    if (available) {
+                        emitMessage("New update v${cfg.latestVersionName} is available!")
+                    } else {
+                        emitMessage("You are on the latest version (v${BuildConfig.VERSION_NAME})")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(isCheckingUpdate = false) }
+                    emitMessage("Could not check updates: ${err.message ?: "Network error"}")
+                }
+        }
     }
 
     fun emitMessage(message: String) {

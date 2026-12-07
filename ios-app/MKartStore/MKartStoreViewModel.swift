@@ -43,6 +43,7 @@ final class MKartStoreViewModel: ObservableObject {
     @Published var checkoutItems: [CartItem]? = nil
     @Published var checkoutWasFromCart: Bool = false
     @Published var isSearchSheetOpen: Bool = false
+    @Published var isCheckingUpdate: Bool = false
     @Published var toastMessage: String? = nil
     @Published var appConfig: RemoteAppConfig
 
@@ -419,5 +420,35 @@ final class MKartStoreViewModel: ObservableObject {
         recentSearches = []
         selectedPincode = StoreConfig.shared.DEFAULT_PINCODE
         showToast("Saved device data cleared")
+    }
+
+    func checkForAppUpdate() {
+        isCheckingUpdate = true
+        let rawBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        let installedCode = Int32(rawBuild ?? "") ?? StoreConfig.shared.APP_VERSION_CODE
+        let installedName = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+            ?? StoreConfig.shared.APP_VERSION_NAME
+
+        bridge.fetchAppConfig(
+            onSuccess: { [weak self] cfg in
+                guard let self else { return }
+                self.isCheckingUpdate = false
+                self.bridge.preferences.saveCachedAppConfig(config: cfg)
+                self.appConfig = cfg
+                if StoreEngine.shared.isUpdateAvailable(
+                    currentVersionCode: installedCode,
+                    latestVersionCode: cfg.latestVersionCode
+                ) {
+                    self.showToast("New update v\(cfg.latestVersionName) is available!")
+                } else {
+                    self.showToast("You are on the latest version (v\(installedName))")
+                }
+            },
+            onError: { [weak self] err in
+                guard let self else { return }
+                self.isCheckingUpdate = false
+                self.showToast("Could not check updates: \(err)")
+            }
+        )
     }
 }

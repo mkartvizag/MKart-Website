@@ -1843,6 +1843,36 @@
                 </div>
             </div>
 
+            <!-- 2b. App Version & Update Control -->
+            <div class="settings-card">
+                <h3><i class="fa-solid fa-mobile-screen-button text-red"></i> App Version &amp; Update Control (Account Tab)</h3>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+                    Bump the Latest Version Code whenever you publish a new APK or iOS build. Users tapping <strong>Update App to Latest Version</strong> in the Account tab will see this version, release notes, and download link.
+                </p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Latest Version Name (e.g. 2.0.0)</label>
+                        <input type="text" id="acLatestVersionName" class="form-control" placeholder="2.0.0">
+                    </div>
+                    <div class="form-group">
+                        <label>Latest Build / Version Code (Integer)</label>
+                        <input type="number" min="1" id="acLatestVersionCode" class="form-control" placeholder="2">
+                    </div>
+                    <div class="form-group">
+                        <label>Android APK Update URL</label>
+                        <input type="url" id="acAndroidUpdateUrl" class="form-control" placeholder="https://www.mkartvizag.in/downloads/MKartStore.apk">
+                    </div>
+                    <div class="form-group">
+                        <label>iOS Update / Install Page URL</label>
+                        <input type="url" id="acIosUpdateUrl" class="form-control" placeholder="https://www.mkartvizag.in/#download-app">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>What's New / Update Notes (Shown in App Update Dialog)</label>
+                        <input type="text" id="acUpdateNotes" class="form-control" placeholder="e.g. Faster checkout, live store updates & improved wishlist">
+                    </div>
+                </div>
+            </div>
+
             <!-- 3. Promo Coupons Manager -->
             <div class="settings-card">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
@@ -4261,6 +4291,11 @@
             store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
             merchant_upi_id: '',
             merchant_code: '',
+            latest_version_code: 2,
+            latest_version_name: '2.0.0',
+            android_update_url: 'https://www.mkartvizag.in/downloads/MKartStore.apk',
+            ios_update_url: 'https://www.mkartvizag.in/#download-app',
+            update_notes: '',
             coupons: [
                 { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
                 { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special Gajuwaka launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
@@ -4302,6 +4337,11 @@
             document.getElementById('acAddress').value = c.store_address || '';
             document.getElementById('acUpiId').value = c.merchant_upi_id || '';
             document.getElementById('acMerchantCode').value = c.merchant_code || '';
+            document.getElementById('acLatestVersionName').value = c.latest_version_name || '2.0.0';
+            document.getElementById('acLatestVersionCode').value = Number(c.latest_version_code || 2);
+            document.getElementById('acAndroidUpdateUrl').value = c.android_update_url || 'https://www.mkartvizag.in/downloads/MKartStore.apk';
+            document.getElementById('acIosUpdateUrl').value = c.ios_update_url || 'https://www.mkartvizag.in/#download-app';
+            document.getElementById('acUpdateNotes').value = c.update_notes || '';
             renderAppCoupons();
             renderAppBanners();
         }
@@ -4517,6 +4557,11 @@
             currentAppConfig.store_address = document.getElementById('acAddress').value.trim();
             currentAppConfig.merchant_upi_id = document.getElementById('acUpiId').value.trim();
             currentAppConfig.merchant_code = document.getElementById('acMerchantCode').value.trim();
+            currentAppConfig.latest_version_name = document.getElementById('acLatestVersionName').value.trim() || '2.0.0';
+            currentAppConfig.latest_version_code = parseInt(document.getElementById('acLatestVersionCode').value || '2', 10) || 2;
+            currentAppConfig.android_update_url = document.getElementById('acAndroidUpdateUrl').value.trim() || 'https://www.mkartvizag.in/downloads/MKartStore.apk';
+            currentAppConfig.ios_update_url = document.getElementById('acIosUpdateUrl').value.trim() || 'https://www.mkartvizag.in/#download-app';
+            currentAppConfig.update_notes = document.getElementById('acUpdateNotes').value.trim();
 
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) {

@@ -249,6 +249,11 @@ object StoreJsonCodec {
             storeAddress = str(cfg, "store_address", StoreConfig.STORE_ADDRESS),
             merchantUpiId = str(cfg, "merchant_upi_id", StoreConfig.DEFAULT_MERCHANT_UPI_ID),
             merchantCode = str(cfg, "merchant_code", StoreConfig.DEFAULT_MERCHANT_CODE),
+            latestVersionCode = int(cfg, "latest_version_code", StoreConfig.APP_VERSION_CODE),
+            latestVersionName = str(cfg, "latest_version_name", StoreConfig.APP_VERSION_NAME),
+            androidUpdateUrl = str(cfg, "android_update_url", StoreConfig.ANDROID_UPDATE_URL),
+            iosUpdateUrl = str(cfg, "ios_update_url", StoreConfig.IOS_UPDATE_URL),
+            updateNotes = str(cfg, "update_notes"),
             coupons = parsedCoupons,
             heroBanners = parsedBanners
         )

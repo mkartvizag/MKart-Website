@@ -170,6 +170,11 @@ data class RemoteAppConfig(
     val storeAddress: String = StoreConfig.STORE_ADDRESS,
     val merchantUpiId: String = StoreConfig.DEFAULT_MERCHANT_UPI_ID,
     val merchantCode: String = StoreConfig.DEFAULT_MERCHANT_CODE,
+    val latestVersionCode: Int = StoreConfig.APP_VERSION_CODE,
+    val latestVersionName: String = StoreConfig.APP_VERSION_NAME,
+    val androidUpdateUrl: String = StoreConfig.ANDROID_UPDATE_URL,
+    val iosUpdateUrl: String = StoreConfig.IOS_UPDATE_URL,
+    val updateNotes: String = "",
     val coupons: List<CouponOffer> = StoreConfig.COUPONS,
     val heroBanners: List<HeroBanner> = StoreConfig.HERO_BANNERS
 )

@@ -6,6 +6,10 @@ import kotlin.math.roundToLong
 
 object StoreEngine {
 
+    fun isUpdateAvailable(currentVersionCode: Int, latestVersionCode: Int): Boolean {
+        return latestVersionCode > currentVersionCode
+    }
+
     fun computeDiscountPercent(sellingPrice: Double, mrp: Double): Int {
         if (mrp <= 0.0 || sellingPrice >= mrp) return 0
         return (((mrp - sellingPrice) / mrp) * 100.0).roundToInt().coerceIn(0, 99)

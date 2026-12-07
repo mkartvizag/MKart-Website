@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mkart.store.BuildConfig
 import com.mkart.store.shared.RemoteAppConfig
 import com.mkart.store.shared.SavedAddress
 import com.mkart.store.shared.StoreConfig
@@ -110,6 +112,8 @@ fun AccountScreen(
     onOpenMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onClearUserData: () -> Unit,
+    isCheckingUpdate: Boolean = false,
+    onCheckForUpdate: () -> Unit = {},
     appConfig: RemoteAppConfig = RemoteAppConfig(),
     modifier: Modifier = Modifier
 ) {
@@ -122,6 +126,14 @@ fun AccountScreen(
     var pendingDeleteAddress by remember { mutableStateOf<SavedAddress?>(null) }
     var activePolicyDialog by remember { mutableStateOf<LegalDialogContent?>(null) }
     var showClearDataDialog by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    val currentVersionCode = BuildConfig.VERSION_CODE
+    val currentVersionName = BuildConfig.VERSION_NAME
+    val hasNewUpdate = StoreEngine.isUpdateAvailable(
+        currentVersionCode = currentVersionCode,
+        latestVersionCode = appConfig.latestVersionCode
+    )
 
     val mergedOrders = remember(orders, cloudOrders) {
         val seen = LinkedHashMap<String, StoreOrder>()
@@ -654,9 +666,25 @@ fun AccountScreen(
                     HorizontalDivider(color = MKartBorder)
 
                     LegalMenuRow(
+                        icon = Icons.Outlined.SystemUpdate,
+                        title = "Update App to Latest Version",
+                        subtitle = if (hasNewUpdate) {
+                            "New v${appConfig.latestVersionName} available • Tap to update"
+                        } else {
+                            "Installed: v$currentVersionName • Check for latest APK"
+                        },
+                        tintColor = if (hasNewUpdate) FlipkartBlue else MKartDark,
+                        onClick = {
+                            showUpdateDialog = true
+                            onCheckForUpdate()
+                        }
+                    )
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
+
+                    LegalMenuRow(
                         icon = Icons.Outlined.Info,
                         title = "About MKart Store",
-                        subtitle = "App v${StoreConfig.APP_VERSION_NAME} • Store & contact details",
+                        subtitle = "App v$currentVersionName • Store & contact details",
                         onClick = {
                             activePolicyDialog = LegalDialogContent(
                                 title = "About MKart Store",
@@ -851,6 +879,116 @@ fun AccountScreen(
                     }
                     TextButton(onClick = { showClearDataDialog = false }) {
                         Text("Cancel", fontSize = 12.sp)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showUpdateDialog) {
+        val updateUrl = appConfig.androidUpdateUrl.ifBlank { StoreConfig.ANDROID_UPDATE_URL }
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = {
+                Text(
+                    text = if (hasNewUpdate) "New Update Available!" else "Update App to Latest Version",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MKartDark
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (hasNewUpdate) BlueTintBg else MKartBg,
+                        border = BorderStroke(1.dp, if (hasNewUpdate) FlipkartBlue else MKartBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Installed Version: v$currentVersionName (Build $currentVersionCode)",
+                                fontSize = 12.sp,
+                                color = MKartMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Latest Version: v${appConfig.latestVersionName} (Build ${appConfig.latestVersionCode})",
+                                fontSize = 13.sp,
+                                color = if (hasNewUpdate) FlipkartBlue else MKartGreen,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    if (isCheckingUpdate) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = FlipkartBlue
+                            )
+                            Text(
+                                text = "Checking MKart server for latest version...",
+                                fontSize = 12.sp,
+                                color = MKartMuted
+                            )
+                        }
+                    } else if (hasNewUpdate) {
+                        Text(
+                            text = "A newer version of MKart Store is ready. Tap \"Download & Update\" below to install the latest release.",
+                            fontSize = 13.sp,
+                            color = MKartDark,
+                            lineHeight = 18.sp
+                        )
+                    } else {
+                        Text(
+                            text = "You're already running the latest version! You can still tap \"Get Latest APK\" to reinstall anytime.",
+                            fontSize = 13.sp,
+                            color = MKartMuted,
+                            lineHeight = 18.sp
+                        )
+                    }
+
+                    if (appConfig.updateNotes.isNotBlank()) {
+                        Text(
+                            text = "What's New:\n${appConfig.updateNotes}",
+                            fontSize = 12.sp,
+                            color = MKartDark,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUpdateDialog = false
+                        onOpenUrl(updateUrl)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
+                ) {
+                    Text(
+                        text = if (hasNewUpdate) "Download & Update" else "Get Latest APK",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        enabled = !isCheckingUpdate,
+                        onClick = onCheckForUpdate
+                    ) {
+                        Text("Check Again", fontSize = 12.sp, color = FlipkartBlue)
+                    }
+                    TextButton(onClick = { showUpdateDialog = false }) {
+                        Text("Close", fontSize = 12.sp)
                     }
                 }
             }

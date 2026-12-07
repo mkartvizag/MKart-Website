@@ -10,6 +10,24 @@ struct AccountView: View {
     @State private var pendingDeleteAddress: SavedAddress? = nil
     @State private var activePolicySheet: IosLegalSheetContent? = nil
     @State private var showClearDataAlert = false
+    @State private var showUpdateSheet = false
+
+    private var installedVersionName: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+            ?? StoreConfig.shared.APP_VERSION_NAME
+    }
+
+    private var installedVersionCode: Int32 {
+        let raw = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        return Int32(raw ?? "") ?? StoreConfig.shared.APP_VERSION_CODE
+    }
+
+    private var hasNewUpdate: Bool {
+        StoreEngine.shared.isUpdateAvailable(
+            currentVersionCode: installedVersionCode,
+            latestVersionCode: viewModel.appConfig.latestVersionCode
+        )
+    }
 
     private var mergedOrders: [StoreOrder] {
         var seen = Set<String>()
@@ -175,6 +193,22 @@ struct AccountView: View {
             PolicySheetView(policy: policy) { url in
                 viewModel.bridge.actions.openUrl(url: url)
             }
+        }
+        .sheet(isPresented: $showUpdateSheet) {
+            AppUpdateSheetView(
+                installedVersionName: installedVersionName,
+                installedVersionCode: installedVersionCode,
+                latestVersionName: viewModel.appConfig.latestVersionName,
+                latestVersionCode: viewModel.appConfig.latestVersionCode,
+                updateNotes: viewModel.appConfig.updateNotes,
+                updateUrl: viewModel.appConfig.iosUpdateUrl.isEmpty
+                    ? StoreConfig.shared.IOS_UPDATE_URL
+                    : viewModel.appConfig.iosUpdateUrl,
+                hasNewUpdate: hasNewUpdate,
+                isCheckingUpdate: viewModel.isCheckingUpdate,
+                onCheckAgain: { viewModel.checkForAppUpdate() },
+                onOpenUrl: { url in viewModel.bridge.actions.openUrl(url: url) }
+            )
         }
         .alert("Delete Address?", isPresented: Binding(
             get: { pendingDeleteAddress != nil },
@@ -459,9 +493,22 @@ struct AccountView: View {
             Divider()
 
             legalRow(
+                icon: "arrow.down.app",
+                title: "Update App to Latest Version",
+                subtitle: hasNewUpdate
+                    ? "New v\(viewModel.appConfig.latestVersionName) available • Tap to update"
+                    : "Installed: v\(installedVersionName) • Tap to check & update",
+                tint: hasNewUpdate ? .flipkartBlue : .mkartDark
+            ) {
+                showUpdateSheet = true
+                viewModel.checkForAppUpdate()
+            }
+            Divider().padding(.horizontal, 14)
+
+            legalRow(
                 icon: "info.circle",
                 title: "About MKart Store",
-                subtitle: "App v\(StoreConfig.shared.APP_VERSION_NAME) • Store & contact details",
+                subtitle: "App v\(installedVersionName) • Store & contact details",
                 tint: .mkartDark
             ) {
                 activePolicySheet = IosLegalSheetContent(
@@ -616,6 +663,118 @@ private struct PolicySheetView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .fontWeight(.bold)
+                }
+            }
+        }
+    }
+}
+
+private struct AppUpdateSheetView: View {
+    let installedVersionName: String
+    let installedVersionCode: Int32
+    let latestVersionName: String
+    let latestVersionCode: Int32
+    let updateNotes: String
+    let updateUrl: String
+    let hasNewUpdate: Bool
+    let isCheckingUpdate: Bool
+    let onCheckAgain: () -> Void
+    let onOpenUrl: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Installed Version: v\(installedVersionName) (Build \(installedVersionCode))")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.mkartMuted)
+                        Text("Latest Version: v\(latestVersionName) (Build \(latestVersionCode))")
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundColor(hasNewUpdate ? .flipkartBlue : .mkartGreen)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(hasNewUpdate ? Color.blueTintBg : Color.mkartBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(hasNewUpdate ? Color.flipkartBlue : Color.mkartBorder))
+
+                    if isCheckingUpdate {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text("Checking MKart server for latest version...")
+                                .font(.system(size: 13))
+                                .foregroundColor(.mkartMuted)
+                        }
+                    } else if hasNewUpdate {
+                        Text("A newer version of MKart Store is ready! Tap below to open the download/install page for the latest release.")
+                            .font(.system(size: 13))
+                            .foregroundColor(.mkartDark)
+                            .lineSpacing(3)
+                    } else {
+                        Text("You're running the latest configured version. You can tap below anytime to visit the download & install page.")
+                            .font(.system(size: 13))
+                            .foregroundColor(.mkartMuted)
+                            .lineSpacing(3)
+                    }
+
+                    if !updateNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("What's New")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.mkartDark)
+                            Text(updateNotes)
+                                .font(.system(size: 13))
+                                .foregroundColor(.mkartDark)
+                                .lineSpacing(3)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.mkartBorder))
+                    }
+
+                    Button {
+                        dismiss()
+                        onOpenUrl(updateUrl)
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.down.circle.fill")
+                            Text(hasNewUpdate ? "Download & Update Now" : "Open Update / Install Page")
+                        }
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(Color.flipkartBlue)
+                        .cornerRadius(12)
+                    }
+
+                    Button {
+                        onCheckAgain()
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.clockwise")
+                            Text("Check Again")
+                        }
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.flipkartBlue)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 42)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.flipkartBlue))
+                    }
+                    .disabled(isCheckingUpdate)
+                }
+                .padding(16)
+            }
+            .navigationTitle("App Update")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Close") { dismiss() }
                         .fontWeight(.bold)
                 }
             }

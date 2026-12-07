@@ -190,6 +190,11 @@ class StoreEngineTest {
                   "store_address": "Shop 5, Old Gajuwaka",
                   "merchant_upi_id": "mkart@okaxis",
                   "merchant_code": "5732",
+                  "latest_version_code": 3,
+                  "latest_version_name": "2.1.0",
+                  "android_update_url": "https://www.mkartvizag.in/downloads/MKartStore.apk",
+                  "ios_update_url": "https://www.mkartvizag.in/#download-app",
+                  "update_notes": "Faster checkout & latest deals",
                   "coupons": [
                     {"code": "VIZAG75", "title": "₹75 OFF", "description": "Orders 700+", "minOrderAmount": 700, "flatDiscount": 75, "percentDiscount": 0, "maxDiscount": 75, "active": true}
                   ],
@@ -205,6 +210,11 @@ class StoreEngineTest {
         assertEquals("Festival Sale Live!", parsed.announcementBanner)
         assertEquals("mkart@okaxis", parsed.merchantUpiId)
         assertEquals("5732", parsed.merchantCode)
+        assertEquals(3, parsed.latestVersionCode)
+        assertEquals("2.1.0", parsed.latestVersionName)
+        assertEquals("Faster checkout & latest deals", parsed.updateNotes)
+        assertTrue(StoreEngine.isUpdateAvailable(2, parsed.latestVersionCode))
+        assertFalse(StoreEngine.isUpdateAvailable(3, parsed.latestVersionCode))
         assertEquals(1, parsed.coupons.size)
         assertEquals("VIZAG75", parsed.coupons.first().code)
         assertEquals(1, parsed.heroBanners.size)
