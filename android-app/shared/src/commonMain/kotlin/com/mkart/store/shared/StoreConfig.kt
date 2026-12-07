@@ -9,7 +9,7 @@ object StoreConfig {
     const val STORE_SHORT_NAME = "MKart Store"
     const val STORE_PHONE_E164 = "+919966258855"
     const val WHATSAPP_NUMBER = "919966258855"
-    const val STORE_EMAIL = "support@mkartvizag.in"
+    const val STORE_EMAIL = "sales@mkartvizag.in"
     const val STORE_ADDRESS =
         "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026"
     const val STORE_TIMINGS = "9:00 AM - 10:00 PM (Open All 7 Days)"
