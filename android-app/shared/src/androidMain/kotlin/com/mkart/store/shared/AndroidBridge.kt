@@ -1,9 +1,12 @@
 package com.mkart.store.shared
 
+import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -51,6 +54,10 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
     fun saveSelectedPincode(pincode: String) = helper.saveSelectedPincode(pincode)
     fun loadCachedAppConfig(): RemoteAppConfig = helper.loadCachedAppConfig()
     fun saveCachedAppConfig(config: RemoteAppConfig) = helper.saveCachedAppConfig(config)
+    fun loadLastAutoDownloadedVersionCode(): Int = prefs.getInt("last_auto_dl_ver", 0)
+    fun saveLastAutoDownloadedVersionCode(versionCode: Int) {
+        prefs.edit().putInt("last_auto_dl_ver", versionCode).apply()
+    }
     fun clearAllUserData() = helper.clearAllUserData()
 }
 
@@ -83,6 +90,28 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    fun enqueueApkDownload(url: String, versionName: String): Boolean {
+        return runCatching {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+                ?: return false
+            val fileName = "MKartStore-v${versionName.replace("[^0-9A-Za-z._-]".toRegex(), "")}.apk"
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle("MKart Store v$versionName Update")
+                .setDescription("Tap notification after download to install latest update")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            } else {
+                request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            dm.enqueue(request)
+            true
+        }.getOrDefault(false)
     }
 
     override fun openWhatsApp(message: String) {

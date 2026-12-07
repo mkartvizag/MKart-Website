@@ -58,6 +58,8 @@ data class MKartUiState(
     val checkoutWasFromCart: Boolean = false,
     val isSearchSheetOpen: Boolean = false,
     val isCheckingUpdate: Boolean = false,
+    val availableUpdateConfig: RemoteAppConfig? = null,
+    val updatePromptDismissedVersion: Int = 0,
     val appConfig: RemoteAppConfig = RemoteAppConfig()
 )
 
@@ -102,8 +104,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshStoreProducts(notify: Boolean = true) {
         viewModelScope.launch {
             repository.fetchAppConfig().onSuccess { cfg ->
-                keyValueStore.saveCachedAppConfig(cfg)
-                _uiState.update { it.copy(appConfig = cfg) }
+                applyFetchedAppConfig(cfg)
             }
         }
         viewModelScope.launch {
@@ -152,8 +153,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 repository.fetchAppConfig().onSuccess { cfg ->
-                    keyValueStore.saveCachedAppConfig(cfg)
-                    _uiState.update { it.copy(appConfig = cfg) }
+                    applyFetchedAppConfig(cfg)
                 }
                 repository.fetchProducts().onSuccess { fetched ->
                     lastSyncTimeMs = System.currentTimeMillis()
@@ -517,17 +517,59 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         emitMessage("Saved device data cleared")
     }
 
+    private fun applyFetchedAppConfig(cfg: RemoteAppConfig) {
+        keyValueStore.saveCachedAppConfig(cfg)
+        val hasUpdate = StoreEngine.isUpdateAvailable(
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            latestVersionCode = cfg.latestVersionCode
+        )
+        _uiState.update {
+            it.copy(
+                appConfig = cfg,
+                availableUpdateConfig = if (hasUpdate) cfg else null
+            )
+        }
+        if (hasUpdate) {
+            val updateUrl = cfg.androidUpdateUrl.ifBlank { StoreConfig.ANDROID_UPDATE_URL }
+            val isDirectApk = updateUrl.trim().endsWith(".apk", ignoreCase = true)
+            if (isDirectApk && keyValueStore.loadLastAutoDownloadedVersionCode() < cfg.latestVersionCode) {
+                keyValueStore.saveLastAutoDownloadedVersionCode(cfg.latestVersionCode)
+                val started = actions.enqueueApkDownload(updateUrl, cfg.latestVersionName)
+                if (started) {
+                    emitMessage("Auto-downloading MKart v${cfg.latestVersionName} update... Tap notification when ready.")
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(cfg: RemoteAppConfig = _uiState.value.appConfig) {
+        val updateUrl = cfg.androidUpdateUrl.ifBlank { StoreConfig.ANDROID_UPDATE_URL }
+        if (updateUrl.trim().endsWith(".apk", ignoreCase = true)) {
+            val started = actions.enqueueApkDownload(updateUrl, cfg.latestVersionName)
+            if (started) {
+                keyValueStore.saveLastAutoDownloadedVersionCode(cfg.latestVersionCode)
+                emitMessage("Downloading MKart v${cfg.latestVersionName} APK... Check notifications or browser.")
+            }
+        }
+        actions.openUrl(updateUrl)
+    }
+
+    fun dismissUpdatePrompt() {
+        val ver = _uiState.value.availableUpdateConfig?.latestVersionCode ?: return
+        _uiState.update { it.copy(updatePromptDismissedVersion = ver) }
+    }
+
     fun checkForAppUpdate() {
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdate = true) }
             repository.fetchAppConfig()
                 .onSuccess { cfg ->
-                    keyValueStore.saveCachedAppConfig(cfg)
+                    applyFetchedAppConfig(cfg)
                     val available = StoreEngine.isUpdateAvailable(
                         currentVersionCode = BuildConfig.VERSION_CODE,
                         latestVersionCode = cfg.latestVersionCode
                     )
-                    _uiState.update { it.copy(appConfig = cfg, isCheckingUpdate = false) }
+                    _uiState.update { it.copy(isCheckingUpdate = false) }
                     if (available) {
                         emitMessage("New update v${cfg.latestVersionName} is available!")
                     } else {

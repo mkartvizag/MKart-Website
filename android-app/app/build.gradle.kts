@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val localKeystoreFile = listOf(
+    rootProject.file("keystore.properties"),
+    file("${System.getProperty("user.home")}/.mkart/keystore.properties")
+).firstOrNull { it.exists() }
+
+val keystoreProps = Properties().apply {
+    if (localKeystoreFile != null) {
+        localKeystoreFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -12,8 +25,8 @@ android {
         applicationId = "com.mkart.store"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -21,10 +34,31 @@ android {
         }
     }
 
+    signingConfigs {
+        val storePath = System.getenv("MKART_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+        val storePw = System.getenv("MKART_KEYSTORE_PASSWORD") ?: keystoreProps.getProperty("storePassword")
+        val alias = System.getenv("MKART_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias")
+        val keyPw = System.getenv("MKART_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword")
+        if (!storePath.isNullOrBlank() && file(storePath).exists() && !storePw.isNullOrBlank() && !alias.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePw
+                keyAlias = alias
+                keyPassword = keyPw ?: storePw
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

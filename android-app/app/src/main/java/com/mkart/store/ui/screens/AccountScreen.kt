@@ -114,6 +114,7 @@ fun AccountScreen(
     onClearUserData: () -> Unit,
     isCheckingUpdate: Boolean = false,
     onCheckForUpdate: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
     appConfig: RemoteAppConfig = RemoteAppConfig(),
     modifier: Modifier = Modifier
 ) {
@@ -969,7 +970,7 @@ fun AccountScreen(
                 Button(
                     onClick = {
                         showUpdateDialog = false
-                        onOpenUrl(updateUrl)
+                        onDownloadUpdate()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
                 ) {

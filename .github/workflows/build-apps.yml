@@ -32,12 +32,26 @@ jobs:
 
       - name: Run shared KMP tests & assemble APK
         working-directory: android-app
-        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.jks
+            export MKART_KEYSTORE_PATH="$(pwd)/release.jks"
+            export MKART_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
+            export MKART_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
+            export MKART_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
+            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease --no-daemon
+          else
+            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
+          fi
 
       - name: Prepare Android artifact
         run: |
           mkdir -p dist-android
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk dist-android/MKartStore.apk
+          if [ -f android-app/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android-app/app/build/outputs/apk/release/app-release.apk dist-android/MKartStore.apk
+          else
+            cp android-app/app/build/outputs/apk/debug/app-debug.apk dist-android/MKartStore.apk
+          fi
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
@@ -106,11 +120,11 @@ jobs:
           name: MKartStore-ios-ipa
           path: release-assets
 
-      - name: Create or update v2.0.0 release
+      - name: Create or update v2.0.1 release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: MKart Store v2.0.0 (Android & iOS)
+          tag_name: v2.0.1
+          name: MKart Store v2.0.1 (Android & iOS)
           make_latest: true
           body: |
             Official MKart Mobile Accessories & Gadgets app builds:

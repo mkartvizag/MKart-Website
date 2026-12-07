@@ -14,6 +14,8 @@ android-app/**/build/
 android-app/captures/
 *.jks
 *.keystore
+keystore.properties
+*.aab
 
 # Xcode / iOS build outputs
 ios-app/build/

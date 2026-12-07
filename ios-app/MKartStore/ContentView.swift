@@ -119,6 +119,40 @@ struct ContentView: View {
             .padding(.vertical, 8)
             .background(Color.mkartDark)
 
+            if let pendingUpdate = viewModel.availableUpdateConfig,
+               pendingUpdate.latestVersionCode > viewModel.dismissedUpdateVersionCode {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("New App Update v\(pendingUpdate.latestVersionName) Ready")
+                            .font(.system(size: 12, weight: .heavy))
+                            .foregroundColor(.mkartDark)
+                        Text(pendingUpdate.updateNotes.isEmpty ? "Tap Update to install the latest release" : pendingUpdate.updateNotes)
+                            .font(.system(size: 11))
+                            .foregroundColor(.mkartMuted)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Update") {
+                        let url = pendingUpdate.iosUpdateUrl.isEmpty ? StoreConfig.shared.IOS_UPDATE_URL : pendingUpdate.iosUpdateUrl
+                        viewModel.bridge.actions.openUrl(url: url)
+                    }
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(.flipkartBlue)
+
+                    Button {
+                        viewModel.dismissUpdatePrompt()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.mkartMuted)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.blueTintBg)
+                .overlay(Rectangle().frame(height: 1).foregroundColor(Color.flipkartBlue.opacity(0.35)), alignment: .bottom)
+            }
+
             // Active Tab Content
             TabView(selection: $viewModel.selectedTab) {
                 HomeView()

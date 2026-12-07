@@ -44,6 +44,8 @@ final class MKartStoreViewModel: ObservableObject {
     @Published var checkoutWasFromCart: Bool = false
     @Published var isSearchSheetOpen: Bool = false
     @Published var isCheckingUpdate: Bool = false
+    @Published var availableUpdateConfig: RemoteAppConfig? = nil
+    @Published var dismissedUpdateVersionCode: Int32 = 0
     @Published var toastMessage: String? = nil
     @Published var appConfig: RemoteAppConfig
 
@@ -129,9 +131,7 @@ final class MKartStoreViewModel: ObservableObject {
     func refreshStoreProducts(notify: Bool = true) {
         bridge.fetchAppConfig(
             onSuccess: { [weak self] cfg in
-                guard let self else { return }
-                self.bridge.preferences.saveCachedAppConfig(config: cfg)
-                self.appConfig = cfg
+                self?.applyFetchedAppConfig(cfg)
             },
             onError: { _ in }
         )
@@ -174,9 +174,7 @@ final class MKartStoreViewModel: ObservableObject {
 
         bridge.fetchAppConfig(
             onSuccess: { [weak self] cfg in
-                guard let self else { return }
-                self.bridge.preferences.saveCachedAppConfig(config: cfg)
-                self.appConfig = cfg
+                self?.applyFetchedAppConfig(cfg)
             },
             onError: { _ in }
         )
@@ -475,6 +473,24 @@ final class MKartStoreViewModel: ObservableObject {
         showToast("Saved device data cleared")
     }
 
+    private func applyFetchedAppConfig(_ cfg: RemoteAppConfig) {
+        bridge.preferences.saveCachedAppConfig(config: cfg)
+        appConfig = cfg
+        let rawBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        let installedCode = Int32(rawBuild ?? "") ?? StoreConfig.shared.APP_VERSION_CODE
+        let hasUpdate = StoreEngine.shared.isUpdateAvailable(
+            currentVersionCode: installedCode,
+            latestVersionCode: cfg.latestVersionCode
+        )
+        availableUpdateConfig = hasUpdate ? cfg : nil
+    }
+
+    func dismissUpdatePrompt() {
+        if let ver = availableUpdateConfig?.latestVersionCode {
+            dismissedUpdateVersionCode = ver
+        }
+    }
+
     func checkForAppUpdate() {
         isCheckingUpdate = true
         let rawBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
@@ -486,8 +502,7 @@ final class MKartStoreViewModel: ObservableObject {
             onSuccess: { [weak self] cfg in
                 guard let self else { return }
                 self.isCheckingUpdate = false
-                self.bridge.preferences.saveCachedAppConfig(config: cfg)
-                self.appConfig = cfg
+                self.applyFetchedAppConfig(cfg)
                 if StoreEngine.shared.isUpdateAvailable(
                     currentVersionCode: installedCode,
                     latestVersionCode: cfg.latestVersionCode

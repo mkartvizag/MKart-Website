@@ -16,8 +16,8 @@ object StoreConfig {
         "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026"
     const val STORE_TIMINGS = "9:00 AM - 10:00 PM (Open All 7 Days)"
     const val DEFAULT_PINCODE = "530026"
-    const val APP_VERSION_CODE = 2
-    const val APP_VERSION_NAME = "2.0.0"
+    const val APP_VERSION_CODE = 3
+    const val APP_VERSION_NAME = "2.0.1"
 
     const val PRIVACY_POLICY_URL = "$SITE_URL/privacy-policy.html"
     const val TERMS_URL = "$SITE_URL/terms.html"

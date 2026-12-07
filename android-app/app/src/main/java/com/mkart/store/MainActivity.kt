@@ -422,8 +422,62 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                     }
                 }
             ) { innerPadding ->
-                val contentModifier = Modifier.padding(innerPadding)
-                when (state.selectedTab) {
+                val pendingUpdate = state.availableUpdateConfig?.takeIf {
+                    it.latestVersionCode > state.updatePromptDismissedVersion
+                }
+                Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
+                    if (pendingUpdate != null) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFEFF6FF),
+                            border = BorderStroke(1.dp, Color(0xFF2874F0))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "New App Update v${pendingUpdate.latestVersionName} Ready",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MKartDark
+                                    )
+                                    Text(
+                                        text = pendingUpdate.updateNotes.ifBlank {
+                                            "Auto-downloaded in background • Tap Install to update"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = MKartMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(onClick = { viewModel.downloadAndInstallUpdate(pendingUpdate) }) {
+                                    Text("Install", fontWeight = FontWeight.ExtraBold, color = Color(0xFF2874F0))
+                                }
+                                IconButton(
+                                    onClick = { viewModel.dismissUpdatePrompt() },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Dismiss update banner",
+                                        tint = MKartMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val contentModifier = Modifier.weight(1f)
+                    when (state.selectedTab) {
                     MainTab.HOME -> {
                         HomeScreen(
                             allProducts = state.products,
@@ -543,10 +597,12 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             onClearUserData = { viewModel.clearAllUserData() },
                             isCheckingUpdate = state.isCheckingUpdate,
                             onCheckForUpdate = { viewModel.checkForAppUpdate() },
+                            onDownloadUpdate = { viewModel.downloadAndInstallUpdate() },
                             appConfig = state.appConfig,
                             modifier = contentModifier
                         )
                     }
+                }
                 }
             }
         }
