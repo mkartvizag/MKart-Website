@@ -111,6 +111,9 @@ class ProductCatalog {
                         if (window.TrendingSlider) {
                             window.TrendingSlider.refreshWithProducts(this.products);
                         }
+                        if (window.AppPhoneShowcase) {
+                            window.AppPhoneShowcase.updateProducts(this.products);
+                        }
                         return;
                     }
                 }
@@ -128,6 +131,9 @@ class ProductCatalog {
             this.applyFilters();
             if (window.TrendingSlider) {
                 window.TrendingSlider.refreshWithProducts(this.products);
+            }
+            if (window.AppPhoneShowcase) {
+                window.AppPhoneShowcase.updateProducts(this.products);
             }
         } catch (error) {
             console.error('Error loading products:', error);
@@ -251,28 +257,32 @@ Please confirm availability for Gajuwaka pickup / delivery.`);
 
             const offerTag = (product.specs && product.specs.offer_tag) || product.offer_tag || '';
             const isOutOfStock = product.stock_status === 'out_of_stock';
+            const badgeText = (product.badge || '').trim();
 
-            const highlightsList = Array.isArray(product.highlights) 
-                ? product.highlights.slice(0, 2).map(h => `<li><i class="fa-solid fa-circle-check"></i> ${h}</li>`).join('') 
-                : '';
+            const cleanHighlights = this.getCleanHighlights(product.highlights, 2);
+            const highlightsList = cleanHighlights
+                .map(h => `<li><i class="fa-solid fa-circle-check"></i> <span>${this.escapeHtml(h)}</span></li>`)
+                .join('');
 
             return `
                 <article class="fk-product-card" data-id="${product.id}">
                     <div class="fk-card-badge-container">
-                        ${product.badge ? `<span class="fk-badge fk-badge-${product.badge.toLowerCase().replace(/[^a-z0-9]+/g, '-')}">${product.badge}</span>` : ''}
+                        ${badgeText ? `<span class="fk-badge fk-badge-${badgeText.toLowerCase().replace(/[^a-z0-9]+/g, '-')}">${this.escapeHtml(badgeText)}</span>` : ''}
                         ${discount > 0 ? `<span class="fk-discount-pill">${discount}% OFF</span>` : ''}
                     </div>
 
-                    <div class="fk-card-image-box" onclick="window.mkartCatalog.handleCardClick('${product.id}', event)" style="cursor: pointer;" aria-label="View ${product.title}">
-                        <img src="${cardImg}" alt="${product.title}" loading="lazy">
+                    <div class="fk-card-image-box" onclick="window.mkartCatalog.handleCardClick('${product.id}', event)" style="cursor: pointer;" aria-label="View ${this.escapeHtml(product.title)}">
+                        <img src="${cardImg}" alt="${this.escapeHtml(product.title)}" loading="lazy">
                     </div>
 
                     <div class="fk-card-body">
                         <div class="fk-category-row">
-                            <span class="fk-category-tag">${product.category || 'Accessories'}</span>
-                            <div class="fk-rating-badge">
-                                <span>${product.rating || '4.8'}</span>
-                                <i class="fa-solid fa-star"></i>
+                            <span class="fk-category-tag">${this.escapeHtml(product.category || 'Accessories')}</span>
+                            <div class="fk-rating-wrap">
+                                <div class="fk-rating-badge">
+                                    <span>${product.rating || '4.8'}</span>
+                                    <i class="fa-solid fa-star"></i>
+                                </div>
                                 <span class="fk-reviews-count">(${product.rating_count || '100+'})</span>
                             </div>
                         </div>
@@ -370,9 +380,7 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
         const mainImage = imageList[0];
         const offerTag = (product.specs && product.specs.offer_tag) || product.offer_tag || '';
         const isOutOfStock = product.stock_status === 'out_of_stock';
-        const highlights = Array.isArray(product.highlights) && product.highlights.length > 0
-            ? product.highlights.slice(0, 3)
-            : [];
+        const highlights = this.getCleanHighlights(product.highlights, 3);
 
         this.sheetBody.innerHTML = `
             <!-- Top Preview: Image + Meta -->
@@ -471,6 +479,63 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
         const allThumbs = document.querySelectorAll('.sheet-thumb-item');
         allThumbs.forEach(t => t.classList.remove('active'));
         if (btnEl) btnEl.classList.add('active');
+    }
+
+    escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    getCleanHighlights(highlights, limit = 2) {
+        const rawItems = Array.isArray(highlights)
+            ? highlights
+            : (typeof highlights === 'string' ? [highlights] : []);
+
+        // Rejoin comma-split lowercase fragments (e.g. from pasted CSV/admin text)
+        const mergedItems = [];
+        for (const item of rawItems) {
+            const text = String(item || '').trim();
+            if (!text) continue;
+            if (mergedItems.length > 0 && /^[a-z]/.test(text)) {
+                mergedItems[mergedItems.length - 1] += ', ' + text;
+            } else {
+                mergedItems.push(text);
+            }
+        }
+
+        const cleaned = [];
+        const seen = new Set();
+
+        for (const entry of mergedItems) {
+            // Split pasted multi-line/bullet blocks into individual highlights
+            const parts = entry.split(/\r?\n|\s*•\s*/);
+            for (let part of parts) {
+                part = part
+                    .replace(/^[\s•\-*✓✔●▪]+/, '')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                if (!part) continue;
+                // Skip pure section headings pasted from product descriptions
+                if (/^(key features(\s*&\s*functions)?|technical specifications|specifications|what['’]?s in the box\??|features(\s*&\s*functions)?)\s*:?\s*$/i.test(part)) {
+                    continue;
+                }
+                if (part.endsWith(':') && part.length < 40) continue;
+
+                const key = part.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    cleaned.push(part);
+                    if (cleaned.length >= limit) return cleaned;
+                }
+            }
+        }
+
+        return cleaned;
     }
 
     openModal(productId) {

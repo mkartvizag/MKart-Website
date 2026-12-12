@@ -120,15 +120,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 8. iOS App Install Modal
+    // 8. iOS App Install Modal (works from Hero Slide 2 and Full-Screen Get App View)
     const iosInstallModal = document.getElementById('iosInstallModal');
-    const openIosInstallBtn = document.getElementById('openIosInstallBtn');
+    const iosTriggers = document.querySelectorAll('[data-open-ios], #openIosInstallBtn');
     const closeIosModalBtn = document.getElementById('closeIosModalBtn');
     const copyIosUrlBtn = document.getElementById('copyIosUrlBtn');
     const iosBrowserStatus = document.getElementById('iosBrowserStatus');
 
-    if (iosInstallModal && openIosInstallBtn) {
-        openIosInstallBtn.addEventListener('click', () => {
+    if (iosInstallModal && iosTriggers.length) {
+        const openIosDialog = () => {
             if (iosBrowserStatus) {
                 const ua = navigator.userAgent || '';
                 const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -151,7 +151,9 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 iosInstallModal.setAttribute('open', 'open');
             }
-        });
+        };
+
+        iosTriggers.forEach(btn => btn.addEventListener('click', openIosDialog));
 
         if (closeIosModalBtn) {
             closeIosModalBtn.addEventListener('click', () => {
@@ -178,5 +180,192 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
         }
+    }
+
+    // 9. Android APK Install Guide Modal
+    const androidInstallModal = document.getElementById('androidInstallModal');
+    const androidTriggers = document.querySelectorAll('[data-open-android-help], #openAndroidHelpBtn');
+    const closeAndroidModalBtn = document.getElementById('closeAndroidModalBtn');
+
+    if (androidInstallModal && androidTriggers.length) {
+        const openAndroidDialog = () => {
+            if (typeof androidInstallModal.showModal === 'function') {
+                androidInstallModal.showModal();
+            } else {
+                androidInstallModal.setAttribute('open', 'open');
+            }
+        };
+
+        androidTriggers.forEach(btn => btn.addEventListener('click', openAndroidDialog));
+
+        if (closeAndroidModalBtn) {
+            closeAndroidModalBtn.addEventListener('click', () => androidInstallModal.close());
+        }
+
+        androidInstallModal.addEventListener('click', (e) => {
+            if (e.target === androidInstallModal) {
+                androidInstallModal.close();
+            }
+        });
+    }
+
+    // 10. Top Hero Carousel (Slide 1: Store & Trending Deals <-> Slide 2: MKart App Showcase)
+    const heroCarousel = document.getElementById('heroCarousel');
+    const heroSlides = document.querySelectorAll('.hero-carousel-slide');
+    const heroPills = document.querySelectorAll('.hero-carousel-pill');
+    const heroPrevBtn = document.getElementById('heroPrevBtn');
+    const heroNextBtn = document.getElementById('heroNextBtn');
+
+    if (heroCarousel && heroSlides.length > 1) {
+        let activeHeroIndex = 0;
+        let heroAutoTimer = null;
+        let isHeroPaused = false;
+        const HERO_INTERVAL_MS = 7500;
+
+        const goToHeroSlide = (index) => {
+            activeHeroIndex = (index + heroSlides.length) % heroSlides.length;
+
+            heroSlides.forEach((slide, idx) => {
+                const isActive = idx === activeHeroIndex;
+                slide.classList.toggle('is-active', isActive);
+                slide.setAttribute('aria-hidden', String(!isActive));
+            });
+
+            heroPills.forEach((pill, idx) => {
+                const isActive = idx === activeHeroIndex;
+                pill.classList.toggle('is-active', isActive);
+                pill.setAttribute('aria-selected', String(isActive));
+            });
+        };
+
+        const startHeroAuto = () => {
+            if (heroAutoTimer) clearInterval(heroAutoTimer);
+            heroAutoTimer = setInterval(() => {
+                const anyModalOpen = (iosInstallModal && iosInstallModal.open) ||
+                    (androidInstallModal && androidInstallModal.open);
+                if (!isHeroPaused && !anyModalOpen) {
+                    goToHeroSlide(activeHeroIndex + 1);
+                }
+            }, HERO_INTERVAL_MS);
+        };
+
+        heroPills.forEach((pill) => {
+            pill.addEventListener('click', () => {
+                const target = Number(pill.getAttribute('data-hero-target') || 0);
+                goToHeroSlide(target);
+                startHeroAuto();
+            });
+        });
+
+        if (heroPrevBtn) {
+            heroPrevBtn.addEventListener('click', () => {
+                goToHeroSlide(activeHeroIndex - 1);
+                startHeroAuto();
+            });
+        }
+
+        if (heroNextBtn) {
+            heroNextBtn.addEventListener('click', () => {
+                goToHeroSlide(activeHeroIndex + 1);
+                startHeroAuto();
+            });
+        }
+
+        heroCarousel.addEventListener('mouseenter', () => { isHeroPaused = true; });
+        heroCarousel.addEventListener('mouseleave', () => { isHeroPaused = false; });
+
+        // Full-Screen Single-Page Animated "Get App" Experience
+        const appOverlay = document.getElementById('appExperienceOverlay');
+        const closeAppExpBtn = document.getElementById('closeAppExpBtn');
+
+        // Detect mobile OS so the matching download button highlights on mobile/QR scans
+        if (appOverlay) {
+            const ua = navigator.userAgent || '';
+            const isIosDevice = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isAndroidDevice = /Android/i.test(ua);
+            if (isIosDevice) appOverlay.classList.add('is-device-ios');
+            else if (isAndroidDevice) appOverlay.classList.add('is-device-android');
+        }
+
+        const openAppExperience = (e) => {
+            if (e) e.preventDefault();
+            if (!appOverlay) {
+                goToHeroSlide(1);
+                return;
+            }
+            // Close mobile nav drawer if it was open
+            if (navMenu && navMenu.classList.contains('active')) {
+                navMenu.classList.remove('active');
+                if (toggleIcon) {
+                    toggleIcon.classList.remove('fa-times');
+                    toggleIcon.classList.add('fa-bars');
+                }
+            }
+
+            appOverlay.classList.add('is-open');
+            appOverlay.setAttribute('aria-hidden', 'false');
+            appOverlay.scrollTop = 0;
+            document.body.classList.add('app-view-open');
+
+            navLinks.forEach(link => {
+                const isGetApp = link.getAttribute('href') === '#download-app';
+                link.classList.toggle('active', isGetApp);
+            });
+
+            if (window.AppPhoneShowcase) {
+                window.AppPhoneShowcase.updateClocks();
+                window.AppPhoneShowcase.restartFromBeginning();
+            }
+        };
+
+        const closeAppExperience = () => {
+            if (!appOverlay || !appOverlay.classList.contains('is-open')) return;
+            appOverlay.classList.remove('is-open');
+            appOverlay.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('app-view-open');
+            if (window.location.hash === '#download-app') {
+                history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+        };
+
+        if (closeAppExpBtn) {
+            closeAppExpBtn.addEventListener('click', closeAppExperience);
+        }
+
+        if (appOverlay) {
+            appOverlay.addEventListener('click', (e) => {
+                if (e.target === appOverlay) {
+                    closeAppExperience();
+                }
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && appOverlay && appOverlay.classList.contains('is-open')) {
+                const hasDialogOpen = (iosInstallModal && iosInstallModal.open) ||
+                    (androidInstallModal && androidInstallModal.open);
+                if (!hasDialogOpen) {
+                    closeAppExperience();
+                }
+            }
+        });
+
+        document.querySelectorAll('a[href="#download-app"]').forEach((link) => {
+            link.addEventListener('click', openAppExperience);
+        });
+
+        if (window.location.hash === '#download-app') {
+            openAppExperience();
+        }
+
+        window.addEventListener('hashchange', () => {
+            if (window.location.hash === '#download-app') {
+                openAppExperience();
+            } else {
+                closeAppExperience();
+            }
+        });
+
+        startHeroAuto();
     }
 });

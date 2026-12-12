@@ -99,68 +99,233 @@
     </header>
 
     <main>
-    <!-- Hero Section -->
+    <!-- Hero Section (2-Slide Carousel: Store & Trending Deals + MKart Mobile App) -->
     <section id="home" class="hero">
         <div class="hero-bg-accent"></div>
-        <div class="container hero-container">
-            <div class="hero-content desktop-hero-content">
-                <div class="badge">
-                    <span class="badge-tag"><i class="fa-solid fa-boxes-stacked"></i> Wholesale &amp; Retail</span>
-                    <span class="badge-highlight"><i class="fa-solid fa-fire"></i> Lowest Prices in Gajuwaka</span>
-                </div>
-                <h1 class="hero-title">Mobile Accessories in <span class="text-red rotating-word" id="rotatingLocation">Gajuwaka</span></h1>
-                <p class="hero-subtitle">Welcome to <strong>MKart Mobile Accessories &amp; Gadgets</strong>! Bulk orders for shops, resellers &amp; distributors — and retail at the lowest prices for everyday customers. Cases, screen guards, chargers, cables &amp; smart gadgets, all under one roof.</p>
-                <div class="hero-cta">
-                    <a href="#products" class="btn btn-primary">Shop Retail</a>
-                    <a href="https://wa.me/919966258855?text=Hi%20Mkart%2C%20I%27m%20interested%20in%20BULK%2FWHOLESALE%20pricing%20for%20mobile%20accessories" target="_blank" rel="noopener" class="btn btn-outline"><i class="fa-solid fa-boxes-stacked"></i> Bulk / Wholesale Enquiry</a>
-                </div>
-                <div class="hero-stats">
-                    <div class="stat-item">
-                        <i class="fa-solid fa-store"></i>
-                        <span>Retail &amp; Wholesale</span>
+        <div class="container hero-carousel" id="heroCarousel">
+            <div class="hero-carousel-viewport" id="heroCarouselViewport">
+                <!-- Slide 1: Store Intro + Trending Product Slider -->
+                <div class="hero-carousel-slide is-active" data-hero-slide="0" aria-hidden="false">
+                    <div class="hero-container">
+                        <div class="hero-content desktop-hero-content">
+                            <div class="badge">
+                                <span class="badge-tag"><i class="fa-solid fa-boxes-stacked"></i> Wholesale &amp; Retail</span>
+                                <span class="badge-highlight"><i class="fa-solid fa-fire"></i> Lowest Prices in Gajuwaka</span>
+                            </div>
+                            <h1 class="hero-title">Mobile Accessories in <span class="text-red rotating-word" id="rotatingLocation">Gajuwaka</span></h1>
+                            <p class="hero-subtitle">Welcome to <strong>MKart Mobile Accessories &amp; Gadgets</strong>! Bulk orders for shops, resellers &amp; distributors — and retail at the lowest prices for everyday customers. Cases, screen guards, chargers, cables &amp; smart gadgets, all under one roof.</p>
+                            <div class="hero-cta">
+                                <a href="#products" class="btn btn-primary">Shop Retail</a>
+                                <a href="https://wa.me/919966258855?text=Hi%20Mkart%2C%20I%27m%20interested%20in%20BULK%2FWHOLESALE%20pricing%20for%20mobile%20accessories" target="_blank" rel="noopener" class="btn btn-outline"><i class="fa-solid fa-boxes-stacked"></i> Bulk / Wholesale Enquiry</a>
+                            </div>
+                            <div class="hero-stats">
+                                <div class="stat-item">
+                                    <i class="fa-solid fa-store"></i>
+                                    <span>Retail &amp; Wholesale</span>
+                                </div>
+                                <div class="stat-item">
+                                    <i class="fa-solid fa-indian-rupee-sign"></i>
+                                    <span>Lowest Prices Guaranteed</span>
+                                </div>
+                                <div class="stat-item">
+                                    <i class="fa-solid fa-boxes-packing"></i>
+                                    <span>Bulk Orders Welcome</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="hero-image-wrapper">
+                            <!-- Promotional Banner Slider (Auto-scrolls up to 4 Trending Products) -->
+                            <div class="promo-banner-container" id="trendingPromoBanner">
+                                <div class="promo-badge" id="trendingPromoBadge">
+                                    <i class="fa-solid fa-fire text-red"></i> <span id="trendingBadgeText">Today's Trending Gadget</span>
+                                </div>
+                                <div class="promo-image-slider hero-image-slider" id="trendingImageSlider">
+                                    <!-- Populated dynamically by js/trending-slider.js -->
+                                    <img src="images/hero-slider/mini-printer.png" class="hero-slide active" alt="Mini Pocket Printer Offer" id="trendingMainImg">
+                                </div>
+                                <!-- Product Quick Details Bar (Flipkart style inside card) -->
+                                <div class="promo-product-info" id="trendingProductInfo">
+                                    <span class="promo-title" id="trendingProductTitle">Mini Pocket Bluetooth Thermal Printer (Inkless)</span>
+                                    <div class="promo-price-row">
+                                        <span class="promo-price" id="trendingProductPrice">₹1,199</span>
+                                        <span class="promo-mrp" id="trendingProductMrp">₹1,999</span>
+                                        <span class="promo-discount" id="trendingProductDiscount">40% OFF</span>
+                                    </div>
+                                </div>
+                                <div class="promo-actions" id="trendingPromoActions">
+                                    <a href="https://wa.me/919966258855?text=Hi%20Mkart%2C%20I%20want%20to%20order%20the%20Mini%20Pocket%20Printer!" target="_blank" rel="noopener" class="promo-btn btn-whatsapp" id="trendingOrderBtn">
+                                        <i class="fa-brands fa-whatsapp"></i> Order Now
+                                    </a>
+                                    <a href="https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" rel="noopener" class="promo-btn btn-instagram" id="trendingVideoBtn">
+                                        <i class="fa-brands fa-instagram"></i> Watch Video
+                                    </a>
+                                </div>
+                                <!-- Pagination Indicators / Dots -->
+                                <div class="promo-dots" id="trendingDots">
+                                    <span class="promo-dot active" data-index="0"></span>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="stat-item">
-                        <i class="fa-solid fa-indian-rupee-sign"></i>
-                        <span>Lowest Prices Guaranteed</span>
-                    </div>
-                    <div class="stat-item">
-                        <i class="fa-solid fa-boxes-packing"></i>
-                        <span>Bulk Orders Welcome</span>
+                </div>
+
+                <!-- Slide 2: Concept 3 Clean Light Editorial MKart App Showcase -->
+                <div class="hero-carousel-slide" id="download-app" data-hero-slide="1" aria-hidden="true">
+                    <div class="app-editorial-card">
+                        <div class="app-editorial-left">
+                            <div class="app-editorial-badge">
+                                <i class="fa-solid fa-mobile-screen-button"></i> Download Our Official App for Faster Orders &amp; Tracking
+                            </div>
+                            <h2 class="app-editorial-title">
+                                MKart Gadget Store,<br>Now <span class="text-red">in Your Pocket</span>
+                            </h2>
+                            <p class="app-editorial-subtitle">
+                                Express pan-India delivery, synced wishlists, live order tracking, and exclusive app-only gadget deals &mdash; built for <strong>Android</strong> and <strong>iPhone / iPad</strong>.
+                            </p>
+
+                            <div class="app-feature-chips">
+                                <span><i class="fa-solid fa-bolt"></i> 1-Tap Checkout</span>
+                                <span><i class="fa-solid fa-truck-fast"></i> Live Tracking</span>
+                                <span><i class="fa-solid fa-tags"></i> App-Only Drops</span>
+                            </div>
+
+                            <div class="app-editorial-cta-row">
+                                <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-btn-red">
+                                    <i class="fa-brands fa-android"></i>
+                                    <span class="app-cta-text">
+                                        <span class="app-cta-sub">Android v2.0.1</span>
+                                        <span class="app-cta-main">Get Android App</span>
+                                    </span>
+                                </a>
+
+                                <button type="button" id="openIosInstallBtn" data-open-ios class="app-btn-white" aria-label="Download and Install iOS App">
+                                    <i class="fa-brands fa-apple"></i>
+                                    <span class="app-cta-text">
+                                        <span class="app-cta-sub">iPhone / iPad</span>
+                                        <span class="app-cta-main">Get iOS App</span>
+                                    </span>
+                                </button>
+
+                                <div class="app-qr-mini-card" title="Scan with your phone camera to get the MKart App">
+                                    <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=0&data=https%3A%2F%2Fwww.mkartvizag.in%2F%23download-app" alt="Scan QR to download MKart App" loading="lazy">
+                                    <span>Scan on Phone</span>
+                                </div>
+                            </div>
+
+                            <div class="app-editorial-meta">
+                                <button type="button" id="openAndroidHelpBtn" data-open-android-help class="app-apk-help-link">
+                                    <i class="fa-solid fa-shield-halved"></i> Android APK install guide (takes 15 sec)
+                                </button>
+                                <span class="app-meta-dot">&bull;</span>
+                                <span class="app-meta-note"><i class="fa-solid fa-truck-fast text-red"></i> Express nationwide delivery</span>
+                            </div>
+                        </div>
+
+                        <div class="app-editorial-phones" id="appEditorialPhones" data-app-showcase aria-label="Animated MKart App walkthrough preview">
+                            <div class="phones-studio-glow"></div>
+
+                            <!-- Back Phone: Dark Titanium OLED Latest Products Feed -->
+                            <div class="app-phone-chassis app-phone-dark" aria-hidden="true">
+                                <span class="phone-btn-vol-up"></span>
+                                <span class="phone-btn-vol-dn"></span>
+                                <span class="phone-btn-power"></span>
+                                <div class="app-phone-bezel">
+                                    <div class="phone-screen">
+                                        <div class="phone-status-bar">
+                                            <span data-phone-clock>9:41</span>
+                                            <div class="phone-dynamic-island"><span class="island-lens"></span></div>
+                                            <span class="phone-status-icons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-full"></i></span>
+                                        </div>
+                                        <div class="phone-app-header">
+                                            <span class="phone-brand">Mkart<span class="text-red">.</span></span>
+                                            <span class="phone-loc-chip"><i class="fa-solid fa-bolt"></i> Pan-India</span>
+                                        </div>
+                                        <div id="phoneDarkStage" data-dark-stage class="phone-dark-stage">
+                                            <!-- Populated dynamically with live latest products by js/app-showcase.js -->
+                                        </div>
+                                        <div class="phone-home-indicator"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Front Phone: Light Titanium Animated App Guide (Download -> Order -> Delivery -> Rating) -->
+                            <div class="app-phone-chassis app-phone-light">
+                                <span class="phone-btn-vol-up"></span>
+                                <span class="phone-btn-vol-dn"></span>
+                                <span class="phone-btn-power"></span>
+                                <div class="app-phone-bezel">
+                                    <div class="phone-screen">
+                                        <div class="phone-status-bar">
+                                            <span data-phone-clock>9:41</span>
+                                            <div class="phone-dynamic-island"><span class="island-lens"></span></div>
+                                            <span class="phone-status-icons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-full"></i></span>
+                                        </div>
+                                        <div class="phone-app-header">
+                                            <span class="phone-brand">Mkart<span class="text-red">.</span></span>
+                                            <span class="phone-icons">
+                                                <i class="fa-regular fa-heart"></i>
+                                                <span class="phone-cart-dot"><i class="fa-solid fa-bag-shopping"></i></span>
+                                            </span>
+                                        </div>
+
+                                        <!-- Video-Style 4-Segment Story Progress Bar -->
+                                        <div class="phone-story-bars" aria-hidden="true">
+                                            <span class="phone-story-seg is-active"></span>
+                                            <span class="phone-story-seg"></span>
+                                            <span class="phone-story-seg"></span>
+                                            <span class="phone-story-seg"></span>
+                                        </div>
+
+                                        <!-- Interactive Guide Step Tabs -->
+                                        <div class="phone-guide-tabs" role="tablist" aria-label="App guide steps">
+                                            <button type="button" class="phone-guide-tab is-active" data-guide-step="0">Download</button>
+                                            <button type="button" class="phone-guide-tab" data-guide-step="1">Order</button>
+                                            <button type="button" class="phone-guide-tab" data-guide-step="2">Delivery</button>
+                                            <button type="button" class="phone-guide-tab" data-guide-step="3">Rating</button>
+                                        </div>
+
+                                        <!-- Animated Scene Stage -->
+                                        <div id="phoneFrontStage" data-front-stage class="phone-front-stage">
+                                            <!-- Populated dynamically by js/app-showcase.js -->
+                                        </div>
+
+                                        <div class="phone-bottom-nav">
+                                            <i class="fa-solid fa-house is-active"></i>
+                                            <i class="fa-solid fa-border-all"></i>
+                                            <i class="fa-solid fa-bag-shopping"></i>
+                                            <i class="fa-regular fa-user"></i>
+                                        </div>
+                                        <div class="phone-home-indicator"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Floating Glass Step Pill -->
+                            <div class="phones-floating-pill" id="phonesFloatingPill" data-floating-pill>
+                                <span class="pill-star pill-step-download"><i class="fa-solid fa-download"></i> Step 1</span>
+                                <span>Easy 15-Sec App Install</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="hero-image-wrapper">
-                <!-- Promotional Banner Slider (Auto-scrolls up to 4 Trending Products) -->
-                <div class="promo-banner-container" id="trendingPromoBanner">
-                    <div class="promo-badge" id="trendingPromoBadge">
-                        <i class="fa-solid fa-fire text-red"></i> <span id="trendingBadgeText">Today's Trending Gadget</span>
-                    </div>
-                    <div class="promo-image-slider hero-image-slider" id="trendingImageSlider">
-                        <!-- Populated dynamically by js/trending-slider.js -->
-                        <img src="images/hero-slider/mini-printer.png" class="hero-slide active" alt="Mini Pocket Printer Offer" id="trendingMainImg">
-                    </div>
-                    <!-- Product Quick Details Bar (Flipkart style inside card) -->
-                    <div class="promo-product-info" id="trendingProductInfo">
-                        <span class="promo-title" id="trendingProductTitle">Mini Pocket Bluetooth Thermal Printer (Inkless)</span>
-                        <div class="promo-price-row">
-                            <span class="promo-price" id="trendingProductPrice">₹1,199</span>
-                            <span class="promo-mrp" id="trendingProductMrp">₹1,999</span>
-                            <span class="promo-discount" id="trendingProductDiscount">40% OFF</span>
-                        </div>
-                    </div>
-                    <div class="promo-actions" id="trendingPromoActions">
-                        <a href="https://wa.me/919966258855?text=Hi%20Mkart%2C%20I%20want%20to%20order%20the%20Mini%20Pocket%20Printer!" target="_blank" rel="noopener" class="promo-btn btn-whatsapp" id="trendingOrderBtn">
-                            <i class="fa-brands fa-whatsapp"></i> Order Now
-                        </a>
-                        <a href="https://www.instagram.com/reel/DbvZprNiFGD/?utm_source=ig_web_copy_link&igsh=MzRlODBiNWFlZA==" target="_blank" rel="noopener" class="promo-btn btn-instagram" id="trendingVideoBtn">
-                            <i class="fa-brands fa-instagram"></i> Watch Video
-                        </a>
-                    </div>
-                    <!-- Pagination Indicators / Dots -->
-                    <div class="promo-dots" id="trendingDots">
-                        <span class="promo-dot active" data-index="0"></span>
-                    </div>
+
+            <!-- Hero Carousel Navigation Controls -->
+            <div class="hero-carousel-controls" aria-label="Hero showcase slides">
+                <button type="button" class="hero-carousel-arrow" id="heroPrevBtn" aria-label="Previous hero slide">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <div class="hero-carousel-dots" role="tablist">
+                    <button type="button" class="hero-carousel-pill is-active" data-hero-target="0" role="tab" aria-selected="true">
+                        <span class="pill-dot"></span> Trending Deals
+                    </button>
+                    <button type="button" class="hero-carousel-pill" data-hero-target="1" role="tab" aria-selected="false">
+                        <span class="pill-dot"></span> Get MKart App
+                    </button>
                 </div>
+                <button type="button" class="hero-carousel-arrow" id="heroNextBtn" aria-label="Next hero slide">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
             </div>
         </div>
     </section>
@@ -226,48 +391,6 @@
             <!-- Products Grid Container (Populated by js/products.js) -->
             <div id="productsGrid" class="fk-products-grid">
                 <!-- Dynamically injected product cards -->
-            </div>
-        </div>
-    </section>
-
-    <!-- MKart Mobile App Download Banner (Visible on Both Mobile & Desktop) -->
-    <section id="download-app" class="app-download-section">
-        <div class="container">
-            <div class="app-download-banner">
-                <div class="app-banner-left">
-                    <div class="app-pill-tag">
-                        <i class="fa-solid fa-mobile-screen-button"></i> MKART OFFICIAL APPS
-                    </div>
-                    <h2 class="app-banner-title">
-                        Shop Faster on the <span class="text-red">MKart Mobile App</span>
-                    </h2>
-                    <p class="app-banner-subtitle">
-                        Browse trending gadgets, save wishlist &amp; cart, check 15-min Gajuwaka pickup, and order in 1 tap &mdash; available for both <strong>Android</strong> and <strong>iPhone / iPad</strong>.
-                    </p>
-                    <p class="app-install-hint">
-                        <i class="fa-solid fa-shield-halved"></i> Release-Signed Android APK (v2.0.1) &bull; If Android asks about unknown apps, tap <strong>Settings &rarr; Allow from this source &rarr; Install anyway</strong>
-                    </p>
-                </div>
-
-                <div class="app-banner-actions">
-                    <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-store-btn app-btn-android">
-                        <i class="fa-brands fa-android"></i>
-                        <div class="app-btn-text">
-                            <span class="app-btn-sub">Download Now (Android v2.0.1)</span>
-                            <span class="app-btn-main">Get Android App (.APK)</span>
-                        </div>
-                        <i class="fa-solid fa-download app-btn-dl-icon"></i>
-                    </a>
-
-                    <button type="button" id="openIosInstallBtn" class="app-store-btn app-btn-ios app-btn-ios-active" aria-label="Download and Install iOS App">
-                        <i class="fa-brands fa-apple"></i>
-                        <span class="app-btn-text">
-                            <span class="app-btn-sub">Apple iPhone / iPad</span>
-                            <span class="app-btn-main">Get iOS App</span>
-                        </span>
-                        <span class="app-install-badge">INSTALL</span>
-                    </button>
-                </div>
             </div>
         </div>
     </section>
@@ -635,8 +758,219 @@
         </div>
     </dialog>
 
+    <!-- Android APK Install Guide Modal -->
+    <dialog id="androidInstallModal" class="ios-install-modal" closedby="any" aria-labelledby="androidModalTitle">
+        <div class="ios-modal-card">
+            <div class="ios-modal-header">
+                <div class="ios-modal-brand">
+                    <img src="images/icon-192.png" alt="MKart Store Icon" class="ios-modal-icon">
+                    <div>
+                        <h3 id="androidModalTitle" class="ios-modal-title">MKart Android App</h3>
+                        <p class="ios-modal-subtitle">Release-Signed APK &bull; v2.0.1</p>
+                    </div>
+                </div>
+                <button type="button" id="closeAndroidModalBtn" class="ios-modal-close" aria-label="Close Android install dialog">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="ios-browser-status">
+                <i class="fa-brands fa-android" style="color: #d30000;"></i>
+                <span>Safe, release-signed official <strong>MKartStore.apk</strong> directly from <strong>mkartvizag.in</strong>.</span>
+            </div>
+
+            <div class="ios-install-section">
+                <div class="ios-section-label">
+                    <span class="ios-step-badge">3 QUICK STEPS</span>
+                    <span>Install on Any Android Phone</span>
+                </div>
+                <ol class="ios-steps-list">
+                    <li>
+                        <span class="ios-step-num">1</span>
+                        <div>
+                            <strong>Download the APK</strong>
+                            <p>Tap <strong>Get Android App</strong> below to download <code>MKartStore.apk</code>.</p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="ios-step-num">2</span>
+                        <div>
+                            <strong>Allow Browser Install (One-Time)</strong>
+                            <p>If Android prompts about unknown apps, tap <strong>Settings &rarr; Allow from this source.</strong></p>
+                        </div>
+                    </li>
+                    <li>
+                        <span class="ios-step-num">3</span>
+                        <div>
+                            <strong>Tap Install &amp; Open</strong>
+                            <p>Tap <strong>Install anyway</strong> if Play Protect asks, then open MKart Store.</p>
+                        </div>
+                    </li>
+                </ol>
+                <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="ios-ipa-download-btn" style="background: #d30000;">
+                    <i class="fa-brands fa-android"></i>
+                    <span>Download MKartStore.apk (v2.0.1)</span>
+                    <i class="fa-solid fa-download"></i>
+                </a>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- Full-Screen Single-Page Animated "Get App" Experience -->
+    <div id="appExperienceOverlay" class="app-exp-overlay" role="dialog" aria-modal="true" aria-labelledby="appExpTitle" aria-hidden="true">
+        <div class="app-exp-bg-orb orb-red" aria-hidden="true"></div>
+        <div class="app-exp-bg-orb orb-slate" aria-hidden="true"></div>
+        <div class="app-exp-bg-grid" aria-hidden="true"></div>
+
+        <header class="app-exp-topbar">
+            <div class="app-exp-brand">
+                <span class="logo-main"><span class="logo-text">Mkart</span><span class="logo-dot">.</span></span>
+                <span class="app-exp-top-tag"><i class="fa-solid fa-wand-magic-sparkles"></i> Official Mobile App</span>
+            </div>
+            <button type="button" id="closeAppExpBtn" class="app-exp-close-btn" aria-label="Back to Store">
+                <i class="fa-solid fa-arrow-left"></i> <span>Back to Store</span>
+            </button>
+        </header>
+
+        <div class="app-exp-stage">
+            <div class="app-exp-card">
+                <div class="app-exp-left">
+                    <div class="app-editorial-badge exp-anim exp-d1">
+                        <i class="fa-solid fa-mobile-screen-button"></i> Download Our Official App for Faster Orders &amp; Tracking
+                    </div>
+
+                    <h2 id="appExpTitle" class="app-editorial-title exp-anim exp-d2">
+                        MKart Gadget Store,<br>Now <span class="text-red">in Your Pocket</span>
+                    </h2>
+
+                    <p class="app-editorial-subtitle exp-anim exp-d3">
+                        Express pan-India delivery, synced wishlists, live order tracking, and exclusive app-only gadget deals &mdash; built for <strong>Android</strong> and <strong>iPhone / iPad</strong>.
+                    </p>
+
+                    <div class="app-feature-chips exp-anim exp-d4">
+                        <span><i class="fa-solid fa-bolt"></i> 1-Tap Checkout</span>
+                        <span><i class="fa-solid fa-truck-fast"></i> Live Tracking</span>
+                        <span><i class="fa-solid fa-tags"></i> App-Only Drops</span>
+                    </div>
+
+                    <div class="app-editorial-cta-row exp-anim exp-d5">
+                        <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-btn-red app-btn-shine" data-os-cta="android">
+                            <i class="fa-brands fa-android"></i>
+                            <span class="app-cta-text">
+                                <span class="app-cta-sub">Android v2.0.1</span>
+                                <span class="app-cta-main">Get Android App</span>
+                            </span>
+                            <span class="os-rec-tag" aria-hidden="true">FOR YOU</span>
+                        </a>
+
+                        <button type="button" data-open-ios class="app-btn-white" data-os-cta="ios" aria-label="Download and Install iOS App">
+                            <i class="fa-brands fa-apple"></i>
+                            <span class="app-cta-text">
+                                <span class="app-cta-sub">iPhone / iPad</span>
+                                <span class="app-cta-main">Get iOS App</span>
+                            </span>
+                            <span class="os-rec-tag" aria-hidden="true">FOR YOU</span>
+                        </button>
+
+                        <div class="app-qr-mini-card" title="Scan with your phone camera to get the MKart App">
+                            <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=0&data=https%3A%2F%2Fwww.mkartvizag.in%2F%23download-app" alt="Scan QR to download MKart App" loading="lazy">
+                            <span>Scan on Phone</span>
+                        </div>
+                    </div>
+
+                    <div class="app-editorial-meta exp-anim exp-d6">
+                        <button type="button" data-open-android-help class="app-apk-help-link">
+                            <i class="fa-solid fa-shield-halved"></i> Android APK install guide (takes 15 sec)
+                        </button>
+                        <span class="app-meta-dot">&bull;</span>
+                        <span class="app-meta-note"><i class="fa-solid fa-truck-fast text-red"></i> Express nationwide delivery</span>
+                    </div>
+                </div>
+
+                <div class="app-editorial-phones app-exp-phones-anim" data-app-showcase aria-label="Animated MKart App walkthrough preview">
+                    <div class="phones-studio-glow"></div>
+
+                    <!-- Back Phone: Dark Titanium OLED Latest Products Feed -->
+                    <div class="app-phone-chassis app-phone-dark" aria-hidden="true">
+                        <span class="phone-btn-vol-up"></span>
+                        <span class="phone-btn-vol-dn"></span>
+                        <span class="phone-btn-power"></span>
+                        <div class="app-phone-bezel">
+                            <div class="phone-screen">
+                                <div class="phone-status-bar">
+                                    <span data-phone-clock>9:41</span>
+                                    <div class="phone-dynamic-island"><span class="island-lens"></span></div>
+                                    <span class="phone-status-icons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-full"></i></span>
+                                </div>
+                                <div class="phone-app-header">
+                                    <span class="phone-brand">Mkart<span class="text-red">.</span></span>
+                                    <span class="phone-loc-chip"><i class="fa-solid fa-bolt"></i> Pan-India</span>
+                                </div>
+                                <div data-dark-stage class="phone-dark-stage"></div>
+                                <div class="phone-home-indicator"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Front Phone: Light Titanium Animated App Guide -->
+                    <div class="app-phone-chassis app-phone-light">
+                        <span class="phone-btn-vol-up"></span>
+                        <span class="phone-btn-vol-dn"></span>
+                        <span class="phone-btn-power"></span>
+                        <div class="app-phone-bezel">
+                            <div class="phone-screen">
+                                <div class="phone-status-bar">
+                                    <span data-phone-clock>9:41</span>
+                                    <div class="phone-dynamic-island"><span class="island-lens"></span></div>
+                                    <span class="phone-status-icons"><i class="fa-solid fa-signal"></i><i class="fa-solid fa-wifi"></i><i class="fa-solid fa-battery-full"></i></span>
+                                </div>
+                                <div class="phone-app-header">
+                                    <span class="phone-brand">Mkart<span class="text-red">.</span></span>
+                                    <span class="phone-icons">
+                                        <i class="fa-regular fa-heart"></i>
+                                        <span class="phone-cart-dot"><i class="fa-solid fa-bag-shopping"></i></span>
+                                    </span>
+                                </div>
+
+                                <div class="phone-story-bars" aria-hidden="true">
+                                    <span class="phone-story-seg is-active"></span>
+                                    <span class="phone-story-seg"></span>
+                                    <span class="phone-story-seg"></span>
+                                    <span class="phone-story-seg"></span>
+                                </div>
+
+                                <div class="phone-guide-tabs" role="tablist" aria-label="App guide steps">
+                                    <button type="button" class="phone-guide-tab is-active" data-guide-step="0">Download</button>
+                                    <button type="button" class="phone-guide-tab" data-guide-step="1">Order</button>
+                                    <button type="button" class="phone-guide-tab" data-guide-step="2">Delivery</button>
+                                    <button type="button" class="phone-guide-tab" data-guide-step="3">Rating</button>
+                                </div>
+
+                                <div data-front-stage class="phone-front-stage"></div>
+
+                                <div class="phone-bottom-nav">
+                                    <i class="fa-solid fa-house is-active"></i>
+                                    <i class="fa-solid fa-border-all"></i>
+                                    <i class="fa-solid fa-bag-shopping"></i>
+                                    <i class="fa-regular fa-user"></i>
+                                </div>
+                                <div class="phone-home-indicator"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="phones-floating-pill" data-floating-pill>
+                        <span class="pill-star pill-step-download"><i class="fa-solid fa-download"></i> Step 1</span>
+                        <span>Easy 15-Sec App Install</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Custom JS -->
     <script src="js/main.js"></script>
+    <script src="js/app-showcase.js"></script>
     <script src="js/trending-slider.js"></script>
     <script src="js/products.js"></script>
 </body>
