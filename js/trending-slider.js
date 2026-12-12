@@ -62,6 +62,16 @@
                     }
                 }
             }, { passive: true });
+
+            if (this.orderBtn) {
+                this.orderBtn.addEventListener('click', (e) => {
+                    const active = this.items[this.currentIndex];
+                    if (active && active.product && window.MKartOrder) {
+                        e.preventDefault();
+                        window.MKartOrder.buyNow(active.product);
+                    }
+                });
+            }
         }
 
         async init() {

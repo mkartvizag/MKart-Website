@@ -259,18 +259,25 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                         <!-- Instant Action Buttons (Positioned directly after Price) -->
                         <div class="fk-detail-actions">
                             ${isStock ? `
-                                <a href="https://wa.me/919966258855?text=${waText}" 
-                                   target="_blank" 
-                                   rel="noopener" 
-                                   class="fk-btn-buy-wa"
-                                   aria-label="Order Now via WhatsApp">
-                                    <i class="fa-brands fa-whatsapp"></i> ORDER NOW
-                                </a>
-                                <a href="tel:+919966258855" 
-                                   class="fk-btn-call-store"
-                                   aria-label="Call store to reserve">
-                                    <i class="fa-solid fa-phone"></i> CALL TO RESERVE
-                                </a>
+                                <button type="button"
+                                        id="detailOrderNowBtn"
+                                        class="fk-btn-buy-wa"
+                                        aria-label="Order Now">
+                                    <i class="fa-solid fa-bolt"></i> ORDER NOW
+                                </button>
+                                <button type="button"
+                                        id="detailAddBagBtn"
+                                        class="fk-btn-add-bag"
+                                        aria-label="Add to Bag">
+                                    <i class="fa-solid fa-bag-shopping"></i> ADD TO BAG
+                                </button>
+                                <button type="button"
+                                        id="detailWishlistBtn"
+                                        class="fk-btn-call-store"
+                                        data-wishlist-btn="${p.id}"
+                                        aria-label="Save to Wishlist">
+                                    <i class="${window.MKartOrder && window.MKartOrder.isWishlisted(p.id) ? 'fa-solid' : 'fa-regular'} fa-heart"></i> WISHLIST
+                                </button>
                             ` : `
                                 <button type="button" 
                                         class="fk-btn-buy-wa is-disabled" 
@@ -413,12 +420,12 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                 </div>
                 <div class="fk-mobile-bottom-buttons">
                     ${isStock ? `
-                        <a href="tel:+919966258855" class="fk-mobile-btn-call" aria-label="Call store">
-                            <i class="fa-solid fa-phone"></i> Call
-                        </a>
-                        <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-mobile-btn-wa" aria-label="Order Now via WhatsApp">
-                            <i class="fa-brands fa-whatsapp"></i> Order Now
-                        </a>
+                        <button type="button" id="mobileDetailBagBtn" class="fk-mobile-btn-call" aria-label="Add to Bag">
+                            <i class="fa-solid fa-bag-shopping"></i> Add Bag
+                        </button>
+                        <button type="button" id="mobileDetailOrderBtn" class="fk-mobile-btn-wa" aria-label="Order Now">
+                            <i class="fa-solid fa-bolt"></i> Order Now
+                        </button>
                     ` : `
                         <button type="button" class="fk-mobile-btn-call is-disabled" disabled aria-disabled="true">
                             <i class="fa-solid fa-phone-slash"></i> Unavailable
@@ -499,13 +506,12 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
                                     <i class="fa-solid fa-ban"></i> Out of Stock
                                 </button>
                             ` : `
-                                <a href="https://wa.me/919966258855?text=${encodeURIComponent(`Hi MKart, I would like to order: ${item.title} (₹${item.selling_price})`)}" 
-                                   target="_blank" 
-                                   rel="noopener" 
-                                   class="fk-btn-whatsapp" 
-                                   style="text-decoration:none; text-align:center;">
-                                    <i class="fa-brands fa-whatsapp"></i> Order Now
-                                </a>
+                                <button type="button"
+                                        class="fk-btn-whatsapp"
+                                        data-related-order="${item.id}"
+                                        style="text-align:center;">
+                                    <i class="fa-solid fa-bag-shopping"></i> Order Now
+                                </button>
                             `}
                         </div>
                     </div>
@@ -537,6 +543,29 @@ Please confirm stock availability for store pickup / delivery in Visakhapatnam.`
 
             btn.addEventListener('click', handleSwitch);
             btn.addEventListener('mouseenter', handleSwitch);
+        });
+
+        // App-style Order Now & Add to Bag buttons
+        document.getElementById('detailOrderNowBtn')?.addEventListener('click', () => {
+            if (this.product && window.MKartOrder) window.MKartOrder.buyNow(this.product);
+        });
+        document.getElementById('detailAddBagBtn')?.addEventListener('click', () => {
+            if (this.product && window.MKartOrder) window.MKartOrder.addToCart(this.product, 1, false);
+        });
+        document.getElementById('detailWishlistBtn')?.addEventListener('click', () => {
+            if (this.product && window.MKartOrder) window.MKartOrder.toggleWishlist(this.product);
+        });
+        document.getElementById('mobileDetailOrderBtn')?.addEventListener('click', () => {
+            if (this.product && window.MKartOrder) window.MKartOrder.buyNow(this.product);
+        });
+        document.getElementById('mobileDetailBagBtn')?.addEventListener('click', () => {
+            if (this.product && window.MKartOrder) window.MKartOrder.addToCart(this.product, 1, false);
+        });
+        document.querySelectorAll('[data-related-order]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const rel = this.allProducts.find(p => p.id === btn.dataset.relatedOrder);
+                if (rel && window.MKartOrder) window.MKartOrder.buyNow(rel);
+            });
         });
 
         // Pincode validation button

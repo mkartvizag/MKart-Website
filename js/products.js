@@ -273,6 +273,15 @@ Please confirm availability for Gajuwaka pickup / delivery.`);
 
                     <div class="fk-card-image-box" onclick="window.mkartCatalog.handleCardClick('${product.id}', event)" style="cursor: pointer;" aria-label="View ${this.escapeHtml(product.title)}">
                         <img src="${cardImg}" alt="${this.escapeHtml(product.title)}" loading="lazy">
+                        <button type="button"
+                                class="fk-wishlist-btn ${window.MKartOrder && window.MKartOrder.isWishlisted(product.id) ? 'is-liked' : ''}"
+                                data-wishlist-btn="${product.id}"
+                                onclick="window.mkartCatalog.toggleHeart('${product.id}', event)"
+                                aria-label="Save ${this.escapeHtml(product.title)} to Wishlist"
+                                aria-pressed="${window.MKartOrder && window.MKartOrder.isWishlisted(product.id) ? 'true' : 'false'}"
+                                title="Like / Save to Wishlist">
+                            <i class="${window.MKartOrder && window.MKartOrder.isWishlisted(product.id) ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                        </button>
                     </div>
 
                     <div class="fk-card-body">
@@ -318,17 +327,20 @@ Please confirm availability for Gajuwaka pickup / delivery.`);
                         `}
 
                         <div class="fk-card-actions">
-                            <button type="button" class="fk-btn-specs" onclick="window.mkartCatalog.openQuickSheet('${product.id}')" title="Quick View">
-                                <i class="fa-solid fa-eye"></i> Quick View
-                            </button>
                             ${isOutOfStock ? `
+                                <button type="button" class="fk-btn-specs" disabled aria-disabled="true" title="Currently Unavailable">
+                                    <i class="fa-solid fa-bag-shopping"></i> Add to Bag
+                                </button>
                                 <button type="button" class="fk-btn-out-of-stock" disabled aria-disabled="true" title="Currently Out of Stock">
                                     <i class="fa-solid fa-ban"></i> Out of Stock
                                 </button>
                             ` : `
-                                <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="fk-btn-whatsapp" title="Instant Order via WhatsApp">
-                                    <i class="fa-brands fa-whatsapp"></i> Order Now
-                                </a>
+                                <button type="button" class="fk-btn-specs" onclick="window.mkartCatalog.addToBag('${product.id}')" title="Add to Bag">
+                                    <i class="fa-solid fa-bag-shopping"></i> Add to Bag
+                                </button>
+                                <button type="button" class="fk-btn-whatsapp" onclick="window.mkartCatalog.orderProduct('${product.id}')" title="Order with Delivery / Store Pickup">
+                                    <i class="fa-solid fa-bolt"></i> Order Now
+                                </button>
                             `}
                         </div>
                     </div>
@@ -451,9 +463,12 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
                         <i class="fa-solid fa-ban" style="font-size: 1.1rem;"></i> OUT OF STOCK
                     </button>
                 ` : `
-                    <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="sheet-btn-buy-wa">
-                        <i class="fa-brands fa-whatsapp" style="font-size: 1.25rem;"></i> ORDER NOW
-                    </a>
+                    <button type="button" class="sheet-btn-buy-wa" onclick="window.mkartCatalog.orderProduct('${product.id}')">
+                        <i class="fa-solid fa-bolt" style="font-size: 1.1rem;"></i> ORDER NOW
+                    </button>
+                    <button type="button" class="sheet-btn-bag" onclick="window.mkartCatalog.addToBag('${product.id}')">
+                        <i class="fa-solid fa-bag-shopping"></i> ADD TO BAG
+                    </button>
                 `}
                 <div class="sheet-secondary-row">
                     ${isOutOfStock ? `
@@ -461,8 +476,8 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
                             <i class="fa-solid fa-phone-slash"></i> Unavailable
                         </button>
                     ` : `
-                        <a href="tel:+919966258855" class="sheet-btn-call">
-                            <i class="fa-solid fa-phone"></i> Call Store
+                        <a href="https://wa.me/919966258855?text=${waText}" target="_blank" rel="noopener" class="sheet-btn-call">
+                            <i class="fa-brands fa-whatsapp"></i> WhatsApp
                         </a>
                     `}
                     <a href="${detailUrl}" target="_blank" class="sheet-btn-view-full">
@@ -536,6 +551,31 @@ Please confirm stock for Gajuwaka store pickup / delivery in Vizag.`);
         }
 
         return cleaned;
+    }
+
+    toggleHeart(productId, event) {
+        if (event) event.stopPropagation();
+        const product = this.products.find(p => p.id === productId);
+        if (!product) return;
+        if (window.MKartOrder) {
+            window.MKartOrder.toggleWishlist(product);
+        }
+    }
+
+    orderProduct(productId) {
+        const product = this.products.find(p => p.id === productId);
+        if (!product) return;
+        if (window.MKartOrder) {
+            window.MKartOrder.buyNow(product);
+        }
+    }
+
+    addToBag(productId) {
+        const product = this.products.find(p => p.id === productId);
+        if (!product) return;
+        if (window.MKartOrder) {
+            window.MKartOrder.addToCart(product, 1, false);
+        }
     }
 
     openModal(productId) {

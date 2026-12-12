@@ -1,0 +1,1381 @@
+/**
+ * MKart Web Ordering System (App-Parity Cart, 3-Step Checkout & Live Admin Order Sync)
+ * Syncs with Supabase public.orders & public.app_config alongside Android & iOS apps
+ * and admin-local.html.
+ */
+(function () {
+    const SUPABASE_CONFIG = {
+        url: 'https://qryizrgkzamytqyebmuy.supabase.co',
+        anonKey: 'sb_publishable_TYj0vqJF7UYuWS08CwONsQ_C17O8oxD',
+        ordersTable: 'orders',
+        configTable: 'app_config'
+    };
+
+    const STORAGE_KEYS = {
+        cart: 'mkart_web_cart_v1',
+        wishlist: 'mkart_web_wishlist_v1',
+        addresses: 'mkart_web_addresses_v1',
+        orders: 'mkart_web_orders_v1',
+        coupon: 'mkart_web_coupon_v1'
+    };
+
+    const DEFAULT_STORE_CONFIG = {
+        store_open: true,
+        store_phone: '+919966258855',
+        whatsapp_number: '919966258855',
+        store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
+        merchant_upi_id: '',
+        merchant_code: '',
+        coupons: [
+            { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
+            { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
+            { code: 'MEGA10', title: 'Extra 10% OFF', description: 'Save up to ₹150 on orders ₹999+', minOrderAmount: 999, flatDiscount: 0, percentDiscount: 10, maxDiscount: 150, active: true }
+        ]
+    };
+
+    class MKartOrderSystem {
+        constructor() {
+            this.cart = this.loadJson(STORAGE_KEYS.cart, []);
+            this.wishlist = this.loadJson(STORAGE_KEYS.wishlist, []);
+            this.addresses = this.loadJson(STORAGE_KEYS.addresses, []);
+            this.localOrders = this.loadJson(STORAGE_KEYS.orders, []);
+            this.cloudOrders = [];
+            this.appliedCoupon = localStorage.getItem(STORAGE_KEYS.coupon) || '';
+            this.storeConfig = { ...DEFAULT_STORE_CONFIG };
+
+            this.checkoutItems = [];
+            this.checkoutWasFromCart = false;
+            this.checkoutStep = 1;
+            this.deliveryType = 'HOME_DELIVERY';
+            this.paymentMethod = 'CASH_ON_DELIVERY';
+            this.pendingOrderId = '';
+            this.confirmedOrder = null;
+            this.isSubmitting = false;
+
+            this.injectDomShell();
+            this.injectHeaderTools();
+            this.bindGlobalEvents();
+            this.updateBagBadges();
+            this.updateWishlistBadges();
+            this.fetchRemoteConfig();
+        }
+
+        escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        loadJson(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return fallback;
+                const parsed = JSON.parse(raw);
+                return Array.isArray(fallback) ? (Array.isArray(parsed) ? parsed : fallback) : parsed;
+            } catch (_) {
+                return fallback;
+            }
+        }
+
+        saveJson(key, val) {
+            try {
+                localStorage.setItem(key, JSON.stringify(val));
+            } catch (_) {}
+        }
+
+        resolveProductImage(p) {
+            if (!p) return 'images/category-cases-v2.png';
+            if (p.specs && Array.isArray(p.specs.images) && p.specs.images[0]) return p.specs.images[0];
+            if (Array.isArray(p.images) && p.images[0]) return p.images[0];
+            return p.image || 'images/category-cases-v2.png';
+        }
+
+        normalizeCartItem(product, qty = 1) {
+            return {
+                productId: product.id || product.productId,
+                title: product.title || 'MKart Product',
+                image: this.resolveProductImage(product),
+                sellingPrice: Number(product.selling_price ?? product.sellingPrice ?? product.unitPrice ?? 0),
+                mrp: Number(product.mrp ?? product.selling_price ?? product.sellingPrice ?? 0),
+                quantity: Math.max(1, Number(qty || 1))
+            };
+        }
+
+        formatPrice(amount) {
+            return `₹${Math.round(Number(amount || 0)).toLocaleString('en-IN')}`;
+        }
+
+        generateOrderId() {
+            const now = Date.now();
+            const suffix = String(Math.floor(now / 1000) % 100000).padStart(5, '0');
+            const rand = String((now % 89) + 10);
+            return `MK-${suffix}${rand}`;
+        }
+
+        async fetchRemoteConfig() {
+            try {
+                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.configTable}?id=eq.mobile_store_config&select=*`, {
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                    }
+                });
+                if (!res.ok) return;
+                const rows = await res.json();
+                if (Array.isArray(rows) && rows[0] && rows[0].config_json) {
+                    const cfg = rows[0].config_json;
+                    this.storeConfig = {
+                        ...DEFAULT_STORE_CONFIG,
+                        ...cfg,
+                        coupons: Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons
+                    };
+                }
+            } catch (e) {
+                console.warn('App config fetch fallback to defaults:', e);
+            }
+        }
+
+        showToast(message) {
+            const el = document.getElementById('mkOrderToast');
+            if (!el) return;
+            el.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>${this.escapeHtml(message)}</span>`;
+            el.classList.add('is-visible');
+            clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2800);
+        }
+
+        // ====================================================================
+        // DOM INJECTION (Header Tools, Cart Drawer, Checkout & Track Dialogs)
+        // ====================================================================
+        injectHeaderTools() {
+            const headerActions = document.querySelector('.header .header-actions');
+            const navContainer = document.querySelector('.header .nav-container');
+            const mobileToggle = document.querySelector('.header .mobile-toggle');
+
+            if (headerActions && !document.getElementById('mkHeaderOrderTools')) {
+                const wrap = document.createElement('div');
+                wrap.id = 'mkHeaderOrderTools';
+                wrap.className = 'mk-nav-order-tools';
+                wrap.innerHTML = `
+                    <button type="button" class="mk-header-tool-btn is-heart" data-mk-open-wishlist title="Saved Wishlist">
+                        <i class="fa-solid fa-heart"></i>
+                        <span class="mk-heart-badge" data-mk-wish-count>0</span>
+                    </button>
+                    <button type="button" class="mk-header-tool-btn" data-mk-open-orders title="Track your orders">
+                        <i class="fa-solid fa-box"></i>
+                        <span class="mk-tool-label">Orders</span>
+                    </button>
+                    <button type="button" class="mk-header-tool-btn is-bag" data-mk-open-cart title="Open shopping bag">
+                        <i class="fa-solid fa-bag-shopping"></i>
+                        <span class="mk-tool-label">Bag</span>
+                        <span class="mk-bag-badge" data-mk-bag-count>0</span>
+                    </button>
+                `;
+                headerActions.prepend(wrap);
+            }
+
+            if (navContainer && mobileToggle && !document.getElementById('mkMobileOrderTools')) {
+                const mobWrap = document.createElement('div');
+                mobWrap.id = 'mkMobileOrderTools';
+                mobWrap.className = 'mk-mobile-header-tools';
+                mobWrap.innerHTML = `
+                    <button type="button" class="mk-header-tool-btn is-heart" data-mk-open-wishlist aria-label="Wishlist">
+                        <i class="fa-solid fa-heart"></i>
+                        <span class="mk-heart-badge" data-mk-wish-count>0</span>
+                    </button>
+                    <button type="button" class="mk-header-tool-btn" data-mk-open-orders aria-label="Track orders">
+                        <i class="fa-solid fa-box"></i>
+                    </button>
+                    <button type="button" class="mk-header-tool-btn is-bag" data-mk-open-cart aria-label="Open bag">
+                        <i class="fa-solid fa-bag-shopping"></i>
+                        <span class="mk-bag-badge" data-mk-bag-count>0</span>
+                    </button>
+                `;
+                navContainer.insertBefore(mobWrap, mobileToggle);
+            }
+        }
+
+        injectDomShell() {
+            if (document.getElementById('mkCartDrawer')) return;
+
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = `
+                <div id="mkOrderToast" class="mk-order-toast" role="status" aria-live="polite"></div>
+
+                <!-- Shopping Bag Slide-Over Drawer -->
+                <div id="mkCartBackdrop" class="mk-drawer-backdrop"></div>
+                <aside id="mkCartDrawer" class="mk-cart-drawer" role="dialog" aria-modal="true" aria-labelledby="mkCartDrawerTitle" aria-hidden="true">
+                    <div class="mk-drawer-header">
+                        <div class="mk-drawer-title" id="mkCartDrawerTitle">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                            <span>Shopping Bag (<span data-mk-bag-count>0</span>)</span>
+                        </div>
+                        <button type="button" class="mk-icon-close" id="mkCloseCartBtn" aria-label="Close shopping bag">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div id="mkCartBody" class="mk-drawer-body"></div>
+                    <div id="mkCartFooter" class="mk-drawer-footer" style="display: none;"></div>
+                </aside>
+
+                <!-- 3-Step App-Style Checkout Dialog -->
+                <dialog id="mkCheckoutDialog" class="mk-order-dialog" closedby="any" aria-labelledby="mkCheckoutTitle">
+                    <div class="mk-dialog-shell">
+                        <div class="mk-dialog-header">
+                            <div class="mk-dialog-header-left">
+                                <button type="button" class="mk-icon-close" id="mkCheckoutBackBtn" aria-label="Back" style="display: none;">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                </button>
+                                <h3 id="mkCheckoutTitle">Delivery &amp; Pickup</h3>
+                            </div>
+                            <button type="button" class="mk-icon-close" id="mkCloseCheckoutBtn" aria-label="Close checkout">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div id="mkCheckoutBody" class="mk-dialog-body"></div>
+                    </div>
+                </dialog>
+
+                <!-- Live Order Tracking Dialog -->
+                <dialog id="mkOrdersDialog" class="mk-order-dialog" closedby="any" aria-labelledby="mkOrdersTitle">
+                    <div class="mk-dialog-shell">
+                        <div class="mk-dialog-header">
+                            <div class="mk-dialog-header-left">
+                                <i class="fa-solid fa-truck-fast" style="color: #d30000;"></i>
+                                <h3 id="mkOrdersTitle">My Orders &amp; Live Tracking</h3>
+                            </div>
+                            <button type="button" class="mk-icon-close" id="mkCloseOrdersBtn" aria-label="Close orders tracker">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div id="mkOrdersBody" class="mk-dialog-body"></div>
+                    </div>
+                </dialog>
+
+                <!-- Saved Wishlist Dialog -->
+                <dialog id="mkWishlistDialog" class="mk-order-dialog" closedby="any" aria-labelledby="mkWishlistTitle">
+                    <div class="mk-dialog-shell">
+                        <div class="mk-dialog-header">
+                            <div class="mk-dialog-header-left">
+                                <i class="fa-solid fa-heart" style="color: #e11d48;"></i>
+                                <h3 id="mkWishlistTitle">Saved Wishlist (<span data-mk-wish-count>0</span>)</h3>
+                            </div>
+                            <button type="button" class="mk-icon-close" id="mkCloseWishlistBtn" aria-label="Close wishlist">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div id="mkWishlistBody" class="mk-dialog-body"></div>
+                    </div>
+                </dialog>
+            `;
+            document.body.appendChild(wrapper);
+        }
+
+        bindGlobalEvents() {
+            document.addEventListener('click', (e) => {
+                if (e.target.closest('[data-mk-open-cart]')) {
+                    this.openCart();
+                } else if (e.target.closest('[data-mk-open-orders]')) {
+                    this.openOrdersTracker();
+                } else if (e.target.closest('[data-mk-open-wishlist]')) {
+                    this.openWishlist();
+                }
+            });
+
+            const backdrop = document.getElementById('mkCartBackdrop');
+            const closeCartBtn = document.getElementById('mkCloseCartBtn');
+            if (backdrop) backdrop.addEventListener('click', () => this.closeCart());
+            if (closeCartBtn) closeCartBtn.addEventListener('click', () => this.closeCart());
+
+            const checkoutDlg = document.getElementById('mkCheckoutDialog');
+            const closeCheckoutBtn = document.getElementById('mkCloseCheckoutBtn');
+            const backCheckoutBtn = document.getElementById('mkCheckoutBackBtn');
+
+            if (closeCheckoutBtn && checkoutDlg) {
+                closeCheckoutBtn.addEventListener('click', () => checkoutDlg.close());
+            }
+            if (backCheckoutBtn) {
+                backCheckoutBtn.addEventListener('click', () => {
+                    if (this.checkoutStep === 2) {
+                        this.checkoutStep = 1;
+                        this.renderCheckout();
+                    }
+                });
+            }
+            if (checkoutDlg) {
+                checkoutDlg.addEventListener('click', (e) => {
+                    if (e.target === checkoutDlg) checkoutDlg.close();
+                });
+            }
+
+            const ordersDlg = document.getElementById('mkOrdersDialog');
+            const closeOrdersBtn = document.getElementById('mkCloseOrdersBtn');
+            if (closeOrdersBtn && ordersDlg) {
+                closeOrdersBtn.addEventListener('click', () => ordersDlg.close());
+            }
+            if (ordersDlg) {
+                ordersDlg.addEventListener('click', (e) => {
+                    if (e.target === ordersDlg) ordersDlg.close();
+                });
+            }
+
+            const wishDlg = document.getElementById('mkWishlistDialog');
+            const closeWishBtn = document.getElementById('mkCloseWishlistBtn');
+            if (closeWishBtn && wishDlg) {
+                closeWishBtn.addEventListener('click', () => wishDlg.close());
+            }
+            if (wishDlg) {
+                wishDlg.addEventListener('click', (e) => {
+                    if (e.target === wishDlg) wishDlg.close();
+                });
+            }
+        }
+
+        // ====================================================================
+        // WISHLIST (HEART LIKE SYSTEM)
+        // ====================================================================
+        isWishlisted(productId) {
+            return this.wishlist.some(item => item.productId === productId);
+        }
+
+        updateWishlistBadges() {
+            const count = this.wishlist.length;
+            document.querySelectorAll('[data-mk-wish-count]').forEach(el => {
+                el.textContent = count;
+            });
+            document.querySelectorAll('[data-wishlist-btn]').forEach(btn => {
+                const liked = this.isWishlisted(btn.dataset.wishlistBtn);
+                btn.classList.toggle('is-liked', liked);
+                btn.setAttribute('aria-pressed', String(liked));
+                const icon = btn.querySelector('i');
+                if (icon) {
+                    icon.className = liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+                }
+            });
+        }
+
+        toggleWishlist(product) {
+            if (!product) return false;
+            const pid = product.id || product.productId;
+            const exists = this.isWishlisted(pid);
+            if (exists) {
+                this.wishlist = this.wishlist.filter(item => item.productId !== pid);
+                this.showToast(`Removed "${product.title}" from Wishlist`);
+            } else {
+                this.wishlist.unshift(this.normalizeCartItem(product, 1));
+                this.showToast(`Saved "${product.title}" to Wishlist`);
+            }
+            this.saveJson(STORAGE_KEYS.wishlist, this.wishlist);
+            this.updateWishlistBadges();
+            if (document.getElementById('mkWishlistDialog')?.open) {
+                this.renderWishlist();
+            }
+            return !exists;
+        }
+
+        openWishlist() {
+            this.renderWishlist();
+            const dlg = document.getElementById('mkWishlistDialog');
+            if (dlg) {
+                if (typeof dlg.showModal === 'function') dlg.showModal();
+                else dlg.setAttribute('open', 'open');
+            }
+        }
+
+        renderWishlist() {
+            const body = document.getElementById('mkWishlistBody');
+            if (!body) return;
+
+            if (!this.wishlist.length) {
+                body.innerHTML = `
+                    <div class="mk-cart-empty">
+                        <div class="mk-cart-empty-icon"><i class="fa-regular fa-heart"></i></div>
+                        <h4>No Liked Items Yet</h4>
+                        <p>Tap the heart icon on any gadget or accessory to save it here for quick ordering.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            body.innerHTML = this.wishlist.map(item => `
+                <div class="mk-cart-item">
+                    <img src="${this.escapeHtml(item.image)}" alt="${this.escapeHtml(item.title)}">
+                    <div class="mk-cart-item-info">
+                        <div class="mk-cart-item-title">${this.escapeHtml(item.title)}</div>
+                        <div class="mk-cart-item-price">
+                            <strong>${this.formatPrice(item.sellingPrice)}</strong>
+                            ${item.mrp > item.sellingPrice ? `<small>${this.formatPrice(item.mrp)}</small>` : ''}
+                        </div>
+                        <div class="mk-wish-actions">
+                            <button type="button" class="mk-btn-outline" data-wish-bag="${this.escapeHtml(item.productId)}" style="padding: 6px 10px; font-size: 0.76rem;">
+                                <i class="fa-solid fa-bag-shopping"></i> Add to Bag
+                            </button>
+                            <button type="button" class="mk-btn-primary mk-btn-green" data-wish-buy="${this.escapeHtml(item.productId)}" style="padding: 6px 10px; font-size: 0.76rem;">
+                                <i class="fa-solid fa-bolt"></i> Order Now
+                            </button>
+                            <button type="button" class="mk-remove-btn" data-wish-del="${this.escapeHtml(item.productId)}" title="Remove from Wishlist">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            body.querySelectorAll('[data-wish-bag]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const item = this.wishlist.find(w => w.productId === btn.dataset.wishBag);
+                    if (item) this.addToCart(item, 1, false);
+                });
+            });
+            body.querySelectorAll('[data-wish-buy]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const item = this.wishlist.find(w => w.productId === btn.dataset.wishBuy);
+                    if (item) {
+                        document.getElementById('mkWishlistDialog')?.close();
+                        this.buyNow(item, 1);
+                    }
+                });
+            });
+            body.querySelectorAll('[data-wish-del]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const item = this.wishlist.find(w => w.productId === btn.dataset.wishDel);
+                    if (item) this.toggleWishlist(item);
+                });
+            });
+        }
+
+        // ====================================================================
+        // CART & PRICING ENGINE (Matches StoreEngine.kt)
+        // ====================================================================
+        updateBagBadges() {
+            const count = this.cart.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
+            document.querySelectorAll('[data-mk-bag-count]').forEach(el => {
+                el.textContent = count;
+            });
+        }
+
+        addToCart(product, qty = 1, openDrawer = false) {
+            if (!product) return;
+            const norm = this.normalizeCartItem(product, qty);
+            const existing = this.cart.find(item => item.productId === norm.productId);
+            if (existing) {
+                existing.quantity += norm.quantity;
+            } else {
+                this.cart.push(norm);
+            }
+            this.saveJson(STORAGE_KEYS.cart, this.cart);
+            this.updateBagBadges();
+            this.showToast(`Added "${norm.title}" to Bag`);
+            if (openDrawer) {
+                this.openCart();
+            } else if (document.getElementById('mkCartDrawer')?.classList.contains('is-open')) {
+                this.renderCart();
+            }
+        }
+
+        buyNow(product, qty = 1) {
+            if (!product) return;
+            const quickSheet = document.getElementById('mobileQuickSheet');
+            if (quickSheet && quickSheet.open) quickSheet.close();
+
+            this.checkoutItems = [this.normalizeCartItem(product, qty)];
+            this.checkoutWasFromCart = false;
+            this.startCheckoutFlow();
+        }
+
+        proceedCartToCheckout() {
+            if (!this.cart.length) return;
+            this.closeCart();
+            this.checkoutItems = this.cart.map(i => ({ ...i }));
+            this.checkoutWasFromCart = true;
+            this.startCheckoutFlow();
+        }
+
+        updateCartQty(productId, delta) {
+            const idx = this.cart.findIndex(i => i.productId === productId);
+            if (idx === -1) return;
+            this.cart[idx].quantity += delta;
+            if (this.cart[idx].quantity <= 0) {
+                this.cart.splice(idx, 1);
+            }
+            this.saveJson(STORAGE_KEYS.cart, this.cart);
+            this.updateBagBadges();
+            this.renderCart();
+        }
+
+        removeFromCart(productId) {
+            this.cart = this.cart.filter(i => i.productId !== productId);
+            this.saveJson(STORAGE_KEYS.cart, this.cart);
+            this.updateBagBadges();
+            this.renderCart();
+        }
+
+        evaluateCoupon(codeInput, subtotal) {
+            const code = String(codeInput || '').trim().toUpperCase();
+            if (!code) return { isValid: false, code: '', discountAmount: 0, message: '' };
+
+            const coupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
+            const offer = coupons.find(c => String(c.code || '').toUpperCase() === code);
+            if (!offer) {
+                return { isValid: false, code, discountAmount: 0, message: `Invalid coupon code "${code}".` };
+            }
+            if (subtotal < Number(offer.minOrderAmount || 0)) {
+                const need = Math.ceil(Number(offer.minOrderAmount) - subtotal);
+                return { isValid: false, code: offer.code, discountAmount: 0, message: `Add ₹${need} more to unlock ${offer.code}.` };
+            }
+            const raw = Number(offer.percentDiscount || 0) > 0
+                ? (subtotal * Number(offer.percentDiscount)) / 100
+                : Number(offer.flatDiscount || 0);
+            const discount = Math.min(raw, Number(offer.maxDiscount || raw), subtotal);
+            return {
+                isValid: true,
+                code: offer.code,
+                discountAmount: discount,
+                message: `${offer.code} applied! You save ${this.formatPrice(discount)}.`
+            };
+        }
+
+        calculateSummary(items, couponCode) {
+            const totalItems = items.reduce((acc, i) => acc + Number(i.quantity || 1), 0);
+            const totalMrp = items.reduce((acc, i) => {
+                const effMrp = Math.max(Number(i.mrp || 0), Number(i.sellingPrice || 0));
+                return acc + effMrp * Number(i.quantity || 1);
+            }, 0);
+            const totalSelling = items.reduce((acc, i) => acc + Number(i.sellingPrice || 0) * Number(i.quantity || 1), 0);
+            const totalDiscount = Math.max(0, totalMrp - totalSelling);
+            const couponEval = couponCode && totalSelling > 0
+                ? this.evaluateCoupon(couponCode, totalSelling)
+                : { isValid: false, code: '', discountAmount: 0, message: '' };
+            const couponDiscount = couponEval.isValid ? couponEval.discountAmount : 0;
+            const finalPayable = Math.max(0, totalSelling - couponDiscount);
+            return {
+                totalItems,
+                totalMrp,
+                totalSelling,
+                totalDiscount,
+                couponCode: couponEval.isValid ? couponEval.code : '',
+                couponDiscount,
+                couponMessage: couponEval.message,
+                couponValid: couponEval.isValid,
+                finalPayable
+            };
+        }
+
+        // ====================================================================
+        // CART DRAWER RENDER
+        // ====================================================================
+        openCart() {
+            this.renderCart();
+            document.getElementById('mkCartBackdrop')?.classList.add('is-open');
+            const drawer = document.getElementById('mkCartDrawer');
+            if (drawer) {
+                drawer.classList.add('is-open');
+                drawer.setAttribute('aria-hidden', 'false');
+            }
+        }
+
+        closeCart() {
+            document.getElementById('mkCartBackdrop')?.classList.remove('is-open');
+            const drawer = document.getElementById('mkCartDrawer');
+            if (drawer) {
+                drawer.classList.remove('is-open');
+                drawer.setAttribute('aria-hidden', 'true');
+            }
+        }
+
+        renderCart() {
+            const body = document.getElementById('mkCartBody');
+            const footer = document.getElementById('mkCartFooter');
+            if (!body || !footer) return;
+
+            if (!this.cart.length) {
+                footer.style.display = 'none';
+                body.innerHTML = `
+                    <div class="mk-cart-empty">
+                        <div class="mk-cart-empty-icon"><i class="fa-solid fa-bag-shopping"></i></div>
+                        <h4>Your Shopping Bag is Empty</h4>
+                        <p>Add trending gadgets, MagSafe cases, or 65W chargers to place an instant order.</p>
+                        <button type="button" class="mk-btn-primary" id="mkBrowseProductsBtn">
+                            Browse Deals
+                        </button>
+                    </div>
+                `;
+                document.getElementById('mkBrowseProductsBtn')?.addEventListener('click', () => {
+                    this.closeCart();
+                    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+                });
+                return;
+            }
+
+            const summary = this.calculateSummary(this.cart, this.appliedCoupon);
+            const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
+
+            body.innerHTML = `
+                ${this.cart.map(item => `
+                    <div class="mk-cart-item">
+                        <img src="${this.escapeHtml(item.image)}" alt="${this.escapeHtml(item.title)}">
+                        <div class="mk-cart-item-info">
+                            <div class="mk-cart-item-title">${this.escapeHtml(item.title)}</div>
+                            <div class="mk-cart-item-price">
+                                <strong>${this.formatPrice(item.sellingPrice * item.quantity)}</strong>
+                                ${item.mrp > item.sellingPrice ? `<small>${this.formatPrice(item.mrp * item.quantity)}</small>` : ''}
+                            </div>
+                            <div class="mk-qty-row">
+                                <div class="mk-qty-stepper">
+                                    <button type="button" data-qty-dec="${this.escapeHtml(item.productId)}" aria-label="Decrease quantity">-</button>
+                                    <span>${item.quantity}</span>
+                                    <button type="button" data-qty-inc="${this.escapeHtml(item.productId)}" aria-label="Increase quantity">+</button>
+                                </div>
+                                <button type="button" class="mk-remove-btn" data-qty-del="${this.escapeHtml(item.productId)}" title="Remove">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('')}
+
+                <div class="mk-panel-card">
+                    <div class="mk-panel-heading"><i class="fa-solid fa-ticket"></i> Apply Coupon</div>
+                    ${activeCoupons.length ? `
+                        <div class="mk-coupon-chips">
+                            ${activeCoupons.map(c => `
+                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-coupon-chip="${this.escapeHtml(c.code)}">
+                                    ${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}
+                                </button>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                    <div class="mk-coupon-input-row">
+                        <input type="text" id="mkCouponInput" value="${this.escapeHtml(this.appliedCoupon)}" placeholder="${activeCoupons[0] ? `Enter coupon code (e.g. ${this.escapeHtml(activeCoupons[0].code)})` : 'Enter coupon code'}">
+                        <button type="button" class="mk-coupon-apply-btn" id="mkApplyCouponBtn">Apply</button>
+                    </div>
+                    ${summary.couponMessage ? `
+                        <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
+                    ` : ''}
+                </div>
+
+                <div class="mk-panel-card">
+                    <div class="mk-panel-heading"><i class="fa-solid fa-receipt"></i> Price Details (${summary.totalItems} item${summary.totalItems === 1 ? '' : 's'})</div>
+                    <div class="mk-summary-rows">
+                        <div class="mk-summary-row"><span>Total MRP</span><span>${this.formatPrice(summary.totalMrp)}</span></div>
+                        <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.formatPrice(summary.totalDiscount)}</span></div>
+                        ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.escapeHtml(summary.couponCode)})</span><span>-${this.formatPrice(summary.couponDiscount)}</span></div>` : ''}
+                        <div class="mk-summary-row is-green"><span>Delivery Charges</span><span>FREE</span></div>
+                        <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.formatPrice(summary.finalPayable)}</span></div>
+                    </div>
+                </div>
+            `;
+
+            footer.style.display = 'flex';
+            footer.innerHTML = `
+                <div class="mk-footer-total">
+                    <small>Total Payable</small>
+                    <strong>${this.formatPrice(summary.finalPayable)}</strong>
+                </div>
+                <button type="button" class="mk-btn-primary" id="mkProceedCheckoutBtn" style="flex: 1;">
+                    Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            `;
+
+            body.querySelectorAll('[data-qty-inc]').forEach(b => b.addEventListener('click', () => this.updateCartQty(b.dataset.qtyInc, 1)));
+            body.querySelectorAll('[data-qty-dec]').forEach(b => b.addEventListener('click', () => this.updateCartQty(b.dataset.qtyDec, -1)));
+            body.querySelectorAll('[data-qty-del]').forEach(b => b.addEventListener('click', () => this.removeFromCart(b.dataset.qtyDel)));
+            body.querySelectorAll('[data-coupon-chip]').forEach(b => {
+                b.addEventListener('click', () => {
+                    const code = b.dataset.couponChip;
+                    this.appliedCoupon = (this.appliedCoupon === code) ? '' : code;
+                    localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
+                    this.renderCart();
+                });
+            });
+            document.getElementById('mkApplyCouponBtn')?.addEventListener('click', () => {
+                this.appliedCoupon = (document.getElementById('mkCouponInput')?.value || '').trim().toUpperCase();
+                localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
+                this.renderCart();
+            });
+            document.getElementById('mkProceedCheckoutBtn')?.addEventListener('click', () => this.proceedCartToCheckout());
+        }
+
+        // ====================================================================
+        // 3-STEP CHECKOUT FLOW (Address -> Payment -> Confirmed + Supabase Sync)
+        // ====================================================================
+        startCheckoutFlow() {
+            const firstAddr = this.addresses[0] || {};
+            this.checkoutStep = 1;
+            this.deliveryType = 'HOME_DELIVERY';
+            this.paymentMethod = 'CASH_ON_DELIVERY';
+            this.pendingOrderId = this.generateOrderId();
+            this.confirmedOrder = null;
+            this.formData = {
+                fullName: firstAddr.fullName || '',
+                phone: firstAddr.phone || '',
+                addressLine: firstAddr.addressLine || '',
+                landmark: firstAddr.landmark || '',
+                area: firstAddr.area || '',
+                city: firstAddr.city || 'Visakhapatnam',
+                pincode: firstAddr.pincode || '530026',
+                saveAddress: true,
+                utrRef: ''
+            };
+            this.checkoutError = '';
+
+            this.renderCheckout();
+            const dlg = document.getElementById('mkCheckoutDialog');
+            if (dlg) {
+                if (typeof dlg.showModal === 'function') dlg.showModal();
+                else dlg.setAttribute('open', 'open');
+            }
+        }
+
+        checkPincodeText(pincode) {
+            const clean = String(pincode || '').trim();
+            if (!/^\d{6}$/.test(clean)) {
+                return { valid: false, text: 'Enter a valid 6-digit Indian PIN code to check delivery ETA.' };
+            }
+            if (clean.startsWith('530')) {
+                return { valid: true, text: `⚡ Same-Day Express Delivery or 15-Min Pickup available (${clean}).` };
+            }
+            return { valid: true, text: `🚚 Pan-India Courier Delivery to ${clean} — Dispatched within 24 hrs (2–4 days).` };
+        }
+
+        renderCheckout() {
+            const titleEl = document.getElementById('mkCheckoutTitle');
+            const backBtn = document.getElementById('mkCheckoutBackBtn');
+            const body = document.getElementById('mkCheckoutBody');
+            if (!body) return;
+
+            if (titleEl) {
+                titleEl.textContent = this.checkoutStep === 1
+                    ? 'Delivery & Pickup'
+                    : (this.checkoutStep === 2 ? 'Payment Options' : 'Order Confirmed');
+            }
+            if (backBtn) {
+                backBtn.style.display = this.checkoutStep === 2 ? 'inline-flex' : 'none';
+            }
+
+            const summary = this.calculateSummary(this.checkoutItems, this.checkoutWasFromCart ? this.appliedCoupon : '');
+            const stepperHtml = `
+                <div class="mk-stepper">
+                    <div class="mk-step-item ${this.checkoutStep > 1 ? 'is-done' : 'is-active'}">
+                        <span class="mk-step-num">${this.checkoutStep > 1 ? '✓' : '1'}</span>
+                        <span>Address</span>
+                    </div>
+                    <div class="mk-step-item ${this.checkoutStep === 2 ? 'is-active' : (this.checkoutStep > 2 ? 'is-done' : '')}">
+                        <span class="mk-step-num">${this.checkoutStep > 2 ? '✓' : '2'}</span>
+                        <span>Payment</span>
+                    </div>
+                    <div class="mk-step-item ${this.checkoutStep === 3 ? 'is-done is-active' : ''}">
+                        <span class="mk-step-num">${this.checkoutStep === 3 ? '✓' : '3'}</span>
+                        <span>Confirmed</span>
+                    </div>
+                </div>
+            `;
+
+            if (this.checkoutStep === 1) {
+                const pinCheck = this.checkPincodeText(this.formData.pincode);
+                body.innerHTML = `
+                    ${stepperHtml}
+
+                    <div class="mk-panel-card">
+                        <div class="mk-panel-heading"><i class="fa-solid fa-truck"></i> Select Fulfillment Method</div>
+                        <label class="mk-option-card ${this.deliveryType === 'HOME_DELIVERY' ? 'is-selected' : ''}">
+                            <input type="radio" name="mkDeliveryType" value="HOME_DELIVERY" ${this.deliveryType === 'HOME_DELIVERY' ? 'checked' : ''}>
+                            <div>
+                                <span class="mk-option-title">Home Delivery</span>
+                                <span class="mk-option-sub">Pan-India Courier / Same-Day in Visakhapatnam</span>
+                            </div>
+                        </label>
+                        <label class="mk-option-card ${this.deliveryType === 'STORE_PICKUP' ? 'is-selected' : ''}">
+                            <input type="radio" name="mkDeliveryType" value="STORE_PICKUP" ${this.deliveryType === 'STORE_PICKUP' ? 'checked' : ''}>
+                            <div>
+                                <span class="mk-option-title">Store Pickup (15 Mins)</span>
+                                <span class="mk-option-sub">Old Gajuwaka Main Road Shop</span>
+                            </div>
+                        </label>
+                    </div>
+
+                    ${this.addresses.length && this.deliveryType === 'HOME_DELIVERY' ? `
+                        <div>
+                            <div style="font-size: 0.78rem; font-weight: 800; color: #0f172a; margin-bottom: 6px;">Saved Addresses</div>
+                            <div class="mk-saved-addr-row">
+                                ${this.addresses.map((a, idx) => `
+                                    <button type="button" class="mk-saved-addr-chip" data-pick-addr="${idx}">
+                                        <strong>${this.escapeHtml(a.fullName)} &bull; ${this.escapeHtml(a.label || 'Home')}</strong>
+                                        <span>${this.escapeHtml(a.addressLine)}, ${this.escapeHtml(a.area)}, ${this.escapeHtml(a.pincode)}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <div class="mk-panel-card">
+                        <div class="mk-panel-heading">
+                            <i class="fa-solid fa-location-dot"></i>
+                            ${this.deliveryType === 'STORE_PICKUP' ? 'Pickup Contact Details' : 'Full Delivery Address'}
+                        </div>
+                        <div class="mk-form-grid">
+                            <div class="mk-field">
+                                <label for="mkFullName">Full Name *</label>
+                                <input id="mkFullName" type="text" value="${this.escapeHtml(this.formData.fullName)}" placeholder="Enter your full name">
+                            </div>
+                            <div class="mk-field">
+                                <label for="mkPhone">10-Digit Mobile / WhatsApp Number *</label>
+                                <input id="mkPhone" type="tel" maxlength="10" value="${this.escapeHtml(this.formData.phone)}" placeholder="e.g. 9876543210">
+                            </div>
+
+                            ${this.deliveryType === 'STORE_PICKUP' ? `
+                                <div class="mk-store-pickup-box">
+                                    <i class="fa-solid fa-store"></i>
+                                    <div><strong>Pickup Location:</strong> ${this.escapeHtml(this.storeConfig.store_address)}</div>
+                                </div>
+                            ` : `
+                                <div class="mk-field">
+                                    <label for="mkAddrLine">House No. / Flat / Street *</label>
+                                    <input id="mkAddrLine" type="text" value="${this.escapeHtml(this.formData.addressLine)}" placeholder="Door No, Building, Street">
+                                </div>
+                                <div class="mk-field">
+                                    <label for="mkLandmark">Landmark (Optional)</label>
+                                    <input id="mkLandmark" type="text" value="${this.escapeHtml(this.formData.landmark)}" placeholder="Near school, temple, etc.">
+                                </div>
+                                <div class="mk-form-row-2">
+                                    <div class="mk-field">
+                                        <label for="mkArea">Area / Colony *</label>
+                                        <input id="mkArea" type="text" value="${this.escapeHtml(this.formData.area)}" placeholder="Locality / Area">
+                                    </div>
+                                    <div class="mk-field">
+                                        <label for="mkCity">City *</label>
+                                        <input id="mkCity" type="text" value="${this.escapeHtml(this.formData.city)}" placeholder="City">
+                                    </div>
+                                </div>
+                                <div class="mk-field">
+                                    <label for="mkPincode">6-Digit Pincode *</label>
+                                    <input id="mkPincode" type="tel" maxlength="6" value="${this.escapeHtml(this.formData.pincode)}" placeholder="530026">
+                                </div>
+                                <div id="mkPincodeNotice" class="mk-pincode-note ${pinCheck.valid ? '' : 'is-warn'}">${this.escapeHtml(pinCheck.text)}</div>
+                                <label class="mk-check-row">
+                                    <input type="checkbox" id="mkSaveAddrChk" ${this.formData.saveAddress ? 'checked' : ''}>
+                                    <span>Save this address for future orders</span>
+                                </label>
+                            `}
+
+                            ${this.checkoutError ? `<div class="mk-form-error">${this.escapeHtml(this.checkoutError)}</div>` : ''}
+
+                            <button type="button" class="mk-btn-primary" id="mkContinuePaymentBtn" style="width: 100%;">
+                                Continue to Payment (${this.formatPrice(summary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                body.querySelectorAll('input[name="mkDeliveryType"]').forEach(radio => {
+                    radio.addEventListener('change', (e) => {
+                        this.syncFormDraft();
+                        this.deliveryType = e.target.value;
+                        this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'CASH_ON_DELIVERY';
+                        this.checkoutError = '';
+                        this.renderCheckout();
+                    });
+                });
+
+                body.querySelectorAll('[data-pick-addr]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const addr = this.addresses[Number(btn.dataset.pickAddr)];
+                        if (!addr) return;
+                        this.formData = { ...this.formData, ...addr, saveAddress: true };
+                        this.renderCheckout();
+                    });
+                });
+
+                document.getElementById('mkPincode')?.addEventListener('input', (e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    e.target.value = digits;
+                    const note = document.getElementById('mkPincodeNotice');
+                    if (note) {
+                        const res = this.checkPincodeText(digits);
+                        note.textContent = res.text;
+                        note.className = `mk-pincode-note ${res.valid ? '' : 'is-warn'}`;
+                    }
+                });
+
+                document.getElementById('mkPhone')?.addEventListener('input', (e) => {
+                    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+                });
+
+                document.getElementById('mkContinuePaymentBtn')?.addEventListener('click', () => {
+                    this.syncFormDraft();
+                    if (!this.formData.fullName.trim()) {
+                        this.checkoutError = 'Please enter your Full Name.';
+                        return this.renderCheckout();
+                    }
+                    if (!/^\d{10}$/.test(this.formData.phone.trim())) {
+                        this.checkoutError = 'Please enter a valid 10-digit mobile number.';
+                        return this.renderCheckout();
+                    }
+                    if (this.deliveryType === 'HOME_DELIVERY') {
+                        if (!this.formData.addressLine.trim() || !this.formData.area.trim() || !this.formData.city.trim()) {
+                            this.checkoutError = 'Please fill House/Street, Area, and City.';
+                            return this.renderCheckout();
+                        }
+                        if (!/^\d{6}$/.test(this.formData.pincode.trim())) {
+                            this.checkoutError = 'Please enter a valid 6-digit Pincode.';
+                            return this.renderCheckout();
+                        }
+                        if (this.formData.saveAddress) {
+                            const newAddr = {
+                                id: `addr-${Date.now()}`,
+                                label: 'Home',
+                                fullName: this.formData.fullName.trim(),
+                                phone: this.formData.phone.trim(),
+                                addressLine: this.formData.addressLine.trim(),
+                                landmark: this.formData.landmark.trim(),
+                                area: this.formData.area.trim(),
+                                city: this.formData.city.trim(),
+                                pincode: this.formData.pincode.trim()
+                            };
+                            this.addresses = [newAddr, ...this.addresses.filter(a => a.addressLine !== newAddr.addressLine)].slice(0, 4);
+                            this.saveJson(STORAGE_KEYS.addresses, this.addresses);
+                        }
+                    }
+                    this.checkoutError = '';
+                    this.checkoutStep = 2;
+                    this.renderCheckout();
+                });
+                return;
+            }
+
+            if (this.checkoutStep === 2) {
+                const upiId = (this.storeConfig.merchant_upi_id || '').trim();
+                const upiUri = upiId
+                    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('MKart')}${this.storeConfig.merchant_code ? `&mc=${encodeURIComponent(this.storeConfig.merchant_code)}` : ''}&tr=${encodeURIComponent(this.pendingOrderId)}&tn=${encodeURIComponent('MKart Order ' + this.pendingOrderId)}&am=${summary.finalPayable.toFixed(2)}&cu=INR`
+                    : '';
+
+                const paymentOptions = [
+                    { id: 'CASH_ON_DELIVERY', title: 'Pay on Delivery / Cash', sub: 'Pay cash or UPI when your order arrives' },
+                    { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: 'Reserve now & pay during pickup' },
+                    { id: 'UPI_DIRECT', title: 'Pay via UPI App / QR', sub: 'PhonePe, GPay, Paytm or any UPI app' }
+                ];
+
+                body.innerHTML = `
+                    ${stepperHtml}
+
+                    <div class="mk-panel-card">
+                        <div class="mk-panel-heading"><i class="fa-solid fa-receipt"></i> Order Summary &bull; ID ${this.escapeHtml(this.pendingOrderId)}</div>
+                        <div class="mk-summary-rows">
+                            ${this.checkoutItems.map(i => `
+                                <div class="mk-summary-row">
+                                    <span>${this.escapeHtml(i.title)} &times; ${i.quantity}</span>
+                                    <strong>${this.formatPrice(i.sellingPrice * i.quantity)}</strong>
+                                </div>
+                            `).join('')}
+                            ${summary.couponDiscount > 0 ? `
+                                <div class="mk-summary-row is-green">
+                                    <span>Coupon (${this.escapeHtml(summary.couponCode)})</span>
+                                    <span>-${this.formatPrice(summary.couponDiscount)}</span>
+                                </div>
+                            ` : ''}
+                            <div class="mk-summary-row is-total">
+                                <span>Total Payable</span>
+                                <span style="color: #d30000;">${this.formatPrice(summary.finalPayable)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mk-panel-card">
+                        <div class="mk-panel-heading"><i class="fa-solid fa-wallet"></i> Select Payment Method</div>
+                        ${paymentOptions.map(opt => `
+                            <label class="mk-option-card ${this.paymentMethod === opt.id ? 'is-selected' : ''}">
+                                <input type="radio" name="mkPaymentMethod" value="${opt.id}" ${this.paymentMethod === opt.id ? 'checked' : ''}>
+                                <div>
+                                    <span class="mk-option-title">${opt.title}</span>
+                                    <span class="mk-option-sub">${opt.sub}</span>
+                                </div>
+                            </label>
+                        `).join('')}
+
+                        ${this.paymentMethod === 'UPI_DIRECT' ? `
+                            <div class="mk-upi-box">
+                                ${upiId ? `
+                                    <div class="mk-upi-qr-wrap">
+                                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiUri)}" alt="UPI QR">
+                                        <div style="font-size: 0.78rem;">
+                                            <strong>Scan &amp; Pay ${this.formatPrice(summary.finalPayable)}</strong>
+                                            <div style="color: #64748b;">UPI ID: ${this.escapeHtml(upiId)}</div>
+                                            <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-btn" style="margin-top: 6px;">
+                                                <i class="fa-solid fa-mobile-screen"></i> Open UPI App
+                                            </a>
+                                        </div>
+                                    </div>
+                                ` : `
+                                    <div style="font-size: 0.78rem; color: #1e293b;">
+                                        Instant UPI QR / payment link will be shared on your WhatsApp right after order confirmation.
+                                    </div>
+                                `}
+                                <div class="mk-field">
+                                    <label for="mkUtrInput">UPI Transaction Ref / UTR (Optional, if paid)</label>
+                                    <input id="mkUtrInput" type="text" value="${this.escapeHtml(this.formData.utrRef)}" placeholder="12-digit UTR number">
+                                </div>
+                            </div>
+                        ` : ''}
+
+                        ${this.checkoutError ? `<div class="mk-form-error" style="margin-top: 10px;">${this.escapeHtml(this.checkoutError)}</div>` : ''}
+
+                        <button type="button" class="mk-btn-primary mk-btn-green" id="mkConfirmOrderBtn" style="width: 100%; margin-top: 12px;" ${this.isSubmitting ? 'disabled' : ''}>
+                            ${this.isSubmitting
+                                ? '<i class="fa-solid fa-spinner fa-spin"></i> Placing Order...'
+                                : `<i class="fa-solid fa-circle-check"></i> Confirm Order (${this.formatPrice(summary.finalPayable)})`}
+                        </button>
+                    </div>
+                `;
+
+                body.querySelectorAll('input[name="mkPaymentMethod"]').forEach(radio => {
+                    radio.addEventListener('change', (e) => {
+                        this.formData.utrRef = document.getElementById('mkUtrInput')?.value || '';
+                        this.paymentMethod = e.target.value;
+                        this.renderCheckout();
+                    });
+                });
+
+                document.getElementById('mkConfirmOrderBtn')?.addEventListener('click', () => this.submitOrder(summary));
+                return;
+            }
+
+            // Step 3: Confirmed
+            const placed = this.confirmedOrder;
+            if (!placed) return;
+            const waMsg = this.buildWhatsAppOrderMessage(placed);
+            const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
+
+            body.innerHTML = `
+                ${stepperHtml}
+                <div class="mk-confirmed-card">
+                    <div class="mk-confirmed-circle"><i class="fa-solid fa-check"></i></div>
+                    <h4 style="font-size: 1.2rem; color: #0f172a; margin: 0;">Order Placed Successfully!</h4>
+                    <div class="mk-confirmed-id">Order ID: ${this.escapeHtml(placed.order_id)}</div>
+                    <div>
+                        <span class="mk-cloud-sync-pill">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            ${placed._cloudSynced ? 'Synced with MKart Store Admin' : 'Saved locally & ready on WhatsApp'}
+                        </span>
+                    </div>
+
+                    <div class="mk-confirmed-summary">
+                        <strong>${placed.delivery_type === 'STORE_PICKUP' ? 'Store Pickup (15 Mins)' : 'Home Delivery'} &bull; ${this.escapeHtml(placed.payment_status)}</strong>
+                        <span style="color: #64748b;">${this.escapeHtml(placed.address_text)}</span>
+                        <strong style="color: #16a34a; font-size: 0.92rem; margin-top: 4px;">Payable: ${this.formatPrice(placed.total_amount)}</strong>
+                    </div>
+
+                    <div class="mk-confirmed-actions">
+                        <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener" class="mk-btn-primary mk-btn-green">
+                            <i class="fa-brands fa-whatsapp"></i> Send Order Copy on WhatsApp
+                        </a>
+                        <button type="button" class="mk-btn-outline" id="mkGoTrackOrdersBtn">
+                            <i class="fa-solid fa-truck-fast"></i> Track My Order
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('mkGoTrackOrdersBtn')?.addEventListener('click', () => {
+                document.getElementById('mkCheckoutDialog')?.close();
+                this.openOrdersTracker(placed.phone);
+            });
+        }
+
+        syncFormDraft() {
+            const get = id => document.getElementById(id)?.value;
+            if (get('mkFullName') !== undefined) this.formData.fullName = get('mkFullName');
+            if (get('mkPhone') !== undefined) this.formData.phone = get('mkPhone');
+            if (get('mkAddrLine') !== undefined) this.formData.addressLine = get('mkAddrLine');
+            if (get('mkLandmark') !== undefined) this.formData.landmark = get('mkLandmark');
+            if (get('mkArea') !== undefined) this.formData.area = get('mkArea');
+            if (get('mkCity') !== undefined) this.formData.city = get('mkCity');
+            if (get('mkPincode') !== undefined) this.formData.pincode = get('mkPincode');
+            const chk = document.getElementById('mkSaveAddrChk');
+            if (chk) this.formData.saveAddress = chk.checked;
+        }
+
+        async submitOrder(summary) {
+            if (this.isSubmitting) return;
+            this.isSubmitting = true;
+            this.checkoutError = '';
+            this.formData.utrRef = (document.getElementById('mkUtrInput')?.value || this.formData.utrRef || '').trim();
+            this.renderCheckout();
+
+            const formattedAddr = this.deliveryType === 'STORE_PICKUP'
+                ? `Pickup at ${this.storeConfig.store_address}`
+                : `${this.formData.addressLine.trim()}${this.formData.landmark.trim() ? ` (${this.formData.landmark.trim()})` : ''}, ${this.formData.area.trim()}, ${this.formData.city.trim()} - ${this.formData.pincode.trim()}`;
+
+            let paymentStatus = 'Pending';
+            if (this.paymentMethod === 'CASH_ON_DELIVERY') paymentStatus = 'Cash on Delivery';
+            else if (this.paymentMethod === 'PAY_AT_STORE') paymentStatus = 'Pay at Store (Reserved)';
+            else if (this.paymentMethod === 'UPI_DIRECT') {
+                paymentStatus = this.formData.utrRef
+                    ? 'Paid via UPI (Pending Verification)'
+                    : 'UPI Selected (Verify on WhatsApp)';
+            }
+
+            const payload = {
+                order_id: this.pendingOrderId,
+                customer_name: this.formData.fullName.trim(),
+                phone: this.formData.phone.trim(),
+                delivery_type: this.deliveryType,
+                payment_method: this.paymentMethod,
+                payment_status: paymentStatus,
+                utr_ref: this.formData.utrRef,
+                order_status: 'Order Placed',
+                total_amount: Math.round(summary.finalPayable),
+                address_text: formattedAddr,
+                items_json: this.checkoutItems.map(i => ({
+                    productId: i.productId,
+                    title: i.title,
+                    image: i.image,
+                    unitPrice: i.sellingPrice,
+                    quantity: i.quantity
+                }))
+            };
+
+            let cloudSynced = false;
+            try {
+                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'return=minimal'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                cloudSynced = res.ok;
+                if (!res.ok) {
+                    console.warn('Supabase order insert returned HTTP', res.status);
+                }
+            } catch (err) {
+                console.warn('Cloud order sync error:', err);
+            }
+
+            const storedOrder = {
+                ...payload,
+                created_at: new Date().toISOString(),
+                _cloudSynced: cloudSynced
+            };
+            this.localOrders = [storedOrder, ...this.localOrders.filter(o => o.order_id !== storedOrder.order_id)].slice(0, 20);
+            this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+
+            if (this.checkoutWasFromCart) {
+                this.cart = [];
+                this.appliedCoupon = '';
+                this.saveJson(STORAGE_KEYS.cart, this.cart);
+                localStorage.removeItem(STORAGE_KEYS.coupon);
+                this.updateBagBadges();
+            }
+
+            this.confirmedOrder = storedOrder;
+            this.isSubmitting = false;
+            this.checkoutStep = 3;
+            this.renderCheckout();
+        }
+
+        buildWhatsAppOrderMessage(order) {
+            const itemsText = (order.items_json || []).map(it =>
+                `• ${it.title} x${it.quantity} = ₹${Math.round(Number(it.unitPrice || it.unit_price || 0) * Number(it.quantity || 1))}`
+            ).join('\n');
+            const utrLine = order.utr_ref ? `\nUPI Ref / UTR: ${order.utr_ref}` : '';
+            const delLabel = order.delivery_type === 'STORE_PICKUP' ? 'Store Pickup (15 Mins)' : 'Home Delivery';
+            return `*NEW MKART WEBSITE ORDER*\nOrder ID: ${order.order_id}\nPayment: ${order.payment_method} (${order.payment_status})${utrLine}\n--------------------------------\n${itemsText}\n*Total Payable: ₹${Math.round(order.total_amount)}*\n--------------------------------\nDelivery: ${delLabel}\nCustomer: ${order.customer_name}\nPhone: ${order.phone}\nAddress: ${order.address_text}`;
+        }
+
+        // ====================================================================
+        // LIVE ORDER TRACKER (Synced with Admin status updates in Supabase)
+        // ====================================================================
+        async openOrdersTracker(prefillPhone = '') {
+            const dlg = document.getElementById('mkOrdersDialog');
+            if (dlg) {
+                if (typeof dlg.showModal === 'function') dlg.showModal();
+                else dlg.setAttribute('open', 'open');
+            }
+            const phoneToCheck = prefillPhone || (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
+            this.trackPhoneQuery = phoneToCheck;
+            this.renderOrdersTracker(true);
+
+            await this.syncLocalOrdersWithCloud();
+            if (/^\d{10}$/.test(phoneToCheck)) {
+                await this.fetchCloudOrdersByPhone(phoneToCheck, false);
+            }
+            this.renderOrdersTracker(false);
+        }
+
+        async syncLocalOrdersWithCloud() {
+            const ids = this.localOrders.map(o => o.order_id).filter(Boolean);
+            if (!ids.length) return;
+            try {
+                const encoded = ids.map(id => `"${id.replace(/"/g, '')}"`).join(',');
+                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?order_id=in.(${encodeURIComponent(encoded)})&select=*`, {
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                    }
+                });
+                if (!res.ok) return;
+                const latest = await res.json();
+                if (!Array.isArray(latest)) return;
+                const byId = new Map(latest.map(o => [o.order_id, o]));
+                this.localOrders = this.localOrders.map(local => byId.has(local.order_id) ? { ...local, ...byId.get(local.order_id), _cloudSynced: true } : local);
+                this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+            } catch (_) {}
+        }
+
+        async fetchCloudOrdersByPhone(phone, showFeedback = true) {
+            const clean = String(phone || '').replace(/\D/g, '').slice(-10);
+            if (!/^\d{10}$/.test(clean)) {
+                if (showFeedback) this.showToast('Enter a valid 10-digit mobile number.');
+                return;
+            }
+            try {
+                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?phone=eq.${encodeURIComponent(clean)}&order=created_at.desc`, {
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                    }
+                });
+                if (res.ok) {
+                    this.cloudOrders = await res.json();
+                    if (showFeedback) {
+                        this.showToast(this.cloudOrders.length
+                            ? `Found ${this.cloudOrders.length} order(s) for ${clean}`
+                            : `No cloud orders found for ${clean}`);
+                    }
+                }
+            } catch (_) {}
+        }
+
+        getStepProgressIndex(status, deliveryType) {
+            const s = String(status || '').toLowerCase();
+            if (s === 'cancelled') return -1;
+            if (s === 'delivered') return 3;
+            if (s === 'out for delivery' || s === 'ready for pickup') return 2;
+            if (s === 'confirmed') return 1;
+            return 0;
+        }
+
+        renderOrdersTracker(isLoading = false) {
+            const body = document.getElementById('mkOrdersBody');
+            if (!body) return;
+
+            const mergedMap = new Map();
+            this.cloudOrders.forEach(o => mergedMap.set(o.order_id, o));
+            this.localOrders.forEach(o => { if (!mergedMap.has(o.order_id)) mergedMap.set(o.order_id, o); });
+            const orders = Array.from(mergedMap.values()).sort((a, b) =>
+                new Date(b.created_at || 0) - new Date(a.created_at || 0)
+            );
+
+            body.innerHTML = `
+                <div class="mk-panel-card">
+                    <div class="mk-panel-heading"><i class="fa-solid fa-magnifying-glass"></i> Track Any App or Web Order by Phone</div>
+                    <div class="mk-track-lookup-row">
+                        <input type="tel" id="mkTrackPhoneInput" maxlength="10" value="${this.escapeHtml(this.trackPhoneQuery || '')}" placeholder="Enter 10-digit mobile number">
+                        <button type="button" class="mk-btn-primary" id="mkTrackLookupBtn" style="padding: 9px 14px; font-size: 0.82rem;">
+                            Track
+                        </button>
+                        <button type="button" class="mk-btn-outline" id="mkTrackRefreshBtn" title="Refresh status from Store Admin" style="padding: 9px 12px;">
+                            <i class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                ${isLoading ? `<div style="text-align: center; padding: 18px; color: #64748b; font-size: 0.85rem;"><i class="fa-solid fa-spinner fa-spin"></i> Syncing live order status...</div>` : ''}
+
+                ${!orders.length && !isLoading ? `
+                    <div class="mk-cart-empty">
+                        <div class="mk-cart-empty-icon"><i class="fa-solid fa-box-open"></i></div>
+                        <h4>No Orders Found Yet</h4>
+                        <p>Enter the phone number used during checkout (in App or Website) to check live delivery updates.</p>
+                    </div>
+                ` : orders.map(o => {
+                    const stepIdx = this.getStepProgressIndex(o.order_status, o.delivery_type);
+                    const isCancelled = stepIdx === -1;
+                    const step3Label = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
+                    const steps = ['Placed', 'Confirmed', step3Label, 'Delivered'];
+                    const items = Array.isArray(o.items_json) ? o.items_json : [];
+                    const dateStr = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent';
+                    const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
+                    const helpMsg = `Hi MKart, checking update for Order #${o.order_id} (${o.customer_name}, ₹${Math.round(o.total_amount || 0)}).`;
+
+                    return `
+                        <div class="mk-track-card">
+                            <div class="mk-track-head">
+                                <div>
+                                    <strong style="font-size: 0.94rem; color: #0f172a;">#${this.escapeHtml(o.order_id)}</strong>
+                                    <div style="font-size: 0.72rem; color: #64748b;">${this.escapeHtml(dateStr)}</div>
+                                </div>
+                                <span class="mk-status-pill ${o.order_status === 'Delivered' ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">
+                                    ${this.escapeHtml(o.order_status || 'Order Placed')}
+                                </span>
+                            </div>
+
+                            ${!isCancelled ? `
+                                <div class="mk-track-progress">
+                                    ${steps.map((lbl, idx) => {
+                                        const cls = idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '');
+                                        return `
+                                            <div class="mk-track-step ${cls}">
+                                                <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
+                                                <span>${lbl}</span>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            ` : ''}
+
+                            <div class="mk-track-items">
+                                ${items.map(it => `
+                                    <div class="mk-track-item-line">
+                                        <span>${this.escapeHtml(it.title)} &times; ${Number(it.quantity || 1)}</span>
+                                        <strong>${this.formatPrice(Number(it.unitPrice ?? it.unit_price ?? 0) * Number(it.quantity || 1))}</strong>
+                                    </div>
+                                `).join('')}
+                            </div>
+
+                            <div class="mk-track-foot">
+                                <div>
+                                    <strong style="color: #0f172a;">${this.formatPrice(o.total_amount)}</strong>
+                                    <span style="color: #64748b;"> &bull; ${this.escapeHtml(o.payment_status)}</span>
+                                </div>
+                                <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" class="mk-btn-outline" style="padding: 5px 10px; font-size: 0.74rem;">
+                                    <i class="fa-brands fa-whatsapp" style="color: #16a34a;"></i> Support
+                                </a>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            `;
+
+            document.getElementById('mkTrackPhoneInput')?.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+            });
+            document.getElementById('mkTrackLookupBtn')?.addEventListener('click', async () => {
+                const phone = document.getElementById('mkTrackPhoneInput')?.value || '';
+                this.trackPhoneQuery = phone;
+                this.renderOrdersTracker(true);
+                await this.fetchCloudOrdersByPhone(phone, true);
+                this.renderOrdersTracker(false);
+            });
+            document.getElementById('mkTrackRefreshBtn')?.addEventListener('click', async () => {
+                this.renderOrdersTracker(true);
+                await this.syncLocalOrdersWithCloud();
+                if (/^\d{10}$/.test(this.trackPhoneQuery || '')) {
+                    await this.fetchCloudOrdersByPhone(this.trackPhoneQuery, false);
+                }
+                this.renderOrdersTracker(false);
+                this.showToast('Synced latest status from Store Admin');
+            });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        window.MKartOrder = new MKartOrderSystem();
+    });
+})();

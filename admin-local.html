@@ -1724,9 +1724,14 @@
                         <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800;">
                             <i class="fa-solid fa-bag-shopping text-red"></i> Customer Orders (<span id="ordersTotalCount">0</span>)
                         </h3>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="loadOrders(true)">
-                            <i class="fa-solid fa-rotate"></i> Refresh Orders
-                        </button>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span id="ordersSyncBadge" style="font-size: 0.75rem; font-weight: 700; color: #15803d; background: #dcfce7; padding: 4px 10px; border-radius: 99px;">
+                                <i class="fa-solid fa-circle-dot"></i> Live Auto-Sync (15s)
+                            </span>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="loadOrders(true)">
+                                <i class="fa-solid fa-rotate"></i> Refresh Orders
+                            </button>
+                        </div>
                     </div>
                     <input type="text" id="ordersSearch" class="form-control" style="max-width: 320px;" placeholder="Search Order ID, name, phone, item..." oninput="renderOrders()">
                 </div>
@@ -4187,7 +4192,7 @@
                         ${items.length ? items.map(it => `
                             <div style="display: flex; justify-content: space-between; gap: 8px;">
                                 <span>• ${escapeHtml(it.title)} × <strong>${Number(it.quantity || 1)}</strong></span>
-                                <strong>₹${Number((it.unit_price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}</strong>
+                                <strong>₹${Number((it.unitPrice ?? it.unit_price ?? 0) * (it.quantity || 1)).toLocaleString('en-IN')}</strong>
                             </div>
                         `).join('') : '<span style="color: #94a3b8;">No item details recorded</span>'}
                     </div>
@@ -4678,6 +4683,7 @@
         loadProducts();
         loadOrders(false);
         loadAppConfig(false);
+        setInterval(() => loadOrders(false), 15000);
         updateNewProdDiscount();
         updateBadgePreview('np');
     </script>

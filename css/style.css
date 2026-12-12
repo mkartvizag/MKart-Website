@@ -245,14 +245,16 @@ ul {
 
 .nav-list {
     display: flex;
-    gap: 40px;
+    gap: 22px;
 }
 
 .nav-link {
     font-weight: 600;
+    font-size: 0.94rem;
     color: var(--color-black);
     position: relative;
     padding-bottom: 5px;
+    white-space: nowrap;
 }
 
 .nav-link::after {
@@ -273,16 +275,20 @@ ul {
 
 .contact-pill {
     background-color: var(--color-gray-light);
-    padding: 10px 20px;
+    padding: 8px 14px;
     border-radius: 50px;
+    font-size: 0.84rem;
     font-weight: 700;
     color: var(--color-black);
     border: 1px solid #eee;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
 }
 
 .contact-pill i {
     color: var(--color-primary);
-    margin-right: 8px;
+    margin-right: 6px;
 }
 
 .mobile-toggle {
@@ -1828,6 +1834,45 @@ ul {
     transform: scale(1.06);
 }
 
+.fk-wishlist-btn {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid #e2e8f0;
+    background: rgba(255, 255, 255, 0.94);
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
+    z-index: 3;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.fk-wishlist-btn:hover {
+    transform: scale(1.1);
+    color: #e11d48;
+    border-color: #fecdd3;
+}
+
+.fk-wishlist-btn.is-liked {
+    background: #fff1f2;
+    border-color: #fda4af;
+    color: #e11d48;
+    animation: heartPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes heartPop {
+    0% { transform: scale(0.8); }
+    55% { transform: scale(1.22); }
+    100% { transform: scale(1); }
+}
+
 .fk-card-body {
     padding: 14px 16px 16px;
     display: flex;
@@ -2814,6 +2859,14 @@ dialog.mobile-bottom-sheet::backdrop {
         padding: 8px;
     }
 
+    .fk-wishlist-btn {
+        width: 28px;
+        height: 28px;
+        bottom: 6px;
+        right: 6px;
+        font-size: 0.8rem;
+    }
+
     .fk-card-image-box img {
         max-height: 130px;
     }
@@ -2886,20 +2939,13 @@ dialog.mobile-bottom-sheet::backdrop {
         margin-top: 6px;
     }
 
-    .fk-btn-specs {
-        font-size: 0.72rem !important;
+    .fk-btn-specs,
+    .fk-btn-whatsapp,
+    .fk-btn-out-of-stock {
+        font-size: 0.68rem !important;
         padding: 7px 4px !important;
         border-radius: 6px;
-        white-space: normal;
-        line-height: 1.15;
-        text-align: center;
-        min-width: 0;
-    }
-
-    .fk-btn-whatsapp, .fk-btn-out-of-stock {
-        font-size: 0.72rem !important;
-        padding: 7px 4px !important;
-        border-radius: 6px;
+        gap: 3px;
         white-space: normal;
         line-height: 1.15;
         text-align: center;
