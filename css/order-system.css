@@ -842,17 +842,74 @@ dialog.mk-order-dialog::backdrop {
 .mk-upi-qr-wrap {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     background: #ffffff;
-    padding: 10px;
+    padding: 12px;
     border-radius: 10px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #cbd5e1;
+    flex-wrap: wrap;
 }
 
-.mk-upi-qr-wrap img {
-    width: 82px;
-    height: 82px;
+.mk-upi-qr-box {
+    width: 132px;
+    height: 132px;
+    padding: 6px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.mk-upi-qr-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.mk-upi-id-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.mk-upi-id-chip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 4px 8px;
     border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    word-break: break-all;
+}
+
+.mk-upi-copy-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.mk-upi-copy-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+.mk-upi-apps-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
 }
 
 .mk-upi-pay-btn {
@@ -864,11 +921,51 @@ dialog.mk-order-dialog::backdrop {
     color: #2563eb;
     background: #ffffff;
     border-radius: 8px;
-    padding: 8px 12px;
-    font-size: 0.8rem;
+    padding: 7px 10px;
+    font-size: 0.76rem;
     font-weight: 800;
     text-decoration: none;
     text-align: center;
+}
+
+.mk-upi-pay-btn.is-primary {
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.mk-upi-recovery-box {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 0.76rem;
+    color: #78350f;
+}
+
+.mk-upi-recovery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.mk-upi-recovery-btn {
+    border: 1px solid #d97706;
+    background: #ffffff;
+    color: #92400e;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.mk-upi-recovery-btn:hover {
+    background: #fef3c7;
 }
 
 .mk-form-error {

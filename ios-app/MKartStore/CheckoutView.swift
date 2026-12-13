@@ -249,9 +249,18 @@ struct CheckoutView: View {
                                         .font(.system(size: 12))
                                         .foregroundColor(.mkartMuted)
                                 } else {
+                                    Text("HDFC Vyapar UPI: \(upiId)")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(.mkartDark)
                                     TextField("UPI UTR / Transaction Ref (optional)", text: $utrRef)
                                         .textFieldStyle(.roundedBorder)
                                 }
+                                Button("Payment failed? Switch to \(deliveryType == .storePickup ? "Pay at Store" : "Cash on Delivery")") {
+                                    paymentMethod = deliveryType == .storePickup ? .payAtStore : .cashOnDelivery
+                                    utrRef = ""
+                                }
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.mkartRed)
                             }
                         }
                         .padding(14)

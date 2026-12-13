@@ -53,6 +53,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -619,6 +621,7 @@ fun CheckoutScreen(
                                 }
 
                                 if (paymentMethod == PaymentMethod.UPI_DIRECT) {
+                                    val clipboardManager = LocalClipboardManager.current
                                     if (merchantUpiId.isNotBlank()) {
                                         OutlinedButton(
                                             onClick = {
@@ -640,6 +643,23 @@ fun CheckoutScreen(
                                                 text = "Pay ₹${summary.finalPayable.roundToInt()} via GPay / PhonePe / Paytm",
                                                 color = FlipkartBlue,
                                                 fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                clipboardManager.setText(AnnotatedString(merchantUpiId))
+                                                onMessage("Copied UPI ID: $merchantUpiId")
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Text(
+                                                text = "Copy SmartHub Vyapar UPI ID ($merchantUpiId)",
+                                                fontSize = 12.sp,
+                                                color = MKartDark,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     } else {
@@ -664,6 +684,39 @@ fun CheckoutScreen(
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+
+                                    val fallbackPay = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                        PaymentMethod.PAY_AT_STORE
+                                    } else {
+                                        PaymentMethod.CASH_ON_DELIVERY
+                                    }
+                                    val fallbackText = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                        "Payment failed? Switch to Pay at Store"
+                                    } else {
+                                        "Payment failed? Switch to Cash on Delivery"
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            paymentMethod = fallbackPay
+                                            utrRef = ""
+                                            onMessage(
+                                                if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                                    "Switched to Pay at Store"
+                                                } else {
+                                                    "Switched to Cash on Delivery"
+                                                }
+                                            )
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            text = fallbackText,
+                                            fontSize = 12.sp,
+                                            color = MKartDark,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
 
                                 Button(

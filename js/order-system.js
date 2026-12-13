@@ -24,8 +24,8 @@
         store_phone: '+919966258855',
         whatsapp_number: '919966258855',
         store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
-        merchant_upi_id: '',
-        merchant_code: '',
+        merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
+        merchant_code: '8999',
         coupons: [
             { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
             { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
@@ -947,15 +947,33 @@
             }
 
             if (this.checkoutStep === 2) {
-                const upiId = (this.storeConfig.merchant_upi_id || '').trim();
-                const upiUri = upiId
-                    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('MKart')}${this.storeConfig.merchant_code ? `&mc=${encodeURIComponent(this.storeConfig.merchant_code)}` : ''}&tr=${encodeURIComponent(this.pendingOrderId)}&tn=${encodeURIComponent('MKart Order ' + this.pendingOrderId)}&am=${summary.finalPayable.toFixed(2)}&cu=INR`
+                const upiId = (this.storeConfig.merchant_upi_id || DEFAULT_STORE_CONFIG.merchant_upi_id || '').trim();
+                const merchantCode = (this.storeConfig.merchant_code || DEFAULT_STORE_CONFIG.merchant_code || '').trim();
+                const upiQuery = upiId
+                    ? `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('MKart')}${merchantCode ? `&mc=${encodeURIComponent(merchantCode)}` : ''}&tr=${encodeURIComponent(this.pendingOrderId)}&tn=${encodeURIComponent('MKart Order ' + this.pendingOrderId)}&am=${summary.finalPayable.toFixed(2)}&cu=INR`
                     : '';
+                const upiUri = upiQuery ? `upi://pay?${upiQuery}` : '';
+                const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
+                const waHelpText = `Hi MKart, I need help with UPI payment for Order ${this.pendingOrderId} (Amount: ₹${Math.round(summary.finalPayable)}).`;
+                const fallbackMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'CASH_ON_DELIVERY';
+                const fallbackLabel = this.deliveryType === 'STORE_PICKUP' ? 'Pay at Gajuwaka Store' : 'Cash on Delivery';
+
+                let qrSvgHtml = '';
+                if (upiUri && typeof window.qrcode === 'function') {
+                    try {
+                        const qr = window.qrcode(0, 'M');
+                        qr.addData(upiUri);
+                        qr.make();
+                        qrSvgHtml = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+                    } catch (_) {
+                        qrSvgHtml = '';
+                    }
+                }
 
                 const paymentOptions = [
                     { id: 'CASH_ON_DELIVERY', title: 'Pay on Delivery / Cash', sub: 'Pay cash or UPI when your order arrives' },
                     { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: 'Reserve now & pay during pickup' },
-                    { id: 'UPI_DIRECT', title: 'Pay via UPI App / QR', sub: 'PhonePe, GPay, Paytm or any UPI app' }
+                    { id: 'UPI_DIRECT', title: 'Pay via SmartHub Vyapar UPI / QR', sub: 'Scan dynamic QR or pay via GPay, PhonePe, Paytm' }
                 ];
 
                 body.innerHTML = `
@@ -999,13 +1017,26 @@
                             <div class="mk-upi-box">
                                 ${upiId ? `
                                     <div class="mk-upi-qr-wrap">
-                                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(upiUri)}" alt="UPI QR">
-                                        <div style="font-size: 0.78rem;">
+                                        <div class="mk-upi-qr-box" aria-label="Dynamic HDFC Vyapar UPI QR Code">
+                                            ${qrSvgHtml || '<span style="font-size:0.72rem;color:#64748b;text-align:center;">Use UPI ID or button below</span>'}
+                                        </div>
+                                        <div style="font-size: 0.78rem; flex: 1; min-width: 170px;">
                                             <strong>Scan &amp; Pay ${this.formatPrice(summary.finalPayable)}</strong>
-                                            <div style="color: #64748b;">UPI ID: ${this.escapeHtml(upiId)}</div>
-                                            <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-btn" style="margin-top: 6px;">
-                                                <i class="fa-solid fa-mobile-screen"></i> Open UPI App
-                                            </a>
+                                            <div style="color: #475569; margin-top: 2px;">HDFC SmartHub Vyapar (Merchant Verified)</div>
+                                            <div class="mk-upi-id-row">
+                                                <span class="mk-upi-id-chip">${this.escapeHtml(upiId)}</span>
+                                                <button type="button" class="mk-upi-copy-btn" id="mkCopyUpiIdBtn">
+                                                    <i class="fa-regular fa-copy"></i> Copy UPI ID
+                                                </button>
+                                            </div>
+                                            <div class="mk-upi-apps-row">
+                                                <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-btn is-primary">
+                                                    <i class="fa-solid fa-mobile-screen"></i> Open UPI App
+                                                </a>
+                                                <a href="tez://upi/pay?${upiQuery}" class="mk-upi-pay-btn">GPay</a>
+                                                <a href="phonepe://pay?${upiQuery}" class="mk-upi-pay-btn">PhonePe</a>
+                                                <a href="paytmmp://pay?${upiQuery}" class="mk-upi-pay-btn">Paytm</a>
+                                            </div>
                                         </div>
                                     </div>
                                 ` : `
@@ -1014,8 +1045,20 @@
                                     </div>
                                 `}
                                 <div class="mk-field">
-                                    <label for="mkUtrInput">UPI Transaction Ref / UTR (Optional, if paid)</label>
-                                    <input id="mkUtrInput" type="text" value="${this.escapeHtml(this.formData.utrRef)}" placeholder="12-digit UTR number">
+                                    <label for="mkUtrInput">UPI Transaction Ref / UTR (Enter 12-digit UTR after paying)</label>
+                                    <input id="mkUtrInput" type="text" value="${this.escapeHtml(this.formData.utrRef)}" placeholder="12-digit UTR number (optional if paying on delivery)">
+                                </div>
+                                <div class="mk-upi-recovery-box">
+                                    <strong><i class="fa-solid fa-shield-halved"></i> Payment failed or UPI app didn&apos;t open?</strong>
+                                    <div style="margin-top: 3px;">No problem — switch to ${fallbackLabel} without losing your cart, or confirm your order and verify payment on WhatsApp.</div>
+                                    <div class="mk-upi-recovery-actions">
+                                        <button type="button" class="mk-upi-recovery-btn" id="mkSwitchFallbackPayBtn" data-method="${fallbackMethod}">
+                                            <i class="fa-solid fa-rotate-left"></i> Switch to ${fallbackLabel}
+                                        </button>
+                                        <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waHelpText)}" target="_blank" rel="noopener" class="mk-upi-recovery-btn">
+                                            <i class="fa-brands fa-whatsapp"></i> Payment Help
+                                        </a>
+                                    </div>
                                 </div>
                             </div>
                         ` : ''}
@@ -1036,6 +1079,23 @@
                         this.paymentMethod = e.target.value;
                         this.renderCheckout();
                     });
+                });
+
+                document.getElementById('mkCopyUpiIdBtn')?.addEventListener('click', async () => {
+                    try {
+                        await navigator.clipboard.writeText(upiId);
+                        this.showToast(`Copied UPI ID: ${upiId}`);
+                    } catch (_) {
+                        this.showToast(`UPI ID: ${upiId}`);
+                    }
+                });
+
+                document.getElementById('mkSwitchFallbackPayBtn')?.addEventListener('click', (e) => {
+                    const nextMethod = e.currentTarget.getAttribute('data-method') || 'CASH_ON_DELIVERY';
+                    this.paymentMethod = nextMethod;
+                    this.formData.utrRef = '';
+                    this.showToast(`Switched to ${nextMethod === 'PAY_AT_STORE' ? 'Pay at Gajuwaka Store' : 'Cash on Delivery'}`);
+                    this.renderCheckout();
                 });
 
                 document.getElementById('mkConfirmOrderBtn')?.addEventListener('click', () => this.submitOrder(summary));

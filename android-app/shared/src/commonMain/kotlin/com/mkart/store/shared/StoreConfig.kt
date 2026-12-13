@@ -94,8 +94,8 @@ object StoreConfig {
     """.trimIndent()
 
     // Configure your live merchant VPA here to enable one-tap GPay/PhonePe/Paytm/BHIM launch.
-    const val DEFAULT_MERCHANT_UPI_ID = ""
-    const val DEFAULT_MERCHANT_CODE = ""
+    const val DEFAULT_MERCHANT_UPI_ID = "Vyapar.175694221031@hdfcbank"
+    const val DEFAULT_MERCHANT_CODE = "8999"
 
     val CATEGORIES = listOf(
         "All",
