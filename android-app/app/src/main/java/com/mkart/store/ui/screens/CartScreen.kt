@@ -539,6 +539,7 @@ fun CartScreen(
                                     )
                                 ) {
                                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                        val ruleHint = StoreEngine.couponRestrictionSummary(offer)
                                         Text(
                                             text = "${offer.code} • ${offer.title}",
                                             fontSize = 11.sp,
@@ -550,6 +551,14 @@ fun CartScreen(
                                             fontSize = 10.sp,
                                             color = MKartMuted
                                         )
+                                        if (ruleHint.isNotBlank()) {
+                                            Text(
+                                                text = ruleHint,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MKartRed
+                                            )
+                                        }
                                     }
                                 }
                             }

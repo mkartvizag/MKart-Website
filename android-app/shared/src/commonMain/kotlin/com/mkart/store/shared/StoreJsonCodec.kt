@@ -58,6 +58,25 @@ object StoreJsonCodec {
         return json.encodeToString(payload)
     }
 
+    fun buildOrderRpcPayloadJson(order: StoreOrder): String {
+        val itemsElement = json.parseToJsonElement(json.encodeToString(order.items))
+        val payload = buildJsonObject {
+            put("order_id", order.orderId)
+            put("customer_name", order.customerName)
+            put("phone", order.customerPhone)
+            put("delivery_type", order.deliveryType.name)
+            put("payment_method", order.paymentMethod.name)
+            put("payment_status", order.paymentStatus)
+            put("utr_ref", order.utrRef)
+            put("order_status", order.orderStatus)
+            put("coupon_code", order.couponCode)
+            put("total_amount", order.totalAmount)
+            put("address_text", order.formattedAddress)
+            put("items_json", itemsElement)
+        }
+        return json.encodeToString(payload)
+    }
+
     fun parseOrdersArray(body: String): List<StoreOrder> {
         if (body.isBlank()) return emptyList()
         val array = json.parseToJsonElement(body).jsonArray
@@ -212,7 +231,10 @@ object StoreJsonCodec {
                     flatDiscount = dbl(obj, "flatDiscount", 0.0),
                     percentDiscount = int(obj, "percentDiscount", 0),
                     maxDiscount = dbl(obj, "maxDiscount", 50.0),
-                    active = bool(obj, "active", true)
+                    active = bool(obj, "active", true),
+                    productIds = strList(obj, "productIds"),
+                    allowedDeliveryTypes = strList(obj, "allowedDeliveryTypes"),
+                    allowedPaymentMethods = strList(obj, "allowedPaymentMethods")
                 )
             }
         }.getOrDefault(StoreConfig.COUPONS)
@@ -295,5 +317,12 @@ object StoreJsonCodec {
     private fun bool(obj: JsonObject, key: String, fallback: Boolean = false): Boolean {
         val prim = obj[key] as? JsonPrimitive ?: return fallback
         return prim.booleanOrNull ?: fallback
+    }
+
+    private fun strList(obj: JsonObject, key: String): List<String> {
+        val arr = obj[key] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            (el as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+        }
     }
 }

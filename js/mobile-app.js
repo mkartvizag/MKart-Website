@@ -971,11 +971,15 @@
                         </div>
                         ${activeCoupons.length ? `
                             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                                ${activeCoupons.map(c => `
-                                    <button type="button" class="mka-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-mka-coupon="${this.esc(c.code)}">
-                                        ${this.esc(c.code)} &bull; ${this.esc(c.title)}
+                                ${activeCoupons.map(c => {
+                                    const ruleHint = typeof ord.formatCouponRuleHint === 'function' ? ord.formatCouponRuleHint(c) : '';
+                                    return `
+                                    <button type="button" class="mka-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-mka-coupon="${this.esc(c.code)}" style="text-align:left;">
+                                        <span>${this.esc(c.code)} &bull; ${this.esc(c.title)}</span>
+                                        ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.8;">${this.esc(ruleHint)}</small>` : ''}
                                     </button>
-                                `).join('')}
+                                    `;
+                                }).join('')}
                             </div>
                         ` : ''}
                         <div class="mk-coupon-input-row">
@@ -1019,6 +1023,15 @@
             document.getElementById('mkaApplyCouponBtn')?.addEventListener('click', () => {
                 ord.appliedCoupon = (document.getElementById('mkaCouponInput')?.value || '').trim().toUpperCase();
                 localStorage.setItem('mkart_web_coupon_v1', ord.appliedCoupon);
+                if (ord.appliedCoupon && typeof ord.evaluateCoupon === 'function') {
+                    const ev = ord.evaluateCoupon(ord.appliedCoupon, ord.cart);
+                    ord.showDynamicPill({
+                        tag: ev.isValid ? 'COUPON APPLIED' : 'COUPON NOTICE',
+                        title: ev.message || 'Updated coupon',
+                        tone: ev.isValid ? 'promo' : 'error',
+                        icon: 'fa-solid fa-ticket'
+                    });
+                }
                 this.renderBagTab(vp);
             });
             document.getElementById('mkaProceedCheckoutBtn')?.addEventListener('click', () => ord.proceedCartToCheckout());

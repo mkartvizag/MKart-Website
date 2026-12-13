@@ -102,6 +102,42 @@ class StoreEngineTest {
     }
 
     @Test
+    fun evaluateCoupon_enforcesProductDeliveryAndPaymentRestrictions() {
+        val pickupOnlineCoupon = CouponOffer(
+            code = "PICKUPI",
+            title = "₹100 OFF Printer (Store Pickup + UPI)",
+            description = "Store pickup + Online UPI only on p_printer",
+            minOrderAmount = 500.0,
+            flatDiscount = 100.0,
+            percentDiscount = 0,
+            maxDiscount = 100.0,
+            active = true,
+            productIds = listOf("p_printer"),
+            allowedDeliveryTypes = listOf("STORE_PICKUP"),
+            allowedPaymentMethods = listOf("UPI_DIRECT")
+        )
+        val coupons = listOf(pickupOnlineCoupon)
+        val otherCart = listOf(CartItem("p_cable", "USB Cable", "Fast Chargers", "img", 600.0, 800.0, 1))
+        val mixedCart = listOf(
+            CartItem("p_printer", "Thermal Printer", "Smart Gadgets", "img", 899.0, 1499.0, 1),
+            CartItem("p_cable", "USB Cable", "Fast Chargers", "img", 200.0, 300.0, 1)
+        )
+
+        val missingProd = StoreEngine.evaluateCoupon("PICKUPI", otherCart, coupons, DeliveryType.STORE_PICKUP, PaymentMethod.UPI_DIRECT)
+        assertFalse(missingProd.isValid)
+
+        val wrongDelivery = StoreEngine.evaluateCoupon("PICKUPI", mixedCart, coupons, DeliveryType.HOME_DELIVERY, PaymentMethod.UPI_DIRECT)
+        assertFalse(wrongDelivery.isValid)
+
+        val wrongPayment = StoreEngine.evaluateCoupon("PICKUPI", mixedCart, coupons, DeliveryType.STORE_PICKUP, PaymentMethod.PAY_AT_STORE)
+        assertFalse(wrongPayment.isValid)
+
+        val valid = StoreEngine.evaluateCoupon("PICKUPI", mixedCart, coupons, DeliveryType.STORE_PICKUP, PaymentMethod.UPI_DIRECT)
+        assertTrue(valid.isValid)
+        assertEquals(100.0, valid.discountAmount, 0.01)
+    }
+
+    @Test
     fun filterAndSortProducts_filtersByCategoryPriceStockAndSorts() {
         val products = listOf(
             sampleProduct(id = "1", title = "Budget Case", category = "Cases & Covers", sellingPrice = 199.0, mrp = 499.0),

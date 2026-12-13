@@ -848,7 +848,24 @@
             this.renderCart();
         }
 
-        evaluateCoupon(codeInput, subtotal) {
+        formatCouponRuleHint(offer) {
+            if (!offer) return '';
+            const parts = [];
+            const pids = Array.isArray(offer.productIds) ? offer.productIds.filter(Boolean) : [];
+            if (pids.length === 1) parts.push('Specific Product');
+            else if (pids.length > 1) parts.push(`${pids.length} Selected Products`);
+            const dels = Array.isArray(offer.allowedDeliveryTypes) ? offer.allowedDeliveryTypes.filter(Boolean) : [];
+            if (dels.length === 1) {
+                parts.push(dels[0] === 'STORE_PICKUP' ? 'Collect at Store Only' : 'Home Delivery Only');
+            }
+            const pays = Array.isArray(offer.allowedPaymentMethods) ? offer.allowedPaymentMethods.filter(Boolean) : [];
+            if (pays.length === 1) {
+                parts.push(pays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI) Only' : 'Pay at Store Only');
+            }
+            return parts.join(' • ');
+        }
+
+        evaluateCoupon(codeInput, itemsOrSubtotal, options = {}) {
             const code = String(codeInput || '').trim().toUpperCase();
             if (!code) return { isValid: false, code: '', discountAmount: 0, message: '' };
 
@@ -857,23 +874,84 @@
             if (!offer) {
                 return { isValid: false, code, discountAmount: 0, message: `Invalid coupon code "${code}".` };
             }
-            if (subtotal < Number(offer.minOrderAmount || 0)) {
-                const need = Math.ceil(Number(offer.minOrderAmount) - subtotal);
-                return { isValid: false, code: offer.code, discountAmount: 0, message: `Add ₹${need} more to unlock ${offer.code}.` };
+
+            const items = Array.isArray(itemsOrSubtotal) ? itemsOrSubtotal : null;
+            const pids = Array.isArray(offer.productIds) ? offer.productIds.filter(Boolean).map(String) : [];
+            const hasProductScope = pids.length > 0;
+            let eligibleSubtotal = 0;
+
+            if (items) {
+                const matching = hasProductScope
+                    ? items.filter(i => pids.includes(String(i.productId)))
+                    : items;
+                if (hasProductScope && items.length > 0 && matching.length === 0) {
+                    return {
+                        isValid: false,
+                        code: offer.code,
+                        discountAmount: 0,
+                        message: `${offer.code} is valid only on specific eligible product(s).`
+                    };
+                }
+                eligibleSubtotal = matching.reduce((acc, i) => acc + Number(i.sellingPrice || 0) * Number(i.quantity || 1), 0);
+            } else {
+                eligibleSubtotal = Number(itemsOrSubtotal || 0);
             }
+
+            if (eligibleSubtotal < Number(offer.minOrderAmount || 0)) {
+                const need = Math.ceil(Number(offer.minOrderAmount) - eligibleSubtotal);
+                return {
+                    isValid: false,
+                    code: offer.code,
+                    discountAmount: 0,
+                    message: `Add ₹${need} more${hasProductScope ? ' of eligible product(s)' : ''} to unlock ${offer.code}.`
+                };
+            }
+
+            const deliveryType = options.deliveryType || null;
+            const allowedDels = Array.isArray(offer.allowedDeliveryTypes) ? offer.allowedDeliveryTypes.filter(Boolean) : [];
+            if (deliveryType && allowedDels.length > 0 && !allowedDels.includes(deliveryType)) {
+                const delLabel = allowedDels.map(d => d === 'STORE_PICKUP' ? 'Collect at Store (15 Mins)' : 'Online Home Delivery').join(' or ');
+                return {
+                    isValid: false,
+                    code: offer.code,
+                    discountAmount: 0,
+                    message: `${offer.code} is valid only for ${delLabel}.`
+                };
+            }
+
+            const paymentMethod = options.paymentMethod || null;
+            const allowedPays = Array.isArray(offer.allowedPaymentMethods) ? offer.allowedPaymentMethods.filter(Boolean) : [];
+            if (paymentMethod && allowedPays.length > 0 && !allowedPays.includes(paymentMethod)) {
+                const payLabel = allowedPays.map(p => p === 'UPI_DIRECT' ? 'Paid Online (UPI)' : 'Pay at Store Counter').join(' or ');
+                return {
+                    isValid: false,
+                    code: offer.code,
+                    discountAmount: 0,
+                    message: `${offer.code} is valid only for ${payLabel}.`
+                };
+            }
+
             const raw = Number(offer.percentDiscount || 0) > 0
-                ? (subtotal * Number(offer.percentDiscount)) / 100
+                ? (eligibleSubtotal * Number(offer.percentDiscount)) / 100
                 : Number(offer.flatDiscount || 0);
-            const discount = Math.min(raw, Number(offer.maxDiscount || raw), subtotal);
+            const discount = Math.min(raw, Number(offer.maxDiscount || raw), eligibleSubtotal);
+            const pendingNotes = [];
+            if (!deliveryType && allowedDels.length > 0) {
+                pendingNotes.push(allowedDels[0] === 'STORE_PICKUP' ? 'Collect at Store' : 'Home Delivery');
+            }
+            if (!paymentMethod && allowedPays.length > 0) {
+                pendingNotes.push(allowedPays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI)' : 'Pay at Store');
+            }
+            const suffix = pendingNotes.length ? ` (${pendingNotes.join(' • ')} only)` : '';
             return {
                 isValid: true,
                 code: offer.code,
                 discountAmount: discount,
-                message: `${offer.code} applied! You save ${this.formatPrice(discount)}.`
+                message: `${offer.code} applied! You save ${this.formatPrice(discount)}${suffix}.`
             };
         }
 
-        calculateSummary(items, couponCode) {
+        calculateSummary(items, couponCode, options = {}) {
             const totalItems = items.reduce((acc, i) => acc + Number(i.quantity || 1), 0);
             const totalMrp = items.reduce((acc, i) => {
                 const effMrp = Math.max(Number(i.mrp || 0), Number(i.sellingPrice || 0));
@@ -882,7 +960,7 @@
             const totalSelling = items.reduce((acc, i) => acc + Number(i.sellingPrice || 0) * Number(i.quantity || 1), 0);
             const totalDiscount = Math.max(0, totalMrp - totalSelling);
             const couponEval = couponCode && totalSelling > 0
-                ? this.evaluateCoupon(couponCode, totalSelling)
+                ? this.evaluateCoupon(couponCode, items, options)
                 : { isValid: false, code: '', discountAmount: 0, message: '' };
             const couponDiscount = couponEval.isValid ? couponEval.discountAmount : 0;
             const finalPayable = Math.max(0, totalSelling - couponDiscount);
@@ -976,11 +1054,15 @@
                     <div class="mk-panel-heading"><i class="fa-solid fa-ticket"></i> Apply Coupon</div>
                     ${activeCoupons.length ? `
                         <div class="mk-coupon-chips">
-                            ${activeCoupons.map(c => `
-                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-coupon-chip="${this.escapeHtml(c.code)}">
-                                    ${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}
+                            ${activeCoupons.map(c => {
+                                const ruleHint = this.formatCouponRuleHint(c);
+                                return `
+                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-coupon-chip="${this.escapeHtml(c.code)}" title="${this.escapeHtml(ruleHint || c.description || '')}">
+                                    <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
+                                    ${ruleHint ? `<small style="display:block;font-size:0.64rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
                                 </button>
-                            `).join('')}
+                                `;
+                            }).join('')}
                         </div>
                     ` : ''}
                     <div class="mk-coupon-input-row">
@@ -1029,8 +1111,7 @@
             document.getElementById('mkApplyCouponBtn')?.addEventListener('click', () => {
                 this.appliedCoupon = (document.getElementById('mkCouponInput')?.value || '').trim().toUpperCase();
                 localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
-                const subtotal = this.cart.reduce((a, i) => a + Number(i.sellingPrice || 0) * Number(i.quantity || 1), 0);
-                const ev = this.evaluateCoupon(this.appliedCoupon, subtotal);
+                const ev = this.evaluateCoupon(this.appliedCoupon, this.cart);
                 if (this.appliedCoupon) {
                     this.showDynamicPill({
                         tag: ev.isValid ? 'COUPON APPLIED' : 'COUPON NOTICE',
@@ -1055,6 +1136,7 @@
             this.upiPaymentCompleted = false;
             this.pendingOrderId = this.generateOrderId();
             this.confirmedOrder = null;
+            this.checkoutCouponCode = this.checkoutWasFromCart ? this.appliedCoupon : '';
             this.formData = {
                 fullName: firstAddr.fullName || '',
                 phone: firstAddr.phone || '',
@@ -1102,7 +1184,13 @@
                 backBtn.style.display = this.checkoutStep === 2 ? 'inline-flex' : 'none';
             }
 
-            const summary = this.calculateSummary(this.checkoutItems, this.checkoutWasFromCart ? this.appliedCoupon : '');
+            const activeCheckoutCoupon = (this.checkoutCouponCode !== undefined)
+                ? this.checkoutCouponCode
+                : (this.checkoutWasFromCart ? this.appliedCoupon : '');
+            const summary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
+                deliveryType: this.deliveryType,
+                paymentMethod: this.checkoutStep === 1 ? null : this.paymentMethod
+            });
             const stepperHtml = `
                 <div class="mk-stepper">
                     <div class="mk-step-item ${this.checkoutStep > 1 ? 'is-done' : 'is-active'}">
@@ -1328,6 +1416,7 @@
                     { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay via UPI or Store Pickup', disabled: true, badge: 'Unavailable' }
                 ];
 
+                const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
                 body.innerHTML = `
                     ${stepperHtml}
 
@@ -1350,6 +1439,29 @@
                                 <span>Total Payable</span>
                                 <span style="color: #d30000;">${this.formatPrice(summary.finalPayable)}</span>
                             </div>
+                        </div>
+
+                        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0;">
+                            ${activeCoupons.length ? `
+                                <div class="mk-coupon-chips" style="margin-bottom: 6px;">
+                                    ${activeCoupons.map(c => {
+                                        const ruleHint = this.formatCouponRuleHint(c);
+                                        return `
+                                        <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-checkout-coupon-chip="${this.escapeHtml(c.code)}">
+                                            <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
+                                            ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
+                                        </button>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            ` : ''}
+                            <div class="mk-coupon-input-row">
+                                <input type="text" id="mkCheckoutCouponInput" value="${this.escapeHtml(activeCheckoutCoupon)}" placeholder="Apply coupon code">
+                                <button type="button" class="mk-coupon-apply-btn" id="mkApplyCheckoutCouponBtn">Apply</button>
+                            </div>
+                            ${activeCheckoutCoupon && summary.couponMessage ? `
+                                <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
+                            ` : ''}
                         </div>
                     </div>
 
@@ -1485,6 +1597,29 @@
                     this.renderCheckout();
                 });
 
+                body.querySelectorAll('[data-checkout-coupon-chip]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const code = btn.getAttribute('data-checkout-coupon-chip') || '';
+                        this.checkoutCouponCode = (this.checkoutCouponCode === code) ? '' : code;
+                        if (this.checkoutWasFromCart) {
+                            this.appliedCoupon = this.checkoutCouponCode;
+                            localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
+                        }
+                        this.upiPaymentCompleted = false;
+                        this.renderCheckout();
+                    });
+                });
+
+                document.getElementById('mkApplyCheckoutCouponBtn')?.addEventListener('click', () => {
+                    this.checkoutCouponCode = (document.getElementById('mkCheckoutCouponInput')?.value || '').trim().toUpperCase();
+                    if (this.checkoutWasFromCart) {
+                        this.appliedCoupon = this.checkoutCouponCode;
+                        localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
+                    }
+                    this.upiPaymentCompleted = false;
+                    this.renderCheckout();
+                });
+
                 document.getElementById('mkConfirmOrderBtn')?.addEventListener('click', () => this.submitOrder(summary));
                 return;
             }
@@ -1607,7 +1742,12 @@
                         'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ p_order: payload })
+                    body: JSON.stringify({
+                        p_order: {
+                            ...payload,
+                            coupon_code: summary.couponCode || ''
+                        }
+                    })
                 });
                 if (res.status === 404) {
                     res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {

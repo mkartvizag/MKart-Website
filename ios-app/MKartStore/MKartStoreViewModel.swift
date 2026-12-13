@@ -386,8 +386,14 @@ final class MKartStoreViewModel: ObservableObject {
 
     func applyCoupon(_ code: String) {
         let coupons = appConfig.coupons
-        let summary = StoreEngine.shared.calculateCartSummary(items: cartItems, couponCode: "", availableCoupons: coupons)
-        let eval = StoreEngine.shared.evaluateCoupon(codeInput: code, subtotalSelling: summary.totalSelling, availableCoupons: coupons)
+        let eval = StoreEngine.shared.evaluateCoupon(
+            codeInput: code,
+            items: cartItems,
+            availableCoupons: coupons,
+            deliveryType: nil,
+            paymentMethod: nil,
+            subtotalSellingOverride: nil
+        )
         if eval.isValid {
             appliedCouponCode = eval.code
         }

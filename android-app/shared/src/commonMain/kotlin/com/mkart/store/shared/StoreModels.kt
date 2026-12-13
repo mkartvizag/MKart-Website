@@ -60,7 +60,8 @@ data class CartSummary(
     val couponCode: String = "",
     val couponDiscount: Double = 0.0,
     val deliveryFee: Double = 0.0,
-    val finalPayable: Double = totalSelling
+    val finalPayable: Double = totalSelling,
+    val couponMessage: String = ""
 ) {
     val totalSavings: Double
         get() = (totalDiscount + couponDiscount).coerceAtLeast(0.0)
@@ -108,7 +109,8 @@ data class StoreOrder(
     val orderStatus: String,
     val customerName: String,
     val customerPhone: String,
-    val formattedAddress: String
+    val formattedAddress: String,
+    val couponCode: String = ""
 )
 
 data class PincodeEstimate(

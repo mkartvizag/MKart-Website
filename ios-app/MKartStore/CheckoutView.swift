@@ -21,13 +21,16 @@ struct CheckoutView: View {
         nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
     )
     @State private var placedOrder: StoreOrder? = nil
+    @State private var checkoutCoupon = ""
+    @State private var checkoutCouponInput = ""
 
     private var summary: CartSummary {
-        let coupon = viewModel.checkoutWasFromCart ? viewModel.appliedCouponCode : ""
         return StoreEngine.shared.calculateCartSummary(
             items: items,
-            couponCode: coupon,
-            availableCoupons: viewModel.appConfig.coupons
+            couponCode: checkoutCoupon,
+            availableCoupons: viewModel.appConfig.coupons,
+            deliveryType: deliveryType,
+            paymentMethod: step == 1 ? nil : paymentMethod
         )
     }
 
@@ -267,6 +270,64 @@ struct CheckoutView: View {
                                         .font(.system(size: 16, weight: .heavy))
                                         .foregroundColor(.mkartRed)
                                 }
+
+                                let activeCoupons = viewModel.appConfig.coupons.filter { $0.active }
+                                if !activeCoupons.isEmpty || !checkoutCoupon.isEmpty {
+                                    Divider()
+                                    if !activeCoupons.isEmpty {
+                                        ScrollView(.horizontal, showsIndicators: false) {
+                                            HStack(spacing: 6) {
+                                                ForEach(activeCoupons, id: \.code) { offer in
+                                                    let isSelected = summary.couponCode.caseInsensitiveCompare(offer.code) == .orderedSame
+                                                    let ruleHint = StoreEngine.shared.couponRestrictionSummary(offer: offer)
+                                                    Button {
+                                                        checkoutCoupon = (checkoutCoupon.caseInsensitiveCompare(offer.code) == .orderedSame) ? "" : offer.code
+                                                        checkoutCouponInput = checkoutCoupon
+                                                        paymentLaunched = false
+                                                    } label: {
+                                                        VStack(alignment: .leading, spacing: 1) {
+                                                            Text("\(offer.code) • \(offer.title)")
+                                                                .font(.system(size: 10, weight: .bold))
+                                                                .foregroundColor(isSelected ? .mkartGreen : .mkartDark)
+                                                            if !ruleHint.isEmpty {
+                                                                Text(ruleHint)
+                                                                    .font(.system(size: 9))
+                                                                    .foregroundColor(.mkartMuted)
+                                                            }
+                                                        }
+                                                        .padding(.horizontal, 8)
+                                                        .padding(.vertical, 5)
+                                                        .background(isSelected ? Color.mkartGreenBg : Color.white)
+                                                        .cornerRadius(8)
+                                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(isSelected ? Color.mkartGreen : Color.mkartBorder))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    HStack(spacing: 6) {
+                                        TextField("Coupon code", text: $checkoutCouponInput)
+                                            .textInputAutocapitalization(.characters)
+                                            .padding(8)
+                                            .background(Color.white)
+                                            .cornerRadius(8)
+                                        Button("Apply") {
+                                            checkoutCoupon = checkoutCouponInput.trimmingCharacters(in: .whitespaces).uppercased()
+                                            paymentLaunched = false
+                                        }
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Color.mkartDark)
+                                        .cornerRadius(8)
+                                    }
+                                    if !checkoutCoupon.isEmpty && !summary.couponMessage.isEmpty {
+                                        Text(summary.couponMessage)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(summary.couponDiscount > 0 ? .mkartGreen : .mkartRed)
+                                    }
+                                }
                             }
                             .padding(10)
                             .background(Color.mkartBg)
@@ -407,7 +468,8 @@ struct CheckoutView: View {
                                     orderStatus: "Order Placed",
                                     customerName: fullName,
                                     customerPhone: phone.filter { $0.isNumber },
-                                    formattedAddress: formattedAddr
+                                    formattedAddress: formattedAddr,
+                                    couponCode: summary.couponCode
                                 )
                                 viewModel.placeOrder(order)
                                 placedOrder = order
@@ -480,6 +542,10 @@ struct CheckoutView: View {
             .background(Color.mkartBg)
         }
         .onAppear {
+            if viewModel.checkoutWasFromCart && checkoutCoupon.isEmpty {
+                checkoutCoupon = viewModel.appliedCouponCode
+                checkoutCouponInput = viewModel.appliedCouponCode
+            }
             if let first = viewModel.savedAddresses.first {
                 fullName = first.fullName
                 phone = first.phone

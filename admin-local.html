@@ -2428,6 +2428,7 @@
                         renderTable();
                         populateTrendingSlots();
                         renderAppPillProductPicker();
+                        renderAppCoupons();
                         showToast(`Loaded ${products.length} products from Supabase`);
                         return;
                     }
@@ -2452,6 +2453,7 @@
                 renderTable();
                 populateTrendingSlots();
                 renderAppPillProductPicker();
+                renderAppCoupons();
             } catch (e) {
                 showToast('Failed to load products');
             }
@@ -4802,6 +4804,29 @@
             await saveAppConfig();
         }
 
+        function formatCouponRuleSummary(cp) {
+            const parts = [];
+            const pids = Array.isArray(cp.productIds) ? cp.productIds : [];
+            if (pids.length > 0) {
+                parts.push(pids.length === 1 ? '1 specific product only' : `${pids.length} specific products only`);
+            } else {
+                parts.push('All store products');
+            }
+            const dels = Array.isArray(cp.allowedDeliveryTypes) ? cp.allowedDeliveryTypes : [];
+            if (dels.length === 1) {
+                parts.push(dels[0] === 'STORE_PICKUP' ? 'Collect at Store Only' : 'Online Home Delivery Only');
+            } else {
+                parts.push('Home Delivery + Store Pickup');
+            }
+            const pays = Array.isArray(cp.allowedPaymentMethods) ? cp.allowedPaymentMethods : [];
+            if (pays.length === 1) {
+                parts.push(pays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI) Only' : 'Pay at Store Counter Only');
+            } else {
+                parts.push('UPI Online + Pay at Store');
+            }
+            return parts.join(' • ');
+        }
+
         function renderAppCoupons() {
             const listEl = document.getElementById('acCouponsList');
             if (!listEl) return;
@@ -4810,15 +4835,37 @@
                 listEl.innerHTML = `<div style="color: #94a3b8; font-size: 0.85rem; padding: 10px 0;">No coupons configured. Click "Add Coupon" above.</div>`;
                 return;
             }
-            listEl.innerHTML = coupons.map((cp, idx) => `
-                <div class="coupon-editor-row">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <label style="display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 0.85rem; cursor: pointer;">
-                            <input type="checkbox" ${cp.active !== false ? 'checked' : ''} onchange="updateAppCoupon(${idx}, 'active', this.checked)" style="accent-color: #16a34a;">
+            const allProds = Array.isArray(products) ? products : [];
+            listEl.innerHTML = coupons.map((cp, idx) => {
+                const pids = Array.isArray(cp.productIds) ? cp.productIds : [];
+                const isProductSpecific = pids.length > 0 || Boolean(cp._productScopeSpecific);
+                const dels = Array.isArray(cp.allowedDeliveryTypes) && cp.allowedDeliveryTypes.length
+                    ? cp.allowedDeliveryTypes
+                    : ['HOME_DELIVERY', 'STORE_PICKUP'];
+                const pays = Array.isArray(cp.allowedPaymentMethods) && cp.allowedPaymentMethods.length
+                    ? cp.allowedPaymentMethods
+                    : ['UPI_DIRECT', 'PAY_AT_STORE'];
+                const ruleSummary = formatCouponRuleSummary(cp);
+
+                return `
+                <div class="coupon-editor-row" style="border: 1px solid #cbd5e1; border-radius: 14px; padding: 14px; margin-bottom: 12px; background: #fff;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                        <label style="display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 0.88rem; cursor: pointer;">
+                            <input type="checkbox" ${cp.active !== false ? 'checked' : ''} onchange="updateAppCoupon(${idx}, 'active', this.checked)" style="accent-color: #16a34a; width:17px; height:17px;">
                             Active Coupon #${idx + 1}
                         </label>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="removeAppCoupon(${idx})"><i class="fa-solid fa-trash"></i></button>
+                        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="broadcastCouponPill(${idx})" title="Pre-fill Dynamic Pill alert with this coupon">
+                                <i class="fa-solid fa-bolt" style="color:#e60000;"></i> Announce Pill
+                            </button>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="removeAppCoupon(${idx})"><i class="fa-solid fa-trash"></i></button>
+                        </div>
                     </div>
+
+                    <div id="acCouponRuleBadge-${idx}" style="font-size: 0.76rem; font-weight: 800; color: #0f172a; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 6px 10px; margin-bottom: 12px;">
+                        <i class="fa-solid fa-shield-halved" style="color:#2563eb;"></i> Rule: ${escapeHtml(ruleSummary)}
+                    </div>
+
                     <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
                         <div class="form-group">
                             <label>Code *</label>
@@ -4833,7 +4880,7 @@
                             <input type="text" class="form-control" value="${escapeHtml(cp.description)}" oninput="updateAppCoupon(${idx}, 'description', this.value)">
                         </div>
                         <div class="form-group">
-                            <label>Min Order (₹)</label>
+                            <label>Min Eligible Spend (₹)</label>
                             <input type="number" class="form-control" value="${Number(cp.minOrderAmount || 0)}" oninput="updateAppCoupon(${idx}, 'minOrderAmount', Number(this.value) || 0)">
                         </div>
                         <div class="form-group">
@@ -4849,13 +4896,154 @@
                             <input type="number" class="form-control" value="${Number(cp.maxDiscount || 0)}" oninput="updateAppCoupon(${idx}, 'maxDiscount', Number(this.value) || 0)">
                         </div>
                     </div>
+
+                    <!-- Delivery & Payment Eligibility Rules -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e2e8f0;">
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;">
+                            <div style="font-size: 0.78rem; font-weight: 800; color: #0f172a; margin-bottom: 6px;">
+                                <i class="fa-solid fa-truck-fast" style="color:#e60000;"></i> Valid Delivery Options
+                            </div>
+                            <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; margin-bottom: 5px; cursor: pointer;">
+                                <input type="checkbox" ${dels.includes('HOME_DELIVERY') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedDeliveryTypes', 'HOME_DELIVERY', this)">
+                                Online Home Delivery
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
+                                <input type="checkbox" ${dels.includes('STORE_PICKUP') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedDeliveryTypes', 'STORE_PICKUP', this)">
+                                Collect at Store (15-Min Pickup)
+                            </label>
+                        </div>
+
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;">
+                            <div style="font-size: 0.78rem; font-weight: 800; color: #0f172a; margin-bottom: 6px;">
+                                <i class="fa-solid fa-indian-rupee-sign" style="color:#16a34a;"></i> Valid Payment Options
+                            </div>
+                            <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; margin-bottom: 5px; cursor: pointer;">
+                                <input type="checkbox" ${pays.includes('UPI_DIRECT') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedPaymentMethods', 'UPI_DIRECT', this)">
+                                Paid Online (UPI Apps / QR)
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
+                                <input type="checkbox" ${pays.includes('PAY_AT_STORE') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedPaymentMethods', 'PAY_AT_STORE', this)">
+                                Pay at Store Counter
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Product Scope Selector -->
+                    <div style="margin-top: 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 6px;">
+                            <span style="font-size: 0.78rem; font-weight: 800; color: #0f172a;">
+                                <i class="fa-solid fa-box-open" style="color:#2874f0;"></i> Product Applicability
+                            </span>
+                            <div style="display: inline-flex; gap: 12px; font-size: 0.78rem; font-weight: 700;">
+                                <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                    <input type="radio" name="couponScope_${idx}" ${!isProductSpecific ? 'checked' : ''} onchange="setCouponProductScope(${idx}, false)">
+                                    All Store Products
+                                </label>
+                                <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                    <input type="radio" name="couponScope_${idx}" ${isProductSpecific ? 'checked' : ''} onchange="setCouponProductScope(${idx}, true)">
+                                    Specific Product(s) Only (${pids.length})
+                                </label>
+                            </div>
+                        </div>
+
+                        ${isProductSpecific ? `
+                            <input type="text" class="form-control" placeholder="Search products to allow..." oninput="filterCouponProductList(${idx}, this.value)" style="margin-bottom: 8px; font-size: 0.8rem;">
+                            <div id="acCouponProdList-${idx}" style="max-height: 155px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px;">
+                                ${allProds.length ? allProds.map(p => {
+                                    const checked = pids.includes(String(p.id));
+                                    return `
+                                    <label class="ac-coupon-prod-opt" data-search="${escapeHtml((p.title + ' ' + (p.category || '')).toLowerCase())}" style="display:flex; align-items:center; gap:7px; padding:6px 8px; background:#fff; border:1px solid ${checked ? '#2563eb' : '#e2e8f0'}; border-radius:8px; cursor:pointer; font-size:0.75rem;">
+                                        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleCouponProductId(${idx}, '${escapeHtml(p.id)}', this.checked)" style="accent-color:#2563eb;">
+                                        <span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:${checked ? '800' : '600'};">${escapeHtml(p.title)}</span>
+                                        <strong style="color:#16a34a;">₹${Math.round(p.selling_price || 0)}</strong>
+                                    </label>
+                                    `;
+                                }).join('') : '<div style="font-size:0.76rem; color:#94a3b8;">Products loading...</div>'}
+                            </div>
+                        ` : ''}
+                    </div>
                 </div>
-            `).join('');
+                `;
+            }).join('');
         }
 
         function updateAppCoupon(idx, field, val) {
             if (!currentAppConfig.coupons[idx]) return;
             currentAppConfig.coupons[idx][field] = val;
+        }
+
+        function toggleCouponConstraint(idx, field, optionKey, inputEl) {
+            const cp = currentAppConfig.coupons[idx];
+            if (!cp) return;
+            const allOptions = field === 'allowedDeliveryTypes'
+                ? ['HOME_DELIVERY', 'STORE_PICKUP']
+                : ['UPI_DIRECT', 'PAY_AT_STORE'];
+            let active = Array.isArray(cp[field]) && cp[field].length ? [...cp[field]] : [...allOptions];
+            if (inputEl.checked) {
+                if (!active.includes(optionKey)) active.push(optionKey);
+            } else {
+                active = active.filter(k => k !== optionKey);
+            }
+            if (!active.length) {
+                inputEl.checked = true;
+                showToast('At least one option must stay enabled.');
+                return;
+            }
+            cp[field] = active.length >= allOptions.length ? [] : active;
+            const badge = document.getElementById(`acCouponRuleBadge-${idx}`);
+            if (badge) {
+                badge.innerHTML = `<i class="fa-solid fa-shield-halved" style="color:#2563eb;"></i> Rule: ${escapeHtml(formatCouponRuleSummary(cp))}`;
+            }
+        }
+
+        function setCouponProductScope(idx, specific) {
+            const cp = currentAppConfig.coupons[idx];
+            if (!cp) return;
+            cp._productScopeSpecific = Boolean(specific);
+            if (!specific) cp.productIds = [];
+            renderAppCoupons();
+        }
+
+        function toggleCouponProductId(idx, pid, checked) {
+            const cp = currentAppConfig.coupons[idx];
+            if (!cp) return;
+            cp._productScopeSpecific = true;
+            let list = Array.isArray(cp.productIds) ? [...cp.productIds] : [];
+            if (checked) {
+                if (!list.includes(pid)) list.push(pid);
+            } else {
+                list = list.filter(id => id !== pid);
+            }
+            cp.productIds = list;
+            renderAppCoupons();
+        }
+
+        function filterCouponProductList(idx, query) {
+            const box = document.getElementById(`acCouponProdList-${idx}`);
+            if (!box) return;
+            const q = String(query || '').trim().toLowerCase();
+            box.querySelectorAll('.ac-coupon-prod-opt').forEach(lbl => {
+                const hay = lbl.getAttribute('data-search') || '';
+                lbl.style.display = (!q || hay.includes(q)) ? 'flex' : 'none';
+            });
+        }
+
+        function broadcastCouponPill(idx) {
+            const cp = currentAppConfig.coupons[idx];
+            if (!cp) return;
+            const ruleNote = formatCouponRuleSummary(cp);
+            if (document.getElementById('acPillTone')) document.getElementById('acPillTone').value = 'promo';
+            if (document.getElementById('acPillTag')) document.getElementById('acPillTag').value = `CODE: ${cp.code}`;
+            if (document.getElementById('acPillTitle')) document.getElementById('acPillTitle').value = `${cp.code} — ${cp.title}`;
+            if (document.getElementById('acPillSubtitle')) document.getElementById('acPillSubtitle').value = cp.description || ruleNote;
+            if (document.getElementById('acPillCtaText')) document.getElementById('acPillCtaText').value = 'Claim Deal';
+            if (document.getElementById('acPillTarget')) {
+                const pids = Array.isArray(cp.productIds) ? cp.productIds : [];
+                document.getElementById('acPillTarget').value = pids.length === 1 ? `product:${pids[0]}` : `coupon:${cp.code}`;
+            }
+            updateLivePillPreview();
+            document.getElementById('acPillPreview')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            showToast(`Pre-filled Dynamic Pill for ${cp.code} — click "Send Live Dynamic Pill Now" to broadcast!`);
         }
 
         function addAppCouponRow() {
@@ -4868,7 +5056,10 @@
                 flatDiscount: 50,
                 percentDiscount: 0,
                 maxDiscount: 50,
-                active: true
+                active: true,
+                productIds: [],
+                allowedDeliveryTypes: [],
+                allowedPaymentMethods: []
             });
             renderAppCoupons();
         }
@@ -5051,6 +5242,15 @@
                 c.flatDiscount = Math.max(0, Number(c.flatDiscount) || 0);
                 c.percentDiscount = Math.min(100, Math.max(0, Number(c.percentDiscount) || 0));
                 c.maxDiscount = Math.max(0, Number(c.maxDiscount) || 0);
+                c.productIds = Array.isArray(c.productIds) ? c.productIds.filter(Boolean) : [];
+                c.allowedDeliveryTypes = Array.isArray(c.allowedDeliveryTypes) ? c.allowedDeliveryTypes.filter(Boolean) : [];
+                c.allowedPaymentMethods = Array.isArray(c.allowedPaymentMethods) ? c.allowedPaymentMethods.filter(Boolean) : [];
+                delete c._productScopeSpecific;
+                if (c.allowedDeliveryTypes.length === 1 && c.allowedDeliveryTypes[0] === 'HOME_DELIVERY'
+                    && c.allowedPaymentMethods.length === 1 && c.allowedPaymentMethods[0] === 'PAY_AT_STORE') {
+                    alert(`Coupon "${code}" allows ONLY Home Delivery + Pay at Store, which cannot be combined (Pay at Store is for Store Pickup). Enable Store Pickup or Paid Online (UPI).`);
+                    return;
+                }
             }
 
             if (!(await ensureValidAuth())) return;

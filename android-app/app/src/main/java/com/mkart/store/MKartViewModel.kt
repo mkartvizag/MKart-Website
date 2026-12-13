@@ -458,8 +458,11 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyCoupon(code: String) {
         val coupons = _uiState.value.appConfig.coupons
-        val summary = StoreEngine.calculateCartSummary(_uiState.value.cartItems, availableCoupons = coupons)
-        val eval = StoreEngine.evaluateCoupon(code, summary.totalSelling, coupons)
+        val eval = StoreEngine.evaluateCoupon(
+            codeInput = code,
+            items = _uiState.value.cartItems,
+            availableCoupons = coupons
+        )
         if (eval.isValid) {
             _uiState.update { it.copy(appliedCouponCode = eval.code) }
         }

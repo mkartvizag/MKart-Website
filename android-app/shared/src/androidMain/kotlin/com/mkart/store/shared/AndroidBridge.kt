@@ -196,8 +196,9 @@ class AndroidStoreRepository : StoreRepository {
     override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = StoreJsonCodec.buildOrderPayloadJson(order)
+            val rpcPayload = StoreJsonCodec.buildOrderRpcPayloadJson(order)
             // Prefer secure server RPC; fallback to direct table if RPC not yet deployed
-            val rpcBody = """{"p_order":$payload}"""
+            val rpcBody = """{"p_order":$rpcPayload}"""
             val rpcReq = Request.Builder()
                 .url("${StoreConfig.SUPABASE_URL}/rest/v1/rpc/place_mkart_order")
                 .post(rpcBody.toRequestBody(jsonMedia))

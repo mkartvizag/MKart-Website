@@ -193,12 +193,18 @@ struct CartView: View {
                                             viewModel.applyCoupon(offer.code)
                                         } label: {
                                             VStack(alignment: .leading, spacing: 2) {
+                                                let ruleHint = StoreEngine.shared.couponRestrictionSummary(offer: offer)
                                                 Text(offer.code)
                                                     .font(.system(size: 11, weight: .heavy))
                                                     .foregroundColor(.mkartRed)
                                                 Text(offer.title)
                                                     .font(.system(size: 10, weight: .semibold))
                                                     .foregroundColor(.mkartDark)
+                                                if !ruleHint.isEmpty {
+                                                    Text(ruleHint)
+                                                        .font(.system(size: 9, weight: .medium))
+                                                        .foregroundColor(.mkartMuted)
+                                                }
                                             }
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)

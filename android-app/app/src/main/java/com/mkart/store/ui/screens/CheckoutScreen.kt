@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Storefront
@@ -102,15 +103,24 @@ fun CheckoutScreen(
     storeAddress: String = StoreConfig.STORE_ADDRESS,
     modifier: Modifier = Modifier
 ) {
-    val summary = remember(items, appliedCouponCode, availableCoupons) {
-        StoreEngine.calculateCartSummary(items, appliedCouponCode, availableCoupons)
-    }
     var step by remember { mutableIntStateOf(1) }
     var deliveryType by remember { mutableStateOf(DeliveryType.HOME_DELIVERY) }
     var paymentMethod by remember {
         mutableStateOf(
             if (deliveryType == DeliveryType.STORE_PICKUP) PaymentMethod.PAY_AT_STORE
             else PaymentMethod.UPI_DIRECT
+        )
+    }
+    var checkoutCouponCode by remember(appliedCouponCode) { mutableStateOf(appliedCouponCode) }
+    var checkoutCouponInput by remember(appliedCouponCode) { mutableStateOf(appliedCouponCode) }
+    val activeCoupons = remember(availableCoupons) { availableCoupons.filter { it.active } }
+    val summary = remember(items, checkoutCouponCode, availableCoupons, deliveryType, paymentMethod, step) {
+        StoreEngine.calculateCartSummary(
+            items = items,
+            couponCode = checkoutCouponCode,
+            availableCoupons = availableCoupons,
+            deliveryType = deliveryType,
+            paymentMethod = if (step == 1) null else paymentMethod
         )
     }
 
@@ -552,6 +562,88 @@ fun CheckoutScreen(
                                         color = MKartRed
                                     )
                                 }
+
+                                if (activeCoupons.isNotEmpty() || checkoutCouponCode.isNotBlank()) {
+                                    HorizontalDivider(color = MKartBorder)
+                                    if (activeCoupons.isNotEmpty()) {
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            items(activeCoupons, key = { it.code }) { offer ->
+                                                val isApplied = summary.couponCode.equals(offer.code, ignoreCase = true)
+                                                val ruleHint = StoreEngine.couponRestrictionSummary(offer)
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .clickable {
+                                                            checkoutCouponCode = if (checkoutCouponCode.equals(offer.code, ignoreCase = true)) "" else offer.code
+                                                            checkoutCouponInput = checkoutCouponCode
+                                                            paymentLaunched = false
+                                                        },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = if (isApplied) MKartGreenBg else MKartBg,
+                                                    border = BorderStroke(1.dp, if (isApplied) MKartGreen else MKartBorder)
+                                                ) {
+                                                    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+                                                        Text(
+                                                            text = "${offer.code} • ${offer.title}",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (isApplied) MKartGreen else MKartDark
+                                                        )
+                                                        if (ruleHint.isNotBlank()) {
+                                                            Text(
+                                                                text = ruleHint,
+                                                                fontSize = 9.sp,
+                                                                color = MKartMuted
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = checkoutCouponInput,
+                                            onValueChange = { checkoutCouponInput = it.uppercase() },
+                                            placeholder = { Text("Coupon code", fontSize = 12.sp) },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                checkoutCouponCode = checkoutCouponInput.trim().uppercase()
+                                                paymentLaunched = false
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = MKartDark),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("Apply", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        if (checkoutCouponCode.isNotBlank()) {
+                                            IconButton(
+                                                onClick = {
+                                                    checkoutCouponCode = ""
+                                                    checkoutCouponInput = ""
+                                                    paymentLaunched = false
+                                                },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Close, contentDescription = "Clear coupon", tint = MKartMuted, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                    if (checkoutCouponCode.isNotBlank() && summary.couponMessage.isNotBlank()) {
+                                        Text(
+                                            text = summary.couponMessage,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (summary.couponDiscount > 0) MKartGreen else MKartRed
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -826,7 +918,8 @@ fun CheckoutScreen(
                                                                     orderStatus = "Order Placed",
                                                                     customerName = fullName.trim(),
                                                                     customerPhone = phone.trim(),
-                                                                    formattedAddress = formattedAddr
+                                                                    formattedAddress = formattedAddr,
+                                                                    couponCode = summary.couponCode
                                                                 )
                                                                 onPlaceOrder(newOrder)
                                                                 confirmedOrder = newOrder
@@ -922,7 +1015,8 @@ fun CheckoutScreen(
                                                 orderStatus = "Order Placed",
                                                 customerName = fullName.trim(),
                                                 customerPhone = phone.trim(),
-                                                formattedAddress = formattedAddr
+                                                formattedAddress = formattedAddr,
+                                                couponCode = summary.couponCode
                                             )
                                             onPlaceOrder(newOrder)
                                             confirmedOrder = newOrder

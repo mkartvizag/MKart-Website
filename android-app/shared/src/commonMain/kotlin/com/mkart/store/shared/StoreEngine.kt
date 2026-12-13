@@ -97,10 +97,56 @@ object StoreEngine {
         }
     }
 
+    fun couponRestrictionSummary(offer: CouponOffer): String {
+        val parts = mutableListOf<String>()
+        if (offer.productIds.isNotEmpty()) {
+            parts += if (offer.productIds.size == 1) "Selected Product" else "${offer.productIds.size} Selected Products"
+        }
+        if (offer.allowedDeliveryTypes.isNotEmpty()) {
+            val delLabels = offer.allowedDeliveryTypes.mapNotNull { raw ->
+                when (raw.uppercase()) {
+                    "HOME_DELIVERY" -> "Online Home Delivery"
+                    "STORE_PICKUP" -> "Collect at Store"
+                    else -> null
+                }
+            }
+            if (delLabels.isNotEmpty()) parts += delLabels.joinToString(" / ")
+        }
+        if (offer.allowedPaymentMethods.isNotEmpty()) {
+            val payLabels = offer.allowedPaymentMethods.mapNotNull { raw ->
+                when (raw.uppercase()) {
+                    "UPI_DIRECT" -> "Paid Online (UPI)"
+                    "PAY_AT_STORE" -> "Pay at Store"
+                    else -> null
+                }
+            }
+            if (payLabels.isNotEmpty()) parts += payLabels.joinToString(" / ")
+        }
+        return parts.joinToString(" • ")
+    }
+
     fun evaluateCoupon(
         codeInput: String,
         subtotalSelling: Double,
         availableCoupons: List<CouponOffer> = StoreConfig.COUPONS
+    ): CouponEvaluation {
+        return evaluateCoupon(
+            codeInput = codeInput,
+            items = emptyList(),
+            availableCoupons = availableCoupons,
+            deliveryType = null,
+            paymentMethod = null,
+            subtotalSellingOverride = subtotalSelling
+        )
+    }
+
+    fun evaluateCoupon(
+        codeInput: String,
+        items: List<CartItem>,
+        availableCoupons: List<CouponOffer> = StoreConfig.COUPONS,
+        deliveryType: DeliveryType? = null,
+        paymentMethod: PaymentMethod? = null,
+        subtotalSellingOverride: Double? = null
     ): CouponEvaluation {
         val code = codeInput.trim().uppercase()
         if (code.isBlank()) {
@@ -109,18 +155,72 @@ object StoreEngine {
         val offer = availableCoupons.firstOrNull { it.active && it.code.equals(code, ignoreCase = true) }
             ?: return CouponEvaluation(false, code, 0.0, "Invalid coupon code \"$code\".")
 
-        if (subtotalSelling < offer.minOrderAmount) {
-            val need = (offer.minOrderAmount - subtotalSelling).roundToInt()
+        val hasProductScope = offer.productIds.isNotEmpty()
+        val matchingItems = if (hasProductScope && items.isNotEmpty()) {
+            val allowedSet = offer.productIds.toSet()
+            items.filter { allowedSet.contains(it.productId) }
+        } else {
+            items
+        }
+
+        if (hasProductScope && items.isNotEmpty() && matchingItems.isEmpty()) {
             return CouponEvaluation(
                 isValid = false,
                 code = offer.code,
                 discountAmount = 0.0,
-                message = "Add ₹$need more to unlock ${offer.code}."
+                message = "${offer.code} is valid only on specific eligible product(s)."
             )
         }
 
+        val eligibleSubtotal = if (matchingItems.isNotEmpty()) {
+            matchingItems.fold(0.0) { acc, item -> acc + item.sellingPrice * item.quantity }
+        } else {
+            subtotalSellingOverride ?: 0.0
+        }
+
+        if (eligibleSubtotal < offer.minOrderAmount) {
+            val need = (offer.minOrderAmount - eligibleSubtotal).roundToInt()
+            val scopeText = if (hasProductScope) " of eligible product(s)" else ""
+            return CouponEvaluation(
+                isValid = false,
+                code = offer.code,
+                discountAmount = 0.0,
+                message = "Add ₹$need more$scopeText to unlock ${offer.code}."
+            )
+        }
+
+        if (deliveryType != null && offer.allowedDeliveryTypes.isNotEmpty()) {
+            val ok = offer.allowedDeliveryTypes.any { it.equals(deliveryType.name, ignoreCase = true) }
+            if (!ok) {
+                val allowedText = offer.allowedDeliveryTypes.joinToString(" or ") {
+                    if (it.equals("STORE_PICKUP", ignoreCase = true)) "Collect at Store (15 Mins)" else "Online Home Delivery"
+                }
+                return CouponEvaluation(
+                    isValid = false,
+                    code = offer.code,
+                    discountAmount = 0.0,
+                    message = "${offer.code} is valid only for $allowedText."
+                )
+            }
+        }
+
+        if (paymentMethod != null && offer.allowedPaymentMethods.isNotEmpty()) {
+            val ok = offer.allowedPaymentMethods.any { it.equals(paymentMethod.name, ignoreCase = true) }
+            if (!ok) {
+                val allowedText = offer.allowedPaymentMethods.joinToString(" or ") {
+                    if (it.equals("UPI_DIRECT", ignoreCase = true)) "Paid Online (UPI)" else "Pay at Store Counter"
+                }
+                return CouponEvaluation(
+                    isValid = false,
+                    code = offer.code,
+                    discountAmount = 0.0,
+                    message = "${offer.code} is valid only for $allowedText."
+                )
+            }
+        }
+
         val rawDiscount = if (offer.percentDiscount > 0) {
-            (subtotalSelling * offer.percentDiscount) / 100.0
+            (eligibleSubtotal * offer.percentDiscount) / 100.0
         } else {
             offer.flatDiscount
         }
@@ -129,19 +229,33 @@ object StoreEngine {
         } else {
             rawDiscount
         }
-        val discount = cappedDiscount.coerceAtMost(subtotalSelling)
+        val discount = cappedDiscount.coerceAtMost(eligibleSubtotal)
+        val pendingRules = mutableListOf<String>()
+        if (deliveryType == null && offer.allowedDeliveryTypes.isNotEmpty()) {
+            pendingRules += offer.allowedDeliveryTypes.joinToString("/") {
+                if (it.equals("STORE_PICKUP", ignoreCase = true)) "Collect at Store" else "Home Delivery"
+            }
+        }
+        if (paymentMethod == null && offer.allowedPaymentMethods.isNotEmpty()) {
+            pendingRules += offer.allowedPaymentMethods.joinToString("/") {
+                if (it.equals("UPI_DIRECT", ignoreCase = true)) "Pay Online (UPI)" else "Pay at Store"
+            }
+        }
+        val suffix = if (pendingRules.isNotEmpty()) " (${pendingRules.joinToString(" • ")} only)" else ""
         return CouponEvaluation(
             isValid = true,
             code = offer.code,
             discountAmount = discount,
-            message = "${offer.code} applied! You save ₹${discount.roundToInt()}."
+            message = "${offer.code} applied! You save ₹${discount.roundToInt()}$suffix."
         )
     }
 
     fun calculateCartSummary(
         items: List<CartItem>,
         couponCode: String = "",
-        availableCoupons: List<CouponOffer> = StoreConfig.COUPONS
+        availableCoupons: List<CouponOffer> = StoreConfig.COUPONS,
+        deliveryType: DeliveryType? = null,
+        paymentMethod: PaymentMethod? = null
     ): CartSummary {
         val totalItems = items.fold(0) { acc, item -> acc + item.quantity }
         val totalMrp = items.fold(0.0) { acc, item ->
@@ -151,7 +265,7 @@ object StoreEngine {
         val totalSelling = items.fold(0.0) { acc, item -> acc + item.sellingPrice * item.quantity }
         val totalDiscount = (totalMrp - totalSelling).coerceAtLeast(0.0)
         val couponEval = if (couponCode.isNotBlank() && totalSelling > 0.0) {
-            evaluateCoupon(couponCode, totalSelling, availableCoupons)
+            evaluateCoupon(couponCode, items, availableCoupons, deliveryType, paymentMethod)
         } else {
             CouponEvaluation(false, "", 0.0, "")
         }
@@ -167,7 +281,8 @@ object StoreEngine {
             couponCode = if (couponEval.isValid) couponEval.code else "",
             couponDiscount = couponDiscount,
             deliveryFee = deliveryFee,
-            finalPayable = finalPayable
+            finalPayable = finalPayable,
+            couponMessage = couponEval.message
         )
     }
 

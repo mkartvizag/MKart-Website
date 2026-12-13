@@ -275,7 +275,10 @@ data class CouponOffer(
     val flatDiscount: Double,
     val percentDiscount: Int,
     val maxDiscount: Double,
-    val active: Boolean = true
+    val active: Boolean = true,
+    val productIds: List<String> = emptyList(),
+    val allowedDeliveryTypes: List<String> = emptyList(),
+    val allowedPaymentMethods: List<String> = emptyList()
 )
 
 @Serializable

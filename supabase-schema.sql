@@ -333,7 +333,7 @@ $$;
 REVOKE ALL ON FUNCTION public.get_orders_by_phone(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_orders_by_phone(TEXT) TO anon, authenticated;
 
--- Server-validated customer order placement (checks stock & rejects COD)
+-- Server-validated customer order placement (checks stock, rejects COD, enforces coupon rules)
 CREATE OR REPLACE FUNCTION public.place_mkart_order(p_order JSONB)
 RETURNS public.orders
 LANGUAGE plpgsql
@@ -352,8 +352,21 @@ DECLARE
     v_item JSONB;
     v_prod public.products%ROWTYPE;
     v_qty INTEGER;
+    v_line_subtotal NUMERIC := 0;
     v_server_subtotal NUMERIC := 0;
+    v_eligible_subtotal NUMERIC := 0;
     v_client_total NUMERIC;
+    v_coupon_code TEXT;
+    v_cfg JSONB;
+    v_coupon JSONB := NULL;
+    v_prod_ids JSONB := '[]'::jsonb;
+    v_allowed_dels JSONB := '[]'::jsonb;
+    v_allowed_pays JSONB := '[]'::jsonb;
+    v_min_amt NUMERIC := 0;
+    v_flat_disc NUMERIC := 0;
+    v_pct_disc NUMERIC := 0;
+    v_max_disc NUMERIC := 0;
+    v_coupon_discount NUMERIC := 0;
     v_final_total NUMERIC;
     v_inserted public.orders%ROWTYPE;
 BEGIN
@@ -364,6 +377,7 @@ BEGIN
     v_pay_method := trim(COALESCE(p_order ->> 'payment_method', 'UPI_DIRECT'));
     v_address := trim(COALESCE(p_order ->> 'address_text', ''));
     v_items := COALESCE(p_order -> 'items_json', '[]'::jsonb);
+    v_coupon_code := upper(trim(COALESCE(p_order ->> 'coupon_code', '')));
 
     IF v_order_id IS NULL OR length(v_name) = 0 OR length(v_phone) <> 10 OR length(v_address) = 0 THEN
         RAISE EXCEPTION 'Invalid customer or address details';
@@ -373,8 +387,37 @@ BEGIN
         RAISE EXCEPTION 'Cash on Delivery is currently unavailable';
     END IF;
 
+    IF v_pay_method = 'PAY_AT_STORE' AND v_delivery <> 'STORE_PICKUP' THEN
+        RAISE EXCEPTION 'Pay at Store requires Store Pickup fulfillment';
+    END IF;
+
     IF jsonb_typeof(v_items) <> 'array' OR jsonb_array_length(v_items) = 0 THEN
         RAISE EXCEPTION 'Order must contain at least one item';
+    END IF;
+
+    IF v_coupon_code <> '' THEN
+        SELECT config_json INTO v_cfg FROM public.app_config WHERE id = 'mobile_store_config' LIMIT 1;
+        IF FOUND AND jsonb_typeof(v_cfg -> 'coupons') = 'array' THEN
+            SELECT elem INTO v_coupon
+            FROM jsonb_array_elements(v_cfg -> 'coupons') AS elem
+            WHERE upper(COALESCE(elem ->> 'code', '')) = v_coupon_code
+              AND COALESCE((elem ->> 'active')::BOOLEAN, true)
+            LIMIT 1;
+        END IF;
+
+        IF v_coupon IS NOT NULL THEN
+            v_allowed_dels := COALESCE(v_coupon -> 'allowedDeliveryTypes', '[]'::jsonb);
+            IF jsonb_typeof(v_allowed_dels) = 'array' AND jsonb_array_length(v_allowed_dels) > 0 AND NOT (v_allowed_dels ? v_delivery) THEN
+                RAISE EXCEPTION 'Coupon % is not valid for %', v_coupon_code, v_delivery;
+            END IF;
+
+            v_allowed_pays := COALESCE(v_coupon -> 'allowedPaymentMethods', '[]'::jsonb);
+            IF jsonb_typeof(v_allowed_pays) = 'array' AND jsonb_array_length(v_allowed_pays) > 0 AND NOT (v_allowed_pays ? v_pay_method) THEN
+                RAISE EXCEPTION 'Coupon % is not valid for %', v_coupon_code, v_pay_method;
+            END IF;
+
+            v_prod_ids := COALESCE(v_coupon -> 'productIds', '[]'::jsonb);
+        END IF;
     END IF;
 
     FOR v_item IN SELECT value FROM jsonb_array_elements(v_items)
@@ -385,15 +428,41 @@ BEGIN
             IF v_prod.stock_status = 'out_of_stock' THEN
                 RAISE EXCEPTION 'Product % is out of stock', v_prod.title;
             END IF;
-            v_server_subtotal := v_server_subtotal + (v_prod.selling_price * v_qty);
+            v_line_subtotal := v_prod.selling_price * v_qty;
         ELSE
-            v_server_subtotal := v_server_subtotal + (GREATEST(0, COALESCE((v_item ->> 'unitPrice')::NUMERIC, 0)) * v_qty);
+            v_line_subtotal := GREATEST(0, COALESCE((v_item ->> 'unitPrice')::NUMERIC, 0)) * v_qty;
+        END IF;
+        v_server_subtotal := v_server_subtotal + v_line_subtotal;
+
+        IF v_coupon IS NOT NULL THEN
+            IF jsonb_typeof(v_prod_ids) <> 'array' OR jsonb_array_length(v_prod_ids) = 0 OR (v_prod_ids ? COALESCE(v_item ->> 'productId', '')) THEN
+                v_eligible_subtotal := v_eligible_subtotal + v_line_subtotal;
+            END IF;
         END IF;
     END LOOP;
 
     v_client_total := GREATEST(0, COALESCE((p_order ->> 'total_amount')::NUMERIC, v_server_subtotal));
-    -- Prevent negative/below-floor tampering (max coupon discount bounded at Rs 200 or 25%)
-    v_final_total := GREATEST(ROUND(LEAST(v_server_subtotal, GREATEST(v_client_total, v_server_subtotal - GREATEST(200, v_server_subtotal * 0.25)))), 1);
+
+    IF v_coupon IS NOT NULL THEN
+        v_min_amt := COALESCE((v_coupon ->> 'minOrderAmount')::NUMERIC, 0);
+        IF v_eligible_subtotal <= 0 OR v_eligible_subtotal < v_min_amt THEN
+            RAISE EXCEPTION 'Coupon % minimum eligible order amount not met', v_coupon_code;
+        END IF;
+        v_flat_disc := GREATEST(0, COALESCE((v_coupon ->> 'flatDiscount')::NUMERIC, 0));
+        v_pct_disc := GREATEST(0, LEAST(100, COALESCE((v_coupon ->> 'percentDiscount')::NUMERIC, 0)));
+        v_max_disc := GREATEST(0, COALESCE((v_coupon ->> 'maxDiscount')::NUMERIC, 0));
+        v_coupon_discount := CASE WHEN v_pct_disc > 0 THEN (v_eligible_subtotal * v_pct_disc) / 100.0 ELSE v_flat_disc END;
+        IF v_max_disc > 0 THEN
+            v_coupon_discount := LEAST(v_coupon_discount, v_max_disc);
+        END IF;
+        v_coupon_discount := LEAST(v_coupon_discount, v_eligible_subtotal);
+        v_final_total := GREATEST(ROUND(v_server_subtotal - v_coupon_discount), 1);
+    ELSIF v_coupon_code <> '' THEN
+        RAISE EXCEPTION 'Coupon % is invalid or inactive', v_coupon_code;
+    ELSE
+        -- Backward-compatible guard for older v2.0.1 app builds without coupon_code field
+        v_final_total := GREATEST(ROUND(LEAST(v_server_subtotal, GREATEST(v_client_total, v_server_subtotal - GREATEST(200, v_server_subtotal * 0.25)))), 1);
+    END IF;
 
     v_pay_status := CASE
         WHEN v_pay_method = 'PAY_AT_STORE' THEN 'Pay at Store (Reserved)'
