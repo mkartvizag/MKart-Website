@@ -75,14 +75,22 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
 
     override fun openUpiApp(upiUri: String): Boolean {
         return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+            val baseIntent = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+            val chooser = Intent.createChooser(baseIntent, "Pay with UPI App")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            context.startActivity(chooser)
             true
         } catch (_: ActivityNotFoundException) {
             false
         } catch (_: Exception) {
-            false
+            try {
+                val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(upiUri))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(fallback)
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 

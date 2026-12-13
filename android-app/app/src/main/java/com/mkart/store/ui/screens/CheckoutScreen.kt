@@ -114,6 +114,9 @@ fun CheckoutScreen(
         )
     }
 
+    val activeUpiId = merchantUpiId.ifBlank { StoreConfig.DEFAULT_MERCHANT_UPI_ID }
+    val activeMerchantCode = merchantCode.ifBlank { StoreConfig.DEFAULT_MERCHANT_CODE }
+
     val firstAddr = savedAddresses.firstOrNull()
     var fullName by remember { mutableStateOf(firstAddr?.fullName ?: "") }
     var phone by remember { mutableStateOf(firstAddr?.phone ?: "") }
@@ -123,8 +126,7 @@ fun CheckoutScreen(
     var city by remember { mutableStateOf(firstAddr?.city ?: "Visakhapatnam") }
     var pincode by remember { mutableStateOf(firstAddr?.pincode ?: StoreConfig.DEFAULT_PINCODE) }
     var saveThisAddress by remember { mutableStateOf(true) }
-    var utrRef by remember { mutableStateOf("") }
-    var upiPaymentCompleted by remember { mutableStateOf(false) }
+    var paymentLaunched by remember { mutableStateOf(false) }
     var confirmedOrder by remember { mutableStateOf<StoreOrder?>(null) }
     val pendingOrderId = remember { StoreEngine.generateOrderId() }
 
@@ -631,167 +633,303 @@ fun CheckoutScreen(
 
                                 if (paymentMethod == PaymentMethod.UPI_DIRECT) {
                                     val clipboardManager = LocalClipboardManager.current
-                                    if (merchantUpiId.isNotBlank()) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                upiPaymentCompleted = true
-                                                val uri = StoreEngine.buildUpiPayUri(
-                                                    upiId = merchantUpiId,
-                                                    merchantCode = merchantCode,
-                                                    orderId = pendingOrderId,
-                                                    amount = summary.finalPayable
-                                                )
-                                                if (!onLaunchUpiApp(uri)) {
-                                                    onMessage("No UPI app detected. Pay to $merchantUpiId or switch to Pay at Store.")
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            border = BorderStroke(1.dp, FlipkartBlue)
-                                        ) {
-                                            Text(
-                                                text = "Pay ₹${summary.finalPayable.roundToInt()} via GPay / PhonePe / Paytm",
-                                                color = FlipkartBlue,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                clipboardManager.setText(AnnotatedString(merchantUpiId))
-                                                upiPaymentCompleted = true
-                                                onMessage("Copied UPI ID: $merchantUpiId")
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Text(
-                                                text = "Copy SmartHub Vyapar UPI ID ($merchantUpiId)",
-                                                fontSize = 12.sp,
-                                                color = MKartDark,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    } else {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = BlueTintBg,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                text = "Instant UPI QR / payment link will be sent to your WhatsApp right after order confirmation.",
-                                                fontSize = 12.sp,
-                                                color = MKartDark,
-                                                modifier = Modifier.padding(10.dp)
-                                            )
-                                        }
-                                    }
+                                    val upiUri = StoreEngine.buildUpiPayUri(
+                                        upiId = activeUpiId,
+                                        merchantCode = activeMerchantCode,
+                                        orderId = pendingOrderId,
+                                        amount = summary.finalPayable
+                                    )
 
-                                    if (!upiPaymentCompleted && utrRef.isBlank()) {
-                                        Button(
-                                            onClick = { upiPaymentCompleted = true },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
-                                        ) {
-                                            Text(
-                                                text = "I Have Completed Payment → Enter UTR",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = "Payment Completed? Enter 12-Digit UTR Number",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MKartGreen
-                                        )
-                                        OutlinedTextField(
-                                            value = utrRef,
-                                            onValueChange = { utrRef = it },
-                                            label = { Text("12-digit UPI Transaction Ref / UTR") },
-                                            singleLine = true,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            deliveryType = DeliveryType.STORE_PICKUP
-                                            paymentMethod = PaymentMethod.PAY_AT_STORE
-                                            upiPaymentCompleted = false
-                                            utrRef = ""
-                                            onMessage("Switched to Pay at Gajuwaka Store (COD unavailable)")
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = BlueTintBg,
+                                        border = BorderStroke(1.dp, FlipkartBlue.copy(alpha = 0.25f)),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = "Payment failed? Switch to Pay at Store (Pickup)",
-                                            fontSize = 12.sp,
-                                            color = MKartDark,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "HDFC SmartHub Vyapar UPI",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MKartDark
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(20.dp),
+                                                    color = MKartGreenBg
+                                                ) {
+                                                    Text(
+                                                        text = "VERIFIED MERCHANT",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = MKartGreen,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
 
-                                Button(
-                                    onClick = {
-                                        val formattedAddr = if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                            "Pickup at ${storeAddress.ifBlank { StoreConfig.STORE_ADDRESS }}"
-                                        } else {
-                                            val lm = if (landmark.isNotBlank()) " ($landmark)" else ""
-                                            "$addressLine$lm, $area, $city - $pincode"
-                                        }
-                                        val paymentStatus = when (paymentMethod) {
-                                            PaymentMethod.CASH_ON_DELIVERY -> "Cash on Delivery"
-                                            PaymentMethod.PAY_AT_STORE -> "Pay at Store (Reserved)"
-                                            PaymentMethod.UPI_DIRECT -> {
-                                                if (utrRef.isNotBlank()) "Paid via UPI (Pending Verification)"
-                                                else "UPI Selected (Verify on WhatsApp)"
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color.White,
+                                                border = BorderStroke(1.dp, MKartBorder),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "Store UPI ID",
+                                                            fontSize = 10.sp,
+                                                            color = MKartMuted
+                                                        )
+                                                        Text(
+                                                            text = activeUpiId,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MKartDark,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            clipboardManager.setText(AnnotatedString(activeUpiId))
+                                                            onMessage("Copied UPI ID: $activeUpiId")
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Copy ID",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = FlipkartBlue
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                                        "Store Pickup: Pay via UPI below, then show your payment screenshot at our Gajuwaka store counter to collect your order."
+                                                    } else {
+                                                        "Online Delivery: Complete UPI payment below. Our backend team will confirm your payment within 2 hours and place your order."
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    color = MKartDark,
+                                                    lineHeight = 15.sp,
+                                                    modifier = Modifier.padding(10.dp)
+                                                )
+                                            }
+
+                                            if (!paymentLaunched) {
+                                                Button(
+                                                    onClick = {
+                                                        paymentLaunched = true
+                                                        if (!onLaunchUpiApp(upiUri)) {
+                                                            onMessage("Could not launch UPI app directly — Copy UPI ID ($activeUpiId), pay, then tap Payment Done.")
+                                                        }
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(50.dp),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
+                                                ) {
+                                                    Text(
+                                                        text = "Pay Now • ${StoreEngine.formatPrice(summary.finalPayable)}",
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "Opens GPay, PhonePe, Paytm or BHIM with exact amount",
+                                                    fontSize = 11.sp,
+                                                    color = MKartMuted
+                                                )
+                                            } else {
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MKartGreenBg,
+                                                    border = BorderStroke(1.dp, MKartGreen.copy(alpha = 0.4f)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Completed payment in your UPI app?",
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MKartGreen
+                                                        )
+                                                        Button(
+                                                            onClick = {
+                                                                val formattedAddr = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                                                    "Pickup at ${storeAddress.ifBlank { StoreConfig.STORE_ADDRESS }}"
+                                                                } else {
+                                                                    val lm = if (landmark.isNotBlank()) " ($landmark)" else ""
+                                                                    "$addressLine$lm, $area, $city - $pincode"
+                                                                }
+                                                                val paymentStatus = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                                                    "UPI Paid (Show Screenshot at Store)"
+                                                                } else {
+                                                                    "UPI Paid (Verification Within 2 Hrs)"
+                                                                }
+                                                                val timestamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                                                                    .format(Date())
+
+                                                                val newOrder = StoreOrder(
+                                                                    orderId = pendingOrderId,
+                                                                    createdAtDisplay = timestamp,
+                                                                    items = items.map {
+                                                                        OrderItemSnapshot(
+                                                                            productId = it.productId,
+                                                                            title = it.title,
+                                                                            image = it.image,
+                                                                            unitPrice = it.sellingPrice,
+                                                                            quantity = it.quantity
+                                                                        )
+                                                                    },
+                                                                    totalAmount = summary.finalPayable,
+                                                                    deliveryType = deliveryType,
+                                                                    paymentMethod = PaymentMethod.UPI_DIRECT,
+                                                                    paymentStatus = paymentStatus,
+                                                                    utrRef = "",
+                                                                    orderStatus = "Order Placed",
+                                                                    customerName = fullName.trim(),
+                                                                    customerPhone = phone.trim(),
+                                                                    formattedAddress = formattedAddr
+                                                                )
+                                                                onPlaceOrder(newOrder)
+                                                                confirmedOrder = newOrder
+                                                                step = 3
+                                                            },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(50.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
+                                                        ) {
+                                                            Text(
+                                                                text = "✓ Payment Done",
+                                                                fontSize = 15.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = Color.White
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            if (!onLaunchUpiApp(upiUri)) {
+                                                                onMessage("Could not launch UPI app. Pay to $activeUpiId.")
+                                                            }
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Retry Pay Now",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = FlipkartBlue
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            deliveryType = DeliveryType.STORE_PICKUP
+                                                            paymentMethod = PaymentMethod.PAY_AT_STORE
+                                                            paymentLaunched = false
+                                                            onMessage("Switched to Pay at Gajuwaka Store (Pickup)")
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(10.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Pay at Store",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MKartDark
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
-                                        val timestamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
-                                            .format(Date())
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            val formattedAddr = if (deliveryType == DeliveryType.STORE_PICKUP) {
+                                                "Pickup at ${storeAddress.ifBlank { StoreConfig.STORE_ADDRESS }}"
+                                            } else {
+                                                val lm = if (landmark.isNotBlank()) " ($landmark)" else ""
+                                                "$addressLine$lm, $area, $city - $pincode"
+                                            }
+                                            val paymentStatus = "Pay at Store (Reserved)"
+                                            val timestamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
+                                                .format(Date())
 
-                                        val newOrder = StoreOrder(
-                                            orderId = pendingOrderId,
-                                            createdAtDisplay = timestamp,
-                                            items = items.map {
-                                                OrderItemSnapshot(
-                                                    productId = it.productId,
-                                                    title = it.title,
-                                                    image = it.image,
-                                                    unitPrice = it.sellingPrice,
-                                                    quantity = it.quantity
-                                                )
-                                            },
-                                            totalAmount = summary.finalPayable,
-                                            deliveryType = deliveryType,
-                                            paymentMethod = paymentMethod,
-                                            paymentStatus = paymentStatus,
-                                            utrRef = utrRef.trim(),
-                                            orderStatus = "Order Placed",
-                                            customerName = fullName.trim(),
-                                            customerPhone = phone.trim(),
-                                            formattedAddress = formattedAddr
+                                            val newOrder = StoreOrder(
+                                                orderId = pendingOrderId,
+                                                createdAtDisplay = timestamp,
+                                                items = items.map {
+                                                    OrderItemSnapshot(
+                                                        productId = it.productId,
+                                                        title = it.title,
+                                                        image = it.image,
+                                                        unitPrice = it.sellingPrice,
+                                                        quantity = it.quantity
+                                                    )
+                                                },
+                                                totalAmount = summary.finalPayable,
+                                                deliveryType = deliveryType,
+                                                paymentMethod = PaymentMethod.PAY_AT_STORE,
+                                                paymentStatus = paymentStatus,
+                                                utrRef = "",
+                                                orderStatus = "Order Placed",
+                                                customerName = fullName.trim(),
+                                                customerPhone = phone.trim(),
+                                                formattedAddress = formattedAddr
+                                            )
+                                            onPlaceOrder(newOrder)
+                                            confirmedOrder = newOrder
+                                            step = 3
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
+                                    ) {
+                                        Text(
+                                            text = "Reserve Order — Pay at Store (${StoreEngine.formatPrice(summary.finalPayable)})",
+                                            fontWeight = FontWeight.ExtraBold
                                         )
-                                        onPlaceOrder(newOrder)
-                                        confirmedOrder = newOrder
-                                        step = 3
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
-                                ) {
-                                    Text(
-                                        text = "Confirm Order (${StoreEngine.formatPrice(summary.finalPayable)})",
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -828,19 +966,67 @@ fun CheckoutScreen(
                                     }
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = "Order Placed Successfully!",
+                                        text = "Thank You for Your Purchase!",
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MKartDark
                                     )
                                     Text(
-                                        text = "Order ID: ${placed.orderId}",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        text = "Your Order ID is ${placed.orderId}",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
                                         color = FlipkartBlue,
                                         modifier = Modifier.padding(top = 4.dp)
                                     )
-                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreenBg else BlueTintBg,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (placed.deliveryType == DeliveryType.STORE_PICKUP) {
+                                                MKartGreen.copy(alpha = 0.35f)
+                                            } else {
+                                                FlipkartBlue.copy(alpha = 0.3f)
+                                            }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (placed.deliveryType == DeliveryType.STORE_PICKUP) {
+                                                    if (placed.paymentMethod == PaymentMethod.UPI_DIRECT) {
+                                                        "Store Pickup Instructions"
+                                                    } else {
+                                                        "Store Pickup Reserved"
+                                                    }
+                                                } else {
+                                                    "Payment Confirmation Within 2 Hours"
+                                                },
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreen else FlipkartBlue
+                                            )
+                                            Text(
+                                                text = when {
+                                                    placed.deliveryType == DeliveryType.STORE_PICKUP &&
+                                                        placed.paymentMethod == PaymentMethod.UPI_DIRECT ->
+                                                        "Please show your UPI payment screenshot at our Old Gajuwaka store counter and collect your order."
+                                                    placed.deliveryType == DeliveryType.STORE_PICKUP ->
+                                                        "Visit our Old Gajuwaka store counter, complete payment, and collect your order."
+                                                    else ->
+                                                        "Your payment will be confirmed by our backend team within 2 hours and your order will be placed."
+                                                },
+                                                fontSize = 12.sp,
+                                                color = MKartDark,
+                                                lineHeight = 17.sp
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
                                         color = MKartBg,
@@ -856,14 +1042,6 @@ fun CheckoutScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MKartDark
                                             )
-                                            if (placed.utrRef.isNotBlank()) {
-                                                Text(
-                                                    text = "UTR / Ref: ${placed.utrRef}",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MKartGreen
-                                                )
-                                            }
                                             Text(
                                                 text = placed.formattedAddress,
                                                 fontSize = 12.sp,

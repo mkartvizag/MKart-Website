@@ -220,11 +220,17 @@ object StoreEngine {
         val itemsText = order.items.joinToString("\n") { item ->
             "• ${item.title} x${item.quantity} = ₹${(item.unitPrice * item.quantity).roundToInt()}"
         }
-        val utrLine = if (order.utrRef.isNotBlank()) "\nUPI Ref / UTR: ${order.utrRef}" else ""
+        val screenshotNote = when {
+            order.paymentMethod == PaymentMethod.UPI_DIRECT && order.deliveryType == DeliveryType.STORE_PICKUP ->
+                "\nNote: I will show my UPI payment screenshot at the store counter."
+            order.paymentMethod == PaymentMethod.UPI_DIRECT ->
+                "\nNote: Attaching my UPI payment screenshot for 2-hr backend confirmation."
+            else -> ""
+        }
         return """
             |*NEW MKART APP ORDER*
             |Order ID: ${order.orderId}
-            |Payment: ${order.paymentMethod.title} (${order.paymentStatus})$utrLine
+            |Payment: ${order.paymentMethod.title} (${order.paymentStatus})$screenshotNote
             |--------------------------------
             |$itemsText
             |*Total Payable: ₹${order.totalAmount.roundToInt()}*

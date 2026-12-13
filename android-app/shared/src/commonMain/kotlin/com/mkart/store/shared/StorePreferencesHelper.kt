@@ -116,7 +116,11 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         val raw = store.getString(KEY_APP_CONFIG, "")
         if (raw.isBlank()) return RemoteAppConfig()
         return runCatching {
-            json.decodeFromString(RemoteAppConfig.serializer(), raw)
+            val decoded = json.decodeFromString(RemoteAppConfig.serializer(), raw)
+            decoded.copy(
+                merchantUpiId = decoded.merchantUpiId.ifBlank { StoreConfig.DEFAULT_MERCHANT_UPI_ID },
+                merchantCode = decoded.merchantCode.ifBlank { StoreConfig.DEFAULT_MERCHANT_CODE }
+            )
         }.getOrDefault(RemoteAppConfig())
     }
 
