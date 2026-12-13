@@ -114,6 +114,7 @@ class ProductCatalog {
                         if (window.AppPhoneShowcase) {
                             window.AppPhoneShowcase.updateProducts(this.products);
                         }
+                        window.dispatchEvent(new CustomEvent('mkart:products-updated'));
                         return;
                     }
                 }
@@ -135,6 +136,7 @@ class ProductCatalog {
             if (window.AppPhoneShowcase) {
                 window.AppPhoneShowcase.updateProducts(this.products);
             }
+            window.dispatchEvent(new CustomEvent('mkart:products-updated'));
         } catch (error) {
             console.error('Error loading products:', error);
             this.renderError();

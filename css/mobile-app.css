@@ -1,0 +1,1116 @@
+/* ==========================================================================
+   MKart Mobile Browser Native-App Shell (Strictly Mobile <= 768px)
+   Desktop (>= 769px) remains 100% untouched.
+   Matches Android Compose Theme.kt + HomeScreen/Categories/Trending/Bag/Account
+   ========================================================================== */
+
+#mkMobAppRoot,
+#mkMobSplash,
+#mkMobSearchOverlay,
+#mkMobDetailView,
+#mkMobZoomModal,
+.mka-sheet-backdrop {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    :root {
+        --mka-red: #E60000;
+        --mka-red-dark: #C40000;
+        --mka-red-bg: #FEE2E2;
+        --mka-dark: #0F172A;
+        --mka-bg: #F5F7FA;
+        --mka-border: #E2E8F0;
+        --mka-muted: #64748B;
+        --mka-green: #16A34A;
+        --mka-green-bg: #DCFCE7;
+        --mka-blue: #2874F0;
+        --mka-blue-bg: #EFF6FF;
+        --mka-amber: #FF9F00;
+        --mka-yellow-bg: #FEF3C7;
+        --mka-pink: #FF3F6C;
+    }
+
+    /* Activate locked mobile app shell cleanly without affecting modals/dialogs */
+    body.mka-active {
+        background: var(--mka-bg);
+        overflow: hidden;
+        height: 100dvh;
+        overscroll-behavior: none;
+        padding-bottom: 0 !important;
+    }
+
+    body.mka-active > .header,
+    body.mka-active > .hero-section,
+    body.mka-active > section,
+    body.mka-active > footer.footer,
+    body.mka-active > .floating-wa,
+    body.mka-active > .mobile-bottom-nav,
+    body.mka-active > .app-floating-pill,
+    body.mka-active > #mobileQuickSheet {
+        display: none !important;
+    }
+
+    /* Keep shared Checkout, Orders, Bag & Install modals comfortably above app shell */
+    body.mka-active .mk-drawer-backdrop,
+    body.mka-active .mk-dialog,
+    body.mka-active .ios-install-modal,
+    body.mka-active #mkOrderToast {
+        z-index: 100020;
+    }
+
+    /* ----------------------------------------------------------------------
+       1. DARK LAUNCH SPLASH SCREEN (Matches MKartLaunchView)
+       ---------------------------------------------------------------------- */
+    #mkMobSplash {
+        position: fixed;
+        inset: 0;
+        z-index: 100050;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(180deg, #0A0A0C 0%, #111111 55%, #1A1014 100%);
+        padding: env(safe-area-inset-top, 20px) 24px env(safe-area-inset-bottom, 28px);
+        transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    #mkMobSplash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .mka-splash-center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: mkaSplashPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes mkaSplashPop {
+        from { opacity: 0; transform: scale(0.84); }
+        to { opacity: 1; transform: scale(1); }
+    }
+
+    .mka-splash-logo-card {
+        width: 112px;
+        height: 112px;
+        border-radius: 26px;
+        background: #111111;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 12px;
+    }
+
+    .mka-splash-logo-card img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: 18px;
+    }
+
+    .mka-splash-brand {
+        margin-top: 16px;
+        font-size: 2rem;
+        font-weight: 800;
+        color: #FFFFFF;
+        letter-spacing: -0.02em;
+    }
+
+    .mka-splash-brand span {
+        color: var(--mka-red);
+    }
+
+    .mka-splash-footer {
+        position: absolute;
+        bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+        left: 20px;
+        right: 20px;
+        text-align: center;
+        color: rgba(255, 255, 255, 0.78);
+    }
+
+    .mka-splash-footer small {
+        display: block;
+        font-size: 0.85rem;
+        color: rgba(255, 255, 255, 0.68);
+        margin-bottom: 4px;
+    }
+
+    .mka-splash-footer strong {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #FFFFFF;
+        line-height: 1.3;
+    }
+
+    /* ----------------------------------------------------------------------
+       2. APP SCAFFOLD SHELL (Fixed Top Bar + Scrollable Viewport + 5 Tabs)
+       ---------------------------------------------------------------------- */
+    #mkMobAppRoot {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100dvh;
+        background: var(--mka-bg);
+        z-index: 9000;
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .mka-topbar {
+        background: var(--mka-dark);
+        color: #FFFFFF;
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-shrink: 0;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.25);
+        z-index: 10;
+    }
+
+    .mka-topbar-brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+    }
+
+    .mka-topbar-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: #1E293B;
+        padding: 3px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+
+    .mka-topbar-titles {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .mka-topbar-logo {
+        font-size: 1.15rem;
+        font-weight: 800;
+        line-height: 1.05;
+        color: #FFFFFF;
+    }
+
+    .mka-topbar-logo span {
+        color: var(--mka-red);
+    }
+
+    .mka-topbar-sub {
+        font-size: 0.64rem;
+        color: rgba(255, 255, 255, 0.72);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mka-topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+    }
+
+    .mka-icon-btn {
+        position: relative;
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        border: none;
+        background: rgba(255, 255, 255, 0.08);
+        color: #FFFFFF;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        cursor: pointer;
+    }
+
+    .mka-icon-btn:active {
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .mka-pill-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        min-width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--mka-pink);
+        color: #FFFFFF;
+        font-size: 0.62rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 4px;
+    }
+
+    .mka-viewport {
+        flex: 1;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 18px;
+    }
+
+    .mka-bottom-nav {
+        background: #FFFFFF;
+        border-top: 1px solid var(--mka-border);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+        flex-shrink: 0;
+        box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+        z-index: 10;
+    }
+
+    .mka-nav-btn {
+        border: none;
+        background: transparent;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 4px 2px;
+        color: var(--mka-muted);
+        cursor: pointer;
+        position: relative;
+    }
+
+    .mka-nav-btn .mka-nav-icon-wrap {
+        position: relative;
+        width: 44px;
+        height: 26px;
+        border-radius: 999px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.05rem;
+        transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .mka-nav-btn.is-active {
+        color: var(--mka-red);
+    }
+
+    .mka-nav-btn.is-active .mka-nav-icon-wrap {
+        background: var(--mka-red-bg);
+    }
+
+    .mka-nav-btn span.mka-nav-lbl {
+        font-size: 0.68rem;
+        font-weight: 700;
+    }
+
+    .mka-nav-bag-badge {
+        position: absolute;
+        top: -2px;
+        right: 3px;
+        min-width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--mka-red);
+        color: #FFFFFF;
+        font-size: 0.6rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 4px;
+    }
+
+    /* ----------------------------------------------------------------------
+       3. HOME TAB COMPONENTS (Pincode, Announcement, Carousel, Trust, Rails, Grid)
+       ---------------------------------------------------------------------- */
+    .mka-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        padding-top: 10px;
+    }
+
+    .mka-card-row {
+        margin: 0 12px;
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 12px;
+        padding: 9px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+    }
+
+    .mka-announcement {
+        margin: 0 12px;
+        border-radius: 12px;
+        padding: 9px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.76rem;
+        font-weight: 700;
+    }
+
+    .mka-announcement.is-promo {
+        background: var(--mka-yellow-bg);
+        border: 1px solid rgba(255, 159, 0, 0.55);
+        color: var(--mka-dark);
+    }
+
+    .mka-announcement.is-closed {
+        background: var(--mka-red-bg);
+        border: 1px solid rgba(230, 0, 0, 0.35);
+        color: #991B1B;
+    }
+
+    .mka-hero-wrap {
+        padding: 0 12px;
+    }
+
+    .mka-hero-track {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        scroll-behavior: smooth;
+        gap: 10px;
+        scrollbar-width: none;
+    }
+
+    .mka-hero-track::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mka-hero-card {
+        flex: 0 0 100%;
+        scroll-snap-align: center;
+        border-radius: 16px;
+        padding: 15px 14px;
+        color: #FFFFFF;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        min-height: 132px;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+    }
+
+    .mka-hero-tag {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.18);
+        font-size: 0.62rem;
+        font-weight: 800;
+        padding: 2px 7px;
+        border-radius: 999px;
+        letter-spacing: 0.04em;
+        margin-bottom: 5px;
+    }
+
+    .mka-hero-title {
+        font-size: 1.05rem;
+        font-weight: 800;
+        line-height: 1.18;
+        margin-bottom: 4px;
+    }
+
+    .mka-hero-sub {
+        font-size: 0.72rem;
+        opacity: 0.88;
+        line-height: 1.3;
+        margin-bottom: 9px;
+    }
+
+    .mka-hero-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #FFFFFF;
+        color: var(--mka-dark);
+        font-size: 0.72rem;
+        font-weight: 800;
+        padding: 5px 10px;
+        border-radius: 8px;
+    }
+
+    .mka-hero-img {
+        width: 86px;
+        height: 86px;
+        object-fit: contain;
+        flex-shrink: 0;
+        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.28));
+    }
+
+    .mka-hero-dots {
+        display: flex;
+        justify-content: center;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .mka-hero-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #CBD5E1;
+        transition: width 0.2s ease, background 0.2s ease;
+    }
+
+    .mka-hero-dot.is-active {
+        width: 18px;
+        background: var(--mka-red);
+    }
+
+    .mka-trust-strip {
+        margin: 0 12px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 7px;
+    }
+
+    .mka-trust-pill {
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 10px;
+        padding: 7px 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: var(--mka-dark);
+    }
+
+    /* Quick Category Circle Strip */
+    .mka-cat-strip {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding: 2px 12px;
+        scrollbar-width: none;
+    }
+
+    .mka-cat-strip::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mka-cat-pill {
+        flex: 0 0 auto;
+        width: 68px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 0;
+    }
+
+    .mka-cat-circle {
+        width: 54px;
+        height: 54px;
+        border-radius: 50%;
+        background: #FFFFFF;
+        border: 2px solid var(--mka-border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6px;
+        overflow: hidden;
+        transition: border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .mka-cat-pill.is-active .mka-cat-circle {
+        border-color: var(--mka-red);
+        background: #FFF1F2;
+    }
+
+    .mka-cat-circle img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .mka-cat-pill span {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: var(--mka-dark);
+        text-align: center;
+        line-height: 1.15;
+    }
+
+    .mka-cat-pill.is-active span {
+        color: var(--mka-red);
+    }
+
+    /* Flash Deals Rail */
+    .mka-section-head {
+        padding: 0 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .mka-section-title {
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: var(--mka-dark);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .mka-h-rail {
+        display: flex;
+        gap: 10px;
+        overflow-x: auto;
+        padding: 0 12px;
+        scrollbar-width: none;
+    }
+
+    .mka-h-rail::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mka-rail-card {
+        flex: 0 0 144px;
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 13px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        cursor: pointer;
+    }
+
+    .mka-rail-img-box {
+        width: 100%;
+        aspect-ratio: 1;
+        background: #F8FAFC;
+        border-radius: 9px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 8px;
+        overflow: hidden;
+    }
+
+    .mka-rail-img-box img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    /* Budget & Sort Chips */
+    .mka-chips-row {
+        display: flex;
+        gap: 7px;
+        overflow-x: auto;
+        padding: 0 12px;
+        scrollbar-width: none;
+    }
+
+    .mka-chips-row::-webkit-scrollbar {
+        display: none;
+    }
+
+    .mka-chip {
+        flex: 0 0 auto;
+        border: 1px solid var(--mka-border);
+        background: #FFFFFF;
+        color: var(--mka-dark);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .mka-chip.is-active {
+        background: var(--mka-dark);
+        color: #FFFFFF;
+        border-color: var(--mka-dark);
+    }
+
+    /* 2-Column Product Grid (Matches StoreProductGridCard cleanly) */
+    .mka-grid-2col {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 0 12px;
+    }
+
+    .mka-prod-card {
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .mka-prod-media {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 1;
+        background: #F8FAFC;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+        cursor: pointer;
+    }
+
+    .mka-prod-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .mka-oos-tag {
+        position: absolute;
+        top: 7px;
+        left: 7px;
+        background: #475569;
+        color: #FFFFFF;
+        font-size: 0.58rem;
+        font-weight: 800;
+        padding: 3px 6px;
+        border-radius: 6px;
+    }
+
+    .mka-heart-btn {
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 1px solid var(--mka-border);
+        background: rgba(255, 255, 255, 0.94);
+        color: var(--mka-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.78rem;
+        cursor: pointer;
+    }
+
+    .mka-heart-btn.is-liked {
+        color: var(--mka-pink);
+    }
+
+    .mka-prod-body {
+        padding: 8px 9px 9px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        flex: 1;
+    }
+
+    .mka-prod-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--mka-dark);
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        cursor: pointer;
+    }
+
+    .mka-prod-price-row {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+        flex-wrap: wrap;
+        margin-top: 2px;
+    }
+
+    .mka-price-main {
+        font-size: 0.94rem;
+        font-weight: 800;
+        color: var(--mka-dark);
+    }
+
+    .mka-price-mrp {
+        font-size: 0.72rem;
+        color: #94A3B8;
+        text-decoration: line-through;
+    }
+
+    .mka-price-off {
+        font-size: 0.68rem;
+        font-weight: 800;
+        color: var(--mka-green);
+    }
+
+    .mka-rating-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.68rem;
+        color: var(--mka-muted);
+    }
+
+    .mka-rating-pill {
+        background: var(--mka-green);
+        color: #FFFFFF;
+        border-radius: 5px;
+        padding: 1px 5px;
+        font-size: 0.64rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+    }
+
+    .mka-card-cta {
+        margin-top: auto;
+        padding-top: 5px;
+    }
+
+    .mka-btn-bag {
+        width: 100%;
+        border: 1px solid var(--mka-dark);
+        background: var(--mka-dark);
+        color: #FFFFFF;
+        border-radius: 9px;
+        padding: 7px 6px;
+        font-size: 0.73rem;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+    }
+
+    .mka-btn-bag.is-out {
+        background: #E2E8F0;
+        border-color: #CBD5E1;
+        color: #64748B;
+        cursor: not-allowed;
+    }
+
+    .mka-card-stepper {
+        display: grid;
+        grid-template-columns: 30px 1fr 30px;
+        align-items: center;
+        border: 1px solid var(--mka-red);
+        background: #FFF1F2;
+        border-radius: 9px;
+        overflow: hidden;
+        height: 31px;
+    }
+
+    .mka-card-stepper button {
+        border: none;
+        background: transparent;
+        color: var(--mka-red);
+        font-size: 0.92rem;
+        font-weight: 800;
+        height: 100%;
+        cursor: pointer;
+    }
+
+    .mka-card-stepper span {
+        text-align: center;
+        font-size: 0.78rem;
+        font-weight: 800;
+        color: var(--mka-dark);
+    }
+
+    /* ----------------------------------------------------------------------
+       4. CATEGORIES SPLIT-PANE BROWSER (Matches CategoriesScreen.kt)
+       ---------------------------------------------------------------------- */
+    .mka-cat-split {
+        display: flex;
+        height: 100%;
+        min-height: 100%;
+    }
+
+    .mka-cat-rail {
+        width: 86px;
+        background: #FFFFFF;
+        border-right: 1px solid var(--mka-border);
+        overflow-y: auto;
+        flex-shrink: 0;
+        padding: 6px 0;
+    }
+
+    .mka-rail-tab {
+        width: 100%;
+        border: none;
+        border-left: 4px solid transparent;
+        background: #FFFFFF;
+        padding: 9px 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        cursor: pointer;
+    }
+
+    .mka-rail-tab.is-active {
+        background: #FFF1F2;
+        border-left-color: var(--mka-red);
+    }
+
+    .mka-rail-tab .mka-cat-circle {
+        width: 44px;
+        height: 44px;
+    }
+
+    .mka-rail-tab span {
+        font-size: 0.64rem;
+        font-weight: 700;
+        color: var(--mka-dark);
+        text-align: center;
+        line-height: 1.15;
+    }
+
+    .mka-cat-pane {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px 0 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .mka-cat-pane .mka-grid-2col {
+        padding: 0 10px;
+        gap: 8px;
+    }
+
+    /* ----------------------------------------------------------------------
+       5. TRENDING SPOTLIGHT FEED (Matches TrendingScreen.kt)
+       ---------------------------------------------------------------------- */
+    .mka-studio-banner {
+        margin: 0 12px;
+        border-radius: 16px;
+        padding: 15px 16px;
+        color: #FFFFFF;
+        background: linear-gradient(125deg, #0F172A 0%, #881337 55%, #FF3F6C 100%);
+    }
+
+    .mka-trend-card {
+        margin: 0 12px;
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    .mka-trend-media {
+        background: #F8FAFC;
+        height: 230px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px;
+        position: relative;
+        cursor: pointer;
+    }
+
+    .mka-trend-media img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+
+    .mka-trend-body {
+        padding: 12px 14px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    /* ----------------------------------------------------------------------
+       6. ACCOUNT & BAG PANELS (Matches AccountScreen.kt + CartScreen.kt)
+       ---------------------------------------------------------------------- */
+    .mka-account-banner {
+        margin: 0 12px;
+        border-radius: 16px;
+        padding: 15px;
+        background: linear-gradient(125deg, #0F172A 0%, #1E293B 100%);
+        color: #FFFFFF;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .mka-subtabs {
+        margin: 0 12px;
+        background: #E2E8F0;
+        border-radius: 12px;
+        padding: 4px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+    }
+
+    .mka-subtab-btn {
+        border: none;
+        background: transparent;
+        border-radius: 9px;
+        padding: 8px 6px;
+        font-size: 0.74rem;
+        font-weight: 800;
+        color: #475569;
+        cursor: pointer;
+    }
+
+    .mka-subtab-btn.is-active {
+        background: #FFFFFF;
+        color: var(--mka-dark);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    }
+
+    .mka-panel {
+        margin: 0 12px;
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 14px;
+        padding: 12px;
+    }
+
+    /* ----------------------------------------------------------------------
+       7. FULL-SCREEN OVERLAYS: SEARCH & PRODUCT DETAIL
+       ---------------------------------------------------------------------- */
+    #mkMobSearchOverlay.is-open,
+    #mkMobDetailView.is-open {
+        position: fixed;
+        inset: 0;
+        z-index: 9500;
+        display: flex;
+        flex-direction: column;
+        background: var(--mka-bg);
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .mka-search-bar-head {
+        background: var(--mka-dark);
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .mka-search-input-wrap {
+        flex: 1;
+        background: #FFFFFF;
+        border-radius: 10px;
+        padding: 0 10px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 38px;
+    }
+
+    .mka-search-input-wrap input {
+        flex: 1;
+        border: none;
+        outline: none;
+        font-size: 0.88rem;
+        color: var(--mka-dark);
+        background: transparent;
+    }
+
+    .mka-detail-sticky-bar {
+        background: #FFFFFF;
+        border-top: 1px solid var(--mka-border);
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        flex-shrink: 0;
+    }
+
+    .mka-detail-btn-outline {
+        border: 1.5px solid var(--mka-dark);
+        background: #FFFFFF;
+        color: var(--mka-dark);
+        border-radius: 11px;
+        padding: 11px 10px;
+        font-size: 0.86rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mka-detail-btn-primary {
+        border: none;
+        background: var(--mka-red);
+        color: #FFFFFF;
+        border-radius: 11px;
+        padding: 11px 10px;
+        font-size: 0.86rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mka-detail-btn-primary.is-disabled,
+    .mka-detail-btn-outline.is-disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    /* Bottom Sheet Backdrop inside Mobile App */
+    .mka-sheet-backdrop.is-open {
+        position: fixed;
+        inset: 0;
+        z-index: 9800;
+        display: flex;
+        align-items: flex-end;
+        background: rgba(15, 23, 42, 0.55);
+    }
+
+    .mka-sheet-card {
+        width: 100%;
+        background: #FFFFFF;
+        border-radius: 20px 20px 0 0;
+        padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+        max-height: 82dvh;
+        overflow-y: auto;
+    }
+
+    /* Compact Mobile App Topbar when visiting shared product.html directly on phone */
+    body.mka-product-page .header {
+        background: var(--mka-dark) !important;
+        border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    body.mka-product-page .header .logo-text {
+        color: #FFFFFF !important;
+    }
+    body.mka-product-page .header .logo-tagline {
+        color: rgba(255, 255, 255, 0.72) !important;
+    }
+    body.mka-product-page .mobile-toggle {
+        color: #FFFFFF !important;
+    }
+}

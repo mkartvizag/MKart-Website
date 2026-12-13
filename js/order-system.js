@@ -138,6 +138,7 @@
                     merged.coupons = Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons;
                     this.storeConfig = merged;
                     this.renderStoreOpenBanner();
+                    window.dispatchEvent(new CustomEvent('mkart:store-updated'));
                 }
             } catch (e) {
                 console.warn('App config fetch fallback to defaults:', e);
@@ -376,6 +377,7 @@
                     icon.className = liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
                 }
             });
+            window.dispatchEvent(new CustomEvent('mkart:store-updated'));
         }
 
         toggleWishlist(product) {
@@ -476,6 +478,7 @@
             document.querySelectorAll('[data-mk-bag-count]').forEach(el => {
                 el.textContent = count;
             });
+            window.dispatchEvent(new CustomEvent('mkart:store-updated'));
         }
 
         isProductOutOfStock(product) {
@@ -1343,6 +1346,7 @@
             this.isSubmitting = false;
             this.checkoutStep = 3;
             this.renderCheckout();
+            window.dispatchEvent(new CustomEvent('mkart:store-updated'));
         }
 
         buildWhatsAppOrderMessage(order) {

@@ -1,0 +1,1663 @@
+/**
+ * MKart Mobile Browser App Shell Engine (<= 768px ONLY)
+ * Mirrors the native Android/iOS MKart Store UI (Splash, 5-Tab Navigation,
+ * Hero Deal Carousel, Split Categories, Trending Studio, Bag, Account & Product Detail)
+ * while keeping the desktop layout (>= 769px) 100% untouched.
+ */
+(function () {
+    const CATEGORY_META = [
+        { name: 'All', short: 'All', tagline: 'Full Store Catalog', img: 'images/gadgets.png', badge: 'ALL' },
+        { name: 'Cases & Covers', short: 'Cases', tagline: 'MagSafe, Matte & Armor', img: 'images/category-cases-v2.png', badge: 'UP TO 65% OFF' },
+        { name: 'Fast Chargers', short: 'Chargers', tagline: '65W GaN & 100W PD Cables', img: 'images/category-charging-v2.png', badge: 'HOT' },
+        { name: 'Screen Protectors', short: 'Guards', tagline: '9H Privacy & Matte Glass', img: 'images/screen_guards.png', badge: 'FREE FIT' },
+        { name: 'Audio & Speakers', short: 'Audio', tagline: 'Neckbands, TWS & Bass', img: 'images/category-audio-v2.png', badge: '40H PLAY' },
+        { name: 'Smart Gadgets', short: 'Gadgets', tagline: 'Ultra Watches & Printers', img: 'images/category-smart-v2.png', badge: 'TRENDING' },
+        { name: 'Holders & Stands', short: 'Mounts', tagline: 'Magnetic Car & Desk', img: 'images/category-holders-v2.png', badge: 'VALUE' }
+    ];
+
+    const DEFAULT_BANNERS = [
+        {
+            id: 'banner-flash',
+            tag: 'FLASH DEAL • VIZAG',
+            title: 'MagSafe & Armor Cases',
+            subtitle: 'Drop-tested protection starting at ₹299',
+            ctaText: 'Shop Cases',
+            targetCategory: 'Cases & Covers',
+            imagePath: 'images/category-cases-v2.png',
+            gradient: 'linear-gradient(125deg, #0F172A 0%, #1E293B 100%)'
+        },
+        {
+            id: 'banner-power',
+            tag: '65W GAN POWER',
+            title: 'Super Fast Charging Fest',
+            subtitle: 'GaN Chargers & 100W Braided Cables • Up to 67% OFF',
+            ctaText: 'Explore Chargers',
+            targetCategory: 'Fast Chargers',
+            imagePath: 'images/category-charging-v2.png',
+            gradient: 'linear-gradient(125deg, #7F1D1D 0%, #E60000 100%)'
+        },
+        {
+            id: 'banner-pickup',
+            tag: '15-MIN STORE PICKUP',
+            title: 'Old Gajuwaka Express',
+            subtitle: 'Order in browser, pick up in 15 mins • Free Glass Fit',
+            ctaText: 'Browse Gadgets',
+            targetCategory: 'Smart Gadgets',
+            imagePath: 'images/category-smart-v2.png',
+            gradient: 'linear-gradient(125deg, #1E3A8A 0%, #2874F0 100%)'
+        }
+    ];
+
+    const BUDGET_CHIPS = [
+        { label: 'All Deals', maxPrice: null, minDiscount: null },
+        { label: 'Under ₹299', maxPrice: 299, minDiscount: null },
+        { label: 'Under ₹499', maxPrice: 499, minDiscount: null },
+        { label: 'Under ₹999', maxPrice: 999, minDiscount: null },
+        { label: '40%+ OFF', maxPrice: null, minDiscount: 40 }
+    ];
+
+    const SORT_OPTIONS = [
+        { id: 'featured', label: 'Featured' },
+        { id: 'price_asc', label: 'Price: Low to High' },
+        { id: 'price_desc', label: 'Price: High to Low' },
+        { id: 'discount_desc', label: 'Highest Discount' },
+        { id: 'rating_desc', label: 'Top Rated' }
+    ];
+
+    const POPULAR_SEARCHES = ['MagSafe Case', '65W GaN', 'Privacy Glass', 'Smart Watch', 'Neckband', 'Type-C Cable', 'Car Mount', 'Mini Printer'];
+
+    class MKartMobileApp {
+        constructor() {
+            this.isProductPage = Boolean(document.getElementById('productDetailRoot'));
+            if (this.isProductPage) {
+                if (window.matchMedia('(max-width: 768px)').matches) {
+                    document.body.classList.add('mka-product-page');
+                }
+                return;
+            }
+
+            this.mql = window.matchMedia('(max-width: 768px)');
+            this.mounted = false;
+            this.activeTab = 'home'; // home | categories | trending | bag | account
+            this.accountSubTab = 'orders'; // orders | wishlist | addresses
+            this.homeCategory = 'All';
+            this.catTabSelected = 'All';
+            this.catBudgetIdx = 0;
+            this.searchQuery = '';
+            this.maxPrice = null;
+            this.minDiscount = null;
+            this.inStockOnly = false;
+            this.sortBy = 'featured';
+            this.heroIndex = 0;
+            this.heroTimer = null;
+            this.selectedPincode = localStorage.getItem('mkart_mob_pincode') || '530026';
+            this.recentSearches = this.loadRecentSearches();
+            this.detailProduct = null;
+            this.detailImgIndex = 0;
+            this.detailPincode = this.selectedPincode;
+            this.detailPincodeCheckResult = null;
+            this.trackPhoneInput = '';
+
+            this.handleViewportChange();
+            if (typeof this.mql.addEventListener === 'function') {
+                this.mql.addEventListener('change', () => this.handleViewportChange());
+            } else if (typeof this.mql.addListener === 'function') {
+                this.mql.addListener(() => this.handleViewportChange());
+            }
+        }
+
+        esc(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        fmtPrice(val) {
+            return `₹${Math.round(Number(val || 0)).toLocaleString('en-IN')}`;
+        }
+
+        getImg(p) {
+            if (!p) return 'images/category-cases-v2.png';
+            if (p.specs && Array.isArray(p.specs.images) && p.specs.images[0]) return p.specs.images[0];
+            if (Array.isArray(p.images) && p.images[0]) return p.images[0];
+            return p.image || 'images/category-cases-v2.png';
+        }
+
+        getGallery(p) {
+            const raw = [];
+            if (p?.specs && Array.isArray(p.specs.images)) raw.push(...p.specs.images);
+            if (Array.isArray(p?.images)) raw.push(...p.images);
+            if (p?.image) raw.push(p.image);
+            const uniq = Array.from(new Set(raw.filter(x => typeof x === 'string' && x.trim().length > 0)));
+            return uniq.length ? uniq : ['images/category-cases-v2.png'];
+        }
+
+        getDiscount(p) {
+            if (!p) return 0;
+            if (p.discount_percent !== undefined && p.discount_percent !== null) return Math.max(0, Number(p.discount_percent) || 0);
+            const mrp = Number(p.mrp || 0);
+            const sp = Number(p.selling_price || 0);
+            return mrp > sp && mrp > 0 ? Math.round(((mrp - sp) / mrp) * 100) : 0;
+        }
+
+        getProducts() {
+            const list = window.mkartCatalog?.products;
+            return Array.isArray(list) ? list : [];
+        }
+
+        getOrder() {
+            return window.MKartOrder || null;
+        }
+
+        loadRecentSearches() {
+            try {
+                const raw = localStorage.getItem('mkart_mob_recent_searches');
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        saveRecentSearch(q) {
+            const clean = String(q || '').trim();
+            if (!clean) return;
+            this.recentSearches = [clean, ...this.recentSearches.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+            try {
+                localStorage.setItem('mkart_mob_recent_searches', JSON.stringify(this.recentSearches));
+            } catch (_) {}
+        }
+
+        pincodeEstimate(pin) {
+            const clean = String(pin || '').replace(/\D/g, '').slice(0, 6);
+            if (clean.length !== 6) {
+                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: 'Enter a valid 6-digit Indian PIN code to check delivery ETA.' };
+            }
+            if (clean.startsWith('530')) {
+                return { valid: true, isExpress: true, shortText: `Vizag Express (${clean}) • 15m Pickup / Same-Day`, detail: `Same-Day Express Delivery in Visakhapatnam or 15-Min Pickup at Old Gajuwaka (${clean}).` };
+            }
+            return { valid: true, isExpress: false, shortText: `Delivering to ${clean} • 2-3 Day Courier`, detail: `Dispatched from Gajuwaka within 24 hrs • Est. delivery in 2–3 business days.` };
+        }
+
+        handleViewportChange() {
+            if (this.mql.matches) {
+                document.body.classList.add('mka-active');
+                if (!this.mounted) {
+                    this.mountShell();
+                } else {
+                    this.renderAll();
+                }
+            } else {
+                document.body.classList.remove('mka-active');
+                this.stopHeroTimer();
+            }
+        }
+
+        mountShell() {
+            if (this.mounted) return;
+            this.mounted = true;
+
+            const showSplash = !sessionStorage.getItem('mk_mob_splash_done');
+            const html = `
+                ${showSplash ? `
+                    <div id="mkMobSplash" role="dialog" aria-label="Launching MKart Store">
+                        <div class="mka-splash-center">
+                            <div class="mka-splash-logo-card">
+                                <img src="images/icon-192.png" alt="MKart Store">
+                            </div>
+                            <div class="mka-splash-brand">Mkart<span>.</span></div>
+                        </div>
+                        <div class="mka-splash-footer">
+                            <small>Welcome to</small>
+                            <strong>MKart Mobile Accessories &amp; Gadgets</strong>
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div id="mkMobAppRoot" aria-label="MKart Mobile Store App">
+                    <header class="mka-topbar">
+                        <div class="mka-topbar-brand" id="mkaBrandHomeBtn" style="cursor:pointer;">
+                            <img src="images/icon-192.png" alt="MKart" class="mka-topbar-icon">
+                            <div class="mka-topbar-titles">
+                                <div class="mka-topbar-logo">Mkart<span>.</span></div>
+                                <div class="mka-topbar-sub">Mobile Accessories &amp; Gadgets</div>
+                            </div>
+                        </div>
+                        <div class="mka-topbar-actions">
+                            <button type="button" class="mka-icon-btn" id="mkaOpenSearchBtn" aria-label="Search accessories">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </button>
+                            <button type="button" class="mka-icon-btn" id="mkaTopWishBtn" aria-label="Open wishlist">
+                                <i class="fa-regular fa-heart" id="mkaTopWishIcon"></i>
+                                <span class="mka-pill-badge" id="mkaTopWishBadge" style="display:none;">0</span>
+                            </button>
+                        </div>
+                    </header>
+
+                    <main id="mkaViewport" class="mka-viewport"></main>
+
+                    <nav class="mka-bottom-nav" aria-label="Mobile store navigation">
+                        <button type="button" class="mka-nav-btn is-active" data-mka-tab="home">
+                            <div class="mka-nav-icon-wrap"><i class="fa-solid fa-house"></i></div>
+                            <span class="mka-nav-lbl">Home</span>
+                        </button>
+                        <button type="button" class="mka-nav-btn" data-mka-tab="categories">
+                            <div class="mka-nav-icon-wrap"><i class="fa-solid fa-layer-group"></i></div>
+                            <span class="mka-nav-lbl">Categories</span>
+                        </button>
+                        <button type="button" class="mka-nav-btn" data-mka-tab="trending">
+                            <div class="mka-nav-icon-wrap"><i class="fa-solid fa-fire"></i></div>
+                            <span class="mka-nav-lbl">Trending</span>
+                        </button>
+                        <button type="button" class="mka-nav-btn" data-mka-tab="bag">
+                            <div class="mka-nav-icon-wrap">
+                                <i class="fa-solid fa-bag-shopping"></i>
+                                <span class="mka-nav-bag-badge" id="mkaNavBagBadge" style="display:none;">0</span>
+                            </div>
+                            <span class="mka-nav-lbl">Bag</span>
+                        </button>
+                        <button type="button" class="mka-nav-btn" data-mka-tab="account">
+                            <div class="mka-nav-icon-wrap"><i class="fa-solid fa-user"></i></div>
+                            <span class="mka-nav-lbl">Account</span>
+                        </button>
+                    </nav>
+                </div>
+
+                <div id="mkMobSearchOverlay" aria-hidden="true"></div>
+                <div id="mkMobDetailView" aria-hidden="true"></div>
+                <div id="mkMobSheetBackdrop" class="mka-sheet-backdrop" aria-hidden="true"></div>
+            `;
+
+            document.body.insertAdjacentHTML('beforeend', html);
+
+            if (showSplash) {
+                const splash = document.getElementById('mkMobSplash');
+                const hideSplash = () => {
+                    sessionStorage.setItem('mk_mob_splash_done', '1');
+                    if (splash) {
+                        splash.classList.add('is-hidden');
+                        setTimeout(() => splash.remove(), 380);
+                    }
+                };
+                setTimeout(hideSplash, 1150);
+                splash?.addEventListener('click', hideSplash);
+            }
+
+            this.bindGlobalShellEvents();
+            this.renderAll();
+        }
+
+        bindGlobalShellEvents() {
+            document.getElementById('mkaBrandHomeBtn')?.addEventListener('click', () => this.switchTab('home'));
+            document.getElementById('mkaOpenSearchBtn')?.addEventListener('click', () => this.openSearchOverlay());
+            document.getElementById('mkaTopWishBtn')?.addEventListener('click', () => {
+                this.accountSubTab = 'wishlist';
+                this.switchTab('account');
+            });
+
+            document.querySelectorAll('[data-mka-tab]').forEach(btn => {
+                btn.addEventListener('click', () => this.switchTab(btn.getAttribute('data-mka-tab')));
+            });
+
+            document.getElementById('mkMobSheetBackdrop')?.addEventListener('click', (e) => {
+                if (e.target.id === 'mkMobSheetBackdrop') this.closeBottomSheet();
+            });
+
+            window.addEventListener('mkart:products-updated', () => this.renderAll());
+            window.addEventListener('mkart:store-updated', () => this.renderAll());
+
+            window.addEventListener('popstate', () => {
+                if (document.getElementById('mkMobDetailView')?.classList.contains('is-open')) {
+                    this.closeProductDetail(false);
+                } else if (document.getElementById('mkMobSearchOverlay')?.classList.contains('is-open')) {
+                    this.closeSearchOverlay(false);
+                }
+            });
+        }
+
+        switchTab(tab) {
+            if (!tab) return;
+            this.activeTab = tab;
+            if (tab === 'account') {
+                const ord = this.getOrder();
+                const phone = (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '';
+                if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
+                    ord.fetchCloudOrdersByPhone(phone, false).then(() => this.renderViewport());
+                }
+            }
+            this.updateNavIndicators();
+            this.renderViewport();
+            const vp = document.getElementById('mkaViewport');
+            if (vp) vp.scrollTop = 0;
+        }
+
+        updateNavIndicators() {
+            document.querySelectorAll('[data-mka-tab]').forEach(btn => {
+                btn.classList.toggle('is-active', btn.getAttribute('data-mka-tab') === this.activeTab);
+            });
+
+            const ord = this.getOrder();
+            const bagCount = (ord?.cart || []).reduce((s, i) => s + Number(i.quantity || 1), 0);
+            const wishCount = (ord?.wishlist || []).length;
+
+            const bagBadge = document.getElementById('mkaNavBagBadge');
+            if (bagBadge) {
+                bagBadge.textContent = bagCount;
+                bagBadge.style.display = bagCount > 0 ? 'inline-flex' : 'none';
+            }
+
+            const wishBadge = document.getElementById('mkaTopWishBadge');
+            const wishIcon = document.getElementById('mkaTopWishIcon');
+            if (wishBadge) {
+                wishBadge.textContent = wishCount;
+                wishBadge.style.display = wishCount > 0 ? 'inline-flex' : 'none';
+            }
+            if (wishIcon) {
+                wishIcon.className = wishCount > 0 ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+                wishIcon.style.color = wishCount > 0 ? '#FF3F6C' : '#FFFFFF';
+            }
+        }
+
+        renderAll() {
+            if (!this.mql.matches || !this.mounted) return;
+            this.updateNavIndicators();
+            this.renderViewport();
+            if (document.getElementById('mkMobDetailView')?.classList.contains('is-open') && this.detailProduct) {
+                this.renderProductDetail();
+            }
+        }
+
+        filterProducts({ category = 'All', query = '', maxPrice = null, minDiscount = null, inStockOnly = false, sortBy = 'featured' } = {}) {
+            let list = [...this.getProducts()];
+            if (category && category !== 'All') {
+                list = list.filter(p => String(p.category || '').toLowerCase() === category.toLowerCase());
+            }
+            if (query) {
+                const q = query.toLowerCase();
+                list = list.filter(p => {
+                    const hl = Array.isArray(p.highlights) ? p.highlights.join(' ') : '';
+                    return (
+                        String(p.title || '').toLowerCase().includes(q) ||
+                        String(p.brand || '').toLowerCase().includes(q) ||
+                        String(p.category || '').toLowerCase().includes(q) ||
+                        String(p.description || '').toLowerCase().includes(q) ||
+                        hl.toLowerCase().includes(q)
+                    );
+                });
+            }
+            if (maxPrice !== null) {
+                list = list.filter(p => Number(p.selling_price || 0) <= maxPrice);
+            }
+            if (minDiscount !== null) {
+                list = list.filter(p => this.getDiscount(p) >= minDiscount);
+            }
+            if (inStockOnly) {
+                list = list.filter(p => p.stock_status !== 'out_of_stock');
+            }
+
+            if (sortBy === 'price_asc') list.sort((a, b) => Number(a.selling_price || 0) - Number(b.selling_price || 0));
+            else if (sortBy === 'price_desc') list.sort((a, b) => Number(b.selling_price || 0) - Number(a.selling_price || 0));
+            else if (sortBy === 'discount_desc') list.sort((a, b) => this.getDiscount(b) - this.getDiscount(a));
+            else if (sortBy === 'rating_desc') list.sort((a, b) => Number(b.rating || 4.5) - Number(a.rating || 4.5));
+
+            return list;
+        }
+
+        renderProductCard(p) {
+            const ord = this.getOrder();
+            const isOut = p.stock_status === 'out_of_stock';
+            const liked = ord ? ord.isWishlisted(p.id) : false;
+            const cartItem = ord ? ord.cart.find(c => c.productId === p.id) : null;
+            const inQty = cartItem ? Number(cartItem.quantity || 1) : 0;
+            const disc = this.getDiscount(p);
+            const mrp = Number(p.mrp || 0);
+            const price = Number(p.selling_price || 0);
+
+            return `
+                <article class="mka-prod-card" data-mka-card="${this.esc(p.id)}">
+                    <div class="mka-prod-media" data-mka-open="${this.esc(p.id)}">
+                        <img src="${this.esc(this.getImg(p))}" alt="${this.esc(p.title)}" loading="lazy">
+                        ${isOut ? '<span class="mka-oos-tag">OUT OF STOCK</span>' : ''}
+                        <button type="button" class="mka-heart-btn ${liked ? 'is-liked' : ''}" data-mka-wish="${this.esc(p.id)}" aria-label="Wishlist">
+                            <i class="${liked ? 'fa-solid' : 'fa-regular'} fa-heart"></i>
+                        </button>
+                    </div>
+                    <div class="mka-prod-body">
+                        <div class="mka-prod-title" data-mka-open="${this.esc(p.id)}">${this.esc(p.title)}</div>
+                        <div class="mka-rating-row">
+                            <span class="mka-rating-pill">${Number(p.rating || 4.7).toFixed(1)} <i class="fa-solid fa-star" style="font-size:0.55rem;"></i></span>
+                            <span>(${Number(p.rating_count || 50)})</span>
+                        </div>
+                        <div class="mka-prod-price-row">
+                            <span class="mka-price-main">${this.fmtPrice(price)}</span>
+                            ${mrp > price ? `<span class="mka-price-mrp">${this.fmtPrice(mrp)}</span>` : ''}
+                            ${disc > 0 ? `<span class="mka-price-off">${disc}% OFF</span>` : ''}
+                        </div>
+                        <div class="mka-card-cta">
+                            ${isOut ? `
+                                <button type="button" class="mka-btn-bag is-out" disabled>
+                                    <i class="fa-solid fa-ban"></i> Sold Out
+                                </button>
+                            ` : (inQty > 0 ? `
+                                <div class="mka-card-stepper">
+                                    <button type="button" data-mka-dec="${this.esc(p.id)}" aria-label="Decrease">−</button>
+                                    <span>In Bag (${inQty})</span>
+                                    <button type="button" data-mka-inc="${this.esc(p.id)}" aria-label="Increase">+</button>
+                                </div>
+                            ` : `
+                                <button type="button" class="mka-btn-bag" data-mka-add="${this.esc(p.id)}">
+                                    <i class="fa-solid fa-bag-shopping"></i> Add to Bag
+                                </button>
+                            `)}
+                        </div>
+                    </div>
+                </article>
+            `;
+        }
+
+        renderViewport() {
+            const vp = document.getElementById('mkaViewport');
+            if (!vp) return;
+            this.stopHeroTimer();
+
+            if (this.activeTab === 'home') this.renderHomeTab(vp);
+            else if (this.activeTab === 'categories') this.renderCategoriesTab(vp);
+            else if (this.activeTab === 'trending') this.renderTrendingTab(vp);
+            else if (this.activeTab === 'bag') this.renderBagTab(vp);
+            else this.renderAccountTab(vp);
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 1: HOME
+        // ------------------------------------------------------------------
+        renderHomeTab(vp) {
+            const ord = this.getOrder();
+            const cfg = ord?.storeConfig || {};
+            const all = this.getProducts();
+            const pinEst = this.pincodeEstimate(this.selectedPincode);
+            const showHeroSections = !this.searchQuery && this.homeCategory === 'All' && this.maxPrice === null && this.minDiscount === null && !this.inStockOnly;
+            const filtered = this.filterProducts({
+                category: this.homeCategory,
+                query: this.searchQuery,
+                maxPrice: this.maxPrice,
+                minDiscount: this.minDiscount,
+                inStockOnly: this.inStockOnly,
+                sortBy: this.sortBy
+            });
+            const flashDeals = all
+                .filter(p => p.stock_status !== 'out_of_stock' && this.getDiscount(p) >= 40)
+                .slice(0, 8);
+            const sortLabel = SORT_OPTIONS.find(s => s.id === this.sortBy)?.label || 'Featured';
+            const hasFilters = Boolean(this.searchQuery || this.homeCategory !== 'All' || this.maxPrice !== null || this.minDiscount !== null || this.inStockOnly || this.sortBy !== 'featured');
+
+            vp.innerHTML = `
+                <div class="mka-stack">
+                    <!-- Pincode Bar -->
+                    <div class="mka-card-row" id="mkaPincodeBar">
+                        <i class="fa-solid fa-location-dot" style="color: ${pinEst.isExpress ? '#16A34A' : '#2874F0'};"></i>
+                        <span style="flex:1; font-size:0.76rem; font-weight:700; color:#0F172A; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                            ${this.esc(pinEst.shortText)}
+                        </span>
+                        <span style="font-size:0.72rem; font-weight:800; color:#2874F0;">Change <i class="fa-solid fa-chevron-down" style="font-size:0.65rem;"></i></span>
+                    </div>
+
+                    <!-- Announcement or Closed Banner -->
+                    ${cfg.store_open === false ? `
+                        <div class="mka-announcement is-closed">
+                            <i class="fa-solid fa-clock"></i>
+                            <span>Store currently closed for instant pickup — orders queued for ${this.esc(cfg.store_timings || '9 AM – 10 PM')}.</span>
+                        </div>
+                    ` : (cfg.announcement_banner !== false ? `
+                        <div class="mka-announcement is-promo">
+                            <i class="fa-solid fa-bullhorn" style="color:#E60000;"></i>
+                            <span>${this.esc(cfg.announcement_banner || '15-Min Express Store Pickup Open at Old Gajuwaka • Best Local Prices')}</span>
+                        </div>
+                    ` : '')}
+
+                    ${this.searchQuery ? `
+                        <div class="mka-card-row" style="border-color: rgba(230,0,0,0.35);">
+                            <i class="fa-solid fa-magnifying-glass" style="color:#E60000;"></i>
+                            <span style="flex:1; font-size:0.78rem; font-weight:700;">Results for "${this.esc(this.searchQuery)}"</span>
+                            <button type="button" id="mkaClearSearchBtn" style="border:none; background:transparent; color:#E60000; font-weight:800; font-size:0.75rem;">Clear</button>
+                        </div>
+                    ` : ''}
+
+                    ${showHeroSections ? `
+                        <!-- Hero Deal Carousel -->
+                        <div class="mka-hero-wrap">
+                            <div class="mka-hero-track" id="mkaHeroTrack">
+                                ${DEFAULT_BANNERS.map(b => `
+                                    <div class="mka-hero-card" style="background: ${b.gradient};" data-mka-hero-cat="${this.esc(b.targetCategory)}">
+                                        <div style="flex:1; min-width:0;">
+                                            <span class="mka-hero-tag">${this.esc(b.tag)}</span>
+                                            <div class="mka-hero-title">${this.esc(b.title)}</div>
+                                            <div class="mka-hero-sub">${this.esc(b.subtitle)}</div>
+                                            <span class="mka-hero-cta">${this.esc(b.ctaText)} <i class="fa-solid fa-arrow-right" style="font-size:0.65rem;"></i></span>
+                                        </div>
+                                        <img src="${this.esc(b.imagePath)}" alt="${this.esc(b.title)}" class="mka-hero-img">
+                                    </div>
+                                `).join('')}
+                            </div>
+                            <div class="mka-hero-dots" id="mkaHeroDots">
+                                ${DEFAULT_BANNERS.map((_, i) => `<span class="mka-hero-dot ${i === 0 ? 'is-active' : ''}"></span>`).join('')}
+                            </div>
+                        </div>
+
+                        <!-- 3-Pill Trust Strip -->
+                        <div class="mka-trust-strip">
+                            <div class="mka-trust-pill"><i class="fa-solid fa-bolt" style="color:#2874F0;"></i> 15m Pickup</div>
+                            <div class="mka-trust-pill"><i class="fa-solid fa-store" style="color:#E60000;"></i> Gajuwaka Shop</div>
+                            <div class="mka-trust-pill"><i class="fa-solid fa-circle-check" style="color:#16A34A;"></i> Best Prices</div>
+                        </div>
+                    ` : ''}
+
+                    <!-- Quick Category Circles -->
+                    <div class="mka-cat-strip">
+                        ${CATEGORY_META.map(c => `
+                            <button type="button" class="mka-cat-pill ${this.homeCategory === c.name ? 'is-active' : ''}" data-mka-home-cat="${this.esc(c.name)}">
+                                <div class="mka-cat-circle">
+                                    <img src="${this.esc(c.img)}" alt="${this.esc(c.short)}">
+                                </div>
+                                <span>${this.esc(c.short)}</span>
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    ${showHeroSections && flashDeals.length ? `
+                        <!-- Flash Deals Rail -->
+                        <div>
+                            <div class="mka-section-head" style="margin-bottom:7px;">
+                                <div class="mka-section-title"><i class="fa-solid fa-bolt" style="color:#E60000;"></i> Top Steal Deals</div>
+                                <button type="button" id="mkaFlash40Btn" style="border:none; background:transparent; color:#E60000; font-size:0.75rem; font-weight:800;">40%+ OFF</button>
+                            </div>
+                            <div class="mka-h-rail">
+                                ${flashDeals.map(p => `
+                                    <div class="mka-rail-card" data-mka-open="${this.esc(p.id)}">
+                                        <div class="mka-rail-img-box">
+                                            <img src="${this.esc(this.getImg(p))}" alt="${this.esc(p.title)}" loading="lazy">
+                                        </div>
+                                        <div class="mka-prod-title">${this.esc(p.title)}</div>
+                                        <div class="mka-prod-price-row">
+                                            <span class="mka-price-main">${this.fmtPrice(p.selling_price)}</span>
+                                            <span class="mka-price-off">${this.getDiscount(p)}% OFF</span>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    <!-- Budget Quick Pills -->
+                    <div class="mka-chips-row">
+                        ${BUDGET_CHIPS.map((b, i) => {
+                            const active = this.maxPrice === b.maxPrice && this.minDiscount === b.minDiscount;
+                            return `<button type="button" class="mka-chip ${active ? 'is-active' : ''}" data-mka-home-budget="${i}">${this.esc(b.label)}</button>`;
+                        }).join('')}
+                    </div>
+
+                    <!-- Explore Header + Sort Trigger -->
+                    <div class="mka-section-head">
+                        <div>
+                            <div class="mka-section-title">${this.esc(this.homeCategory === 'All' ? 'Explore Accessories' : this.homeCategory)}</div>
+                            <div style="font-size:0.7rem; color:#64748B;">${filtered.length} items &bull; ${this.esc(sortLabel)}</div>
+                        </div>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            ${hasFilters ? `<button type="button" id="mkaResetHomeBtn" style="border:1px solid #FECACA; background:#FFF1F2; color:#E60000; border-radius:8px; padding:5px 9px; font-size:0.72rem; font-weight:800;">Reset</button>` : ''}
+                            <button type="button" id="mkaOpenSortFilterBtn" style="border:1px solid #E2E8F0; background:#FFFFFF; color:#0F172A; border-radius:8px; padding:6px 10px; font-size:0.74rem; font-weight:800; display:inline-flex; align-items:center; gap:5px;">
+                                <i class="fa-solid fa-sliders"></i> Sort &amp; Filter
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2-Column Product Grid -->
+                    ${!all.length ? `
+                        <div class="mka-panel" style="text-align:center; padding:26px; color:#64748B;">
+                            <i class="fa-solid fa-spinner fa-spin" style="font-size:1.5rem; color:#E60000;"></i>
+                            <div style="margin-top:8px; font-weight:700;">Loading MKart Store catalog...</div>
+                        </div>
+                    ` : (!filtered.length ? `
+                        <div class="mka-panel" style="text-align:center; padding:22px;">
+                            <strong style="font-size:0.95rem; color:#0F172A;">No matching accessories found</strong>
+                            <p style="font-size:0.78rem; color:#64748B; margin:6px 0 12px;">Clear search or budget filters to view all products.</p>
+                            <button type="button" id="mkaEmptyResetBtn" class="mka-detail-btn-primary" style="padding:9px 18px;">Show All Products</button>
+                        </div>
+                    ` : `
+                        <div class="mka-grid-2col">
+                            ${filtered.map(p => this.renderProductCard(p)).join('')}
+                        </div>
+                    `)}
+
+                    <!-- Compact Get App Banner -->
+                    <div class="mka-panel" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(125deg,#0F172A,#1E293B); color:#fff; border:none;">
+                        <div>
+                            <div style="font-size:0.84rem; font-weight:800;">Install MKart Store App</div>
+                            <div style="font-size:0.7rem; opacity:0.8;">Android APK v2.0.1 &bull; iPhone Home Screen App</div>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <a href="downloads/MKartStore.apk" download="MKartStore.apk" style="background:#E60000; color:#fff; text-decoration:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">APK</a>
+                            <button type="button" id="mkaOpenIosGuideBtn" style="background:#fff; color:#0F172A; border:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">iOS</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            this.bindCommonCardEvents(vp);
+            this.bindHomeEvents(vp);
+        }
+
+        bindHomeEvents(vp) {
+            document.getElementById('mkaPincodeBar')?.addEventListener('click', () => this.openPincodeSheet());
+            document.getElementById('mkaClearSearchBtn')?.addEventListener('click', () => {
+                this.searchQuery = '';
+                this.renderViewport();
+            });
+            document.getElementById('mkaFlash40Btn')?.addEventListener('click', () => {
+                this.maxPrice = null;
+                this.minDiscount = 40;
+                this.renderViewport();
+            });
+            document.getElementById('mkaResetHomeBtn')?.addEventListener('click', () => this.resetHomeFilters());
+            document.getElementById('mkaEmptyResetBtn')?.addEventListener('click', () => this.resetHomeFilters());
+            document.getElementById('mkaOpenSortFilterBtn')?.addEventListener('click', () => this.openFilterSheet());
+            document.getElementById('mkaOpenIosGuideBtn')?.addEventListener('click', () => {
+                const dlg = document.getElementById('iosInstallModal');
+                if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
+            });
+
+            vp.querySelectorAll('[data-mka-hero-cat]').forEach(card => {
+                card.addEventListener('click', () => {
+                    this.homeCategory = card.getAttribute('data-mka-hero-cat') || 'All';
+                    this.renderViewport();
+                });
+            });
+
+            vp.querySelectorAll('[data-mka-home-cat]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.homeCategory = btn.getAttribute('data-mka-home-cat') || 'All';
+                    this.renderViewport();
+                });
+            });
+
+            vp.querySelectorAll('[data-mka-home-budget]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const chip = BUDGET_CHIPS[Number(btn.getAttribute('data-mka-home-budget'))];
+                    if (!chip) return;
+                    this.maxPrice = chip.maxPrice;
+                    this.minDiscount = chip.minDiscount;
+                    this.renderViewport();
+                });
+            });
+
+            const track = document.getElementById('mkaHeroTrack');
+            const dots = document.querySelectorAll('#mkaHeroDots .mka-hero-dot');
+            if (track && dots.length) {
+                track.addEventListener('scroll', () => {
+                    const idx = Math.round(track.scrollLeft / (track.clientWidth || 1));
+                    this.heroIndex = idx;
+                    dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+                }, { passive: true });
+                this.heroTimer = setInterval(() => {
+                    this.heroIndex = (this.heroIndex + 1) % DEFAULT_BANNERS.length;
+                    track.scrollTo({ left: this.heroIndex * track.clientWidth, behavior: 'smooth' });
+                }, 4000);
+            }
+        }
+
+        stopHeroTimer() {
+            if (this.heroTimer) {
+                clearInterval(this.heroTimer);
+                this.heroTimer = null;
+            }
+        }
+
+        resetHomeFilters() {
+            this.homeCategory = 'All';
+            this.searchQuery = '';
+            this.maxPrice = null;
+            this.minDiscount = null;
+            this.inStockOnly = false;
+            this.sortBy = 'featured';
+            this.renderViewport();
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 2: CATEGORIES (Split-Pane Browser)
+        // ------------------------------------------------------------------
+        renderCategoriesTab(vp) {
+            const meta = CATEGORY_META.find(c => c.name === this.catTabSelected) || CATEGORY_META[0];
+            const budget = BUDGET_CHIPS[this.catBudgetIdx] || BUDGET_CHIPS[0];
+            const list = this.filterProducts({
+                category: this.catTabSelected,
+                maxPrice: budget.maxPrice,
+                minDiscount: budget.minDiscount
+            });
+
+            vp.innerHTML = `
+                <div class="mka-cat-split">
+                    <aside class="mka-cat-rail" aria-label="Product categories">
+                        ${CATEGORY_META.map(c => `
+                            <button type="button" class="mka-rail-tab ${this.catTabSelected === c.name ? 'is-active' : ''}" data-mka-cat-rail="${this.esc(c.name)}">
+                                <div class="mka-cat-circle">
+                                    <img src="${this.esc(c.img)}" alt="${this.esc(c.short)}">
+                                </div>
+                                <span>${this.esc(c.short)}</span>
+                            </button>
+                        `).join('')}
+                    </aside>
+
+                    <div class="mka-cat-pane">
+                        <div class="mka-panel" style="margin: 0 10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                            <div>
+                                <div style="font-size:0.95rem; font-weight:800; color:#0F172A;">${this.esc(meta.name)}</div>
+                                <div style="font-size:0.72rem; color:#64748B;">${this.esc(meta.tagline)} &bull; ${list.length} items</div>
+                            </div>
+                            <span style="background:#FEE2E2; color:#E60000; font-size:0.64rem; font-weight:800; padding:3px 8px; border-radius:999px;">${this.esc(meta.badge)}</span>
+                        </div>
+
+                        <div class="mka-chips-row" style="padding: 0 10px;">
+                            ${BUDGET_CHIPS.map((b, i) => `
+                                <button type="button" class="mka-chip ${this.catBudgetIdx === i ? 'is-active' : ''}" data-mka-cat-budget="${i}">${this.esc(b.label)}</button>
+                            `).join('')}
+                        </div>
+
+                        ${!list.length ? `
+                            <div class="mka-panel" style="margin:0 10px; text-align:center; padding:24px; color:#64748B;">
+                                No items match this filter in ${this.esc(meta.name)}.
+                            </div>
+                        ` : `
+                            <div class="mka-grid-2col">
+                                ${list.map(p => this.renderProductCard(p)).join('')}
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+
+            vp.querySelectorAll('[data-mka-cat-rail]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.catTabSelected = btn.getAttribute('data-mka-cat-rail') || 'All';
+                    this.catBudgetIdx = 0;
+                    this.renderViewport();
+                });
+            });
+
+            vp.querySelectorAll('[data-mka-cat-budget]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.catBudgetIdx = Number(btn.getAttribute('data-mka-cat-budget') || 0);
+                    this.renderViewport();
+                });
+            });
+
+            this.bindCommonCardEvents(vp);
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 3: TRENDING STUDIO
+        // ------------------------------------------------------------------
+        renderTrendingTab(vp) {
+            const all = this.getProducts();
+            let slides = all
+                .filter(p => p.specs && p.specs.is_trending)
+                .sort((a, b) => Number(a.specs.trending_rank || 99) - Number(b.specs.trending_rank || 99));
+            if (!slides.length) {
+                slides = all.filter(p => p.stock_status !== 'out_of_stock').slice(0, 6);
+            }
+
+            vp.innerHTML = `
+                <div class="mka-stack">
+                    <div class="mka-studio-banner">
+                        <div style="font-size:0.68rem; font-weight:800; letter-spacing:0.05em; opacity:0.92;">
+                            <i class="fa-solid fa-fire" style="color:#FF9F00;"></i> MKART STUDIO &bull; VIRAL &amp; TRENDING
+                        </div>
+                        <div style="font-size:1.18rem; font-weight:800; margin:4px 0 2px;">Seen on Instagram Reels</div>
+                        <div style="font-size:0.74rem; opacity:0.88;">Watch demos &amp; grab Vizag's top-selling tech gadgets before they sell out.</div>
+                    </div>
+
+                    ${!slides.length ? `
+                        <div class="mka-panel" style="text-align:center; padding:24px; color:#64748B;">
+                            Trending gadgets will appear once the catalog loads.
+                        </div>
+                    ` : slides.map(p => {
+                        const isOut = p.stock_status === 'out_of_stock';
+                        const ord = this.getOrder();
+                        const inQty = ord?.cart.find(c => c.productId === p.id)?.quantity || 0;
+                        const disc = this.getDiscount(p);
+                        const hl = Array.isArray(p.highlights) && p.highlights[0] ? p.highlights[0] : '';
+                        const videoUrl = p.specs?.video_url || '';
+                        const badgeText = p.specs?.trending_badge || 'Trending Gadget';
+
+                        return `
+                            <article class="mka-trend-card">
+                                <div class="mka-trend-media" data-mka-open="${this.esc(p.id)}">
+                                    <img src="${this.esc(this.getImg(p))}" alt="${this.esc(p.title)}" loading="lazy">
+                                    <span style="position:absolute; top:10px; left:10px; background:#0F172A; color:#fff; font-size:0.64rem; font-weight:800; padding:3px 8px; border-radius:999px;">
+                                        <i class="fa-solid fa-fire" style="color:#FF9F00;"></i> ${this.esc(badgeText)}
+                                    </span>
+                                </div>
+                                <div class="mka-trend-body">
+                                    <div style="font-size:0.7rem; color:#64748B; font-weight:700;">${this.esc(p.brand || 'MKart')} &bull; ${this.esc(p.category || 'Gadgets')}</div>
+                                    <div style="font-size:0.96rem; font-weight:800; color:#0F172A;" data-mka-open="${this.esc(p.id)}">${this.esc(p.title)}</div>
+                                    ${hl ? `<div style="font-size:0.74rem; color:#334155;"><i class="fa-solid fa-circle-check" style="color:#16A34A;"></i> ${this.esc(hl)}</div>` : ''}
+                                    <div class="mka-prod-price-row">
+                                        <span class="mka-price-main" style="font-size:1.1rem;">${this.fmtPrice(p.selling_price)}</span>
+                                        ${Number(p.mrp || 0) > Number(p.selling_price || 0) ? `<span class="mka-price-mrp">${this.fmtPrice(p.mrp)}</span>` : ''}
+                                        ${disc > 0 ? `<span class="mka-price-off">${disc}% OFF</span>` : ''}
+                                    </div>
+                                    <div style="display:flex; gap:8px; margin-top:6px;">
+                                        ${isOut ? `
+                                            <button type="button" class="mka-btn-bag is-out" disabled style="flex:1; padding:10px;">Sold Out</button>
+                                        ` : `
+                                            <button type="button" class="mka-btn-bag" data-mka-add="${this.esc(p.id)}" style="flex:1; padding:10px; background:#E60000; border-color:#E60000;">
+                                                <i class="fa-solid fa-bag-shopping"></i> ${inQty > 0 ? `Added (${inQty}) • +1` : 'Add to Bag'}
+                                            </button>
+                                        `}
+                                        ${videoUrl && videoUrl.startsWith('http') ? `
+                                            <a href="${this.esc(videoUrl)}" target="_blank" rel="noopener" class="mka-detail-btn-outline" style="text-decoration:none; display:inline-flex; align-items:center; gap:5px; padding:9px 12px; font-size:0.78rem;">
+                                                <i class="fa-brands fa-instagram" style="color:#E1306C;"></i> Reel
+                                            </a>
+                                        ` : ''}
+                                    </div>
+                                </div>
+                            </article>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            this.bindCommonCardEvents(vp);
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 4: BAG (Synced with MKartOrder & SmartHub Vyapar Checkout)
+        // ------------------------------------------------------------------
+        renderBagTab(vp) {
+            const ord = this.getOrder();
+            const cart = ord?.cart || [];
+            if (!cart.length) {
+                vp.innerHTML = `
+                    <div class="mka-stack" style="padding:28px 16px;">
+                        <div class="mka-panel" style="text-align:center; padding:30px 18px;">
+                            <div style="font-size:2.4rem; color:#94A3B8; margin-bottom:10px;"><i class="fa-solid fa-bag-shopping"></i></div>
+                            <div style="font-size:1.05rem; font-weight:800; color:#0F172A;">Your Shopping Bag is Empty</div>
+                            <p style="font-size:0.8rem; color:#64748B; margin:6px 0 16px;">Add trending gadgets, MagSafe cases, or 65W chargers to place an instant order.</p>
+                            <button type="button" id="mkaBagBrowseBtn" class="mka-detail-btn-primary" style="padding:10px 22px;">Browse Deals</button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('mkaBagBrowseBtn')?.addEventListener('click', () => this.switchTab('home'));
+                return;
+            }
+
+            const summary = ord.calculateSummary(cart, ord.appliedCoupon);
+            const activeCoupons = (ord.storeConfig?.coupons || []).filter(c => c && c.active !== false);
+
+            vp.innerHTML = `
+                <div class="mka-stack" style="padding-bottom: 12px;">
+                    ${cart.map(item => `
+                        <div class="mka-panel" style="display:flex; gap:10px; align-items:center;">
+                            <img src="${this.esc(item.image)}" alt="${this.esc(item.title)}" data-mka-open="${this.esc(item.productId)}" style="width:72px; height:72px; object-fit:contain; background:#F8FAFC; border-radius:10px; padding:4px; cursor:pointer;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-size:0.84rem; font-weight:800; color:#0F172A;" data-mka-open="${this.esc(item.productId)}">${this.esc(item.title)}</div>
+                                <div class="mka-prod-price-row" style="margin-top:4px;">
+                                    <span class="mka-price-main">${this.fmtPrice(item.sellingPrice * item.quantity)}</span>
+                                    ${item.mrp > item.sellingPrice ? `<span class="mka-price-mrp">${this.fmtPrice(item.mrp * item.quantity)}</span>` : ''}
+                                </div>
+                                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:8px;">
+                                    <div class="mka-card-stepper" style="width:110px;">
+                                        <button type="button" data-mka-cart-dec="${this.esc(item.productId)}">−</button>
+                                        <span>${item.quantity}</span>
+                                        <button type="button" data-mka-cart-inc="${this.esc(item.productId)}">+</button>
+                                    </div>
+                                    <button type="button" data-mka-cart-del="${this.esc(item.productId)}" style="border:none; background:#FEE2E2; color:#B91C1C; border-radius:8px; padding:6px 10px; font-size:0.74rem; font-weight:800;">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+
+                    <!-- Coupons -->
+                    <div class="mka-panel">
+                        <div style="font-size:0.86rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
+                            <i class="fa-solid fa-ticket" style="color:#E60000;"></i> Apply Coupon
+                        </div>
+                        ${activeCoupons.length ? `
+                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                                ${activeCoupons.map(c => `
+                                    <button type="button" class="mka-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-mka-coupon="${this.esc(c.code)}">
+                                        ${this.esc(c.code)} &bull; ${this.esc(c.title)}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                        <div class="mk-coupon-input-row">
+                            <input type="text" id="mkaCouponInput" value="${this.esc(ord.appliedCoupon)}" placeholder="Enter coupon code">
+                            <button type="button" class="mk-coupon-apply-btn" id="mkaApplyCouponBtn">Apply</button>
+                        </div>
+                        ${summary.couponMessage ? `
+                            <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.esc(summary.couponMessage)}</div>
+                        ` : ''}
+                    </div>
+
+                    <!-- Price Details -->
+                    <div class="mka-panel">
+                        <div style="font-size:0.86rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
+                            <i class="fa-solid fa-receipt" style="color:#E60000;"></i> Price Details (${summary.totalItems} items)
+                        </div>
+                        <div class="mk-summary-rows">
+                            <div class="mk-summary-row"><span>Total MRP</span><span>${this.fmtPrice(summary.totalMrp)}</span></div>
+                            <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.fmtPrice(summary.totalDiscount)}</span></div>
+                            ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.esc(summary.couponCode)})</span><span>-${this.fmtPrice(summary.couponDiscount)}</span></div>` : ''}
+                            <div class="mk-summary-row is-green"><span>Delivery</span><span>FREE</span></div>
+                            <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.fmtPrice(summary.finalPayable)}</span></div>
+                        </div>
+                        <button type="button" id="mkaProceedCheckoutBtn" class="mka-detail-btn-primary" style="width:100%; margin-top:12px; padding:12px;">
+                            Proceed to Checkout (${this.fmtPrice(summary.finalPayable)}) &rarr;
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            vp.querySelectorAll('[data-mka-open]').forEach(el => el.addEventListener('click', () => this.openProductDetailById(el.getAttribute('data-mka-open'))));
+            vp.querySelectorAll('[data-mka-cart-inc]').forEach(b => b.addEventListener('click', () => { ord.updateCartQty(b.getAttribute('data-mka-cart-inc'), 1); this.renderAll(); }));
+            vp.querySelectorAll('[data-mka-cart-dec]').forEach(b => b.addEventListener('click', () => { ord.updateCartQty(b.getAttribute('data-mka-cart-dec'), -1); this.renderAll(); }));
+            vp.querySelectorAll('[data-mka-cart-del]').forEach(b => b.addEventListener('click', () => { ord.removeFromCart(b.getAttribute('data-mka-cart-del')); this.renderAll(); }));
+            vp.querySelectorAll('[data-mka-coupon]').forEach(b => b.addEventListener('click', () => {
+                const code = b.getAttribute('data-mka-coupon');
+                ord.appliedCoupon = (ord.appliedCoupon === code) ? '' : code;
+                localStorage.setItem('mkart_web_coupon_v1', ord.appliedCoupon);
+                this.renderBagTab(vp);
+            }));
+            document.getElementById('mkaApplyCouponBtn')?.addEventListener('click', () => {
+                ord.appliedCoupon = (document.getElementById('mkaCouponInput')?.value || '').trim().toUpperCase();
+                localStorage.setItem('mkart_web_coupon_v1', ord.appliedCoupon);
+                this.renderBagTab(vp);
+            });
+            document.getElementById('mkaProceedCheckoutBtn')?.addEventListener('click', () => ord.proceedCartToCheckout());
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 5: ACCOUNT (Orders, Wishlist, Addresses, Store Support & Policies)
+        // ------------------------------------------------------------------
+        renderAccountTab(vp) {
+            const ord = this.getOrder();
+            const cfg = ord?.storeConfig || {};
+            const mergedMap = new Map();
+            (ord?.cloudOrders || []).forEach(o => mergedMap.set(o.order_id, o));
+            (ord?.localOrders || []).forEach(o => { if (!mergedMap.has(o.order_id)) mergedMap.set(o.order_id, o); });
+            const orders = Array.from(mergedMap.values()).sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+            const all = this.getProducts();
+            const wishIds = new Set((ord?.wishlist || []).map(w => w.productId));
+            const wishProducts = all.filter(p => wishIds.has(p.id));
+            const fallbackWish = wishProducts.length ? wishProducts : (ord?.wishlist || []).map(w => ({
+                id: w.productId,
+                title: w.title,
+                image: w.image,
+                selling_price: w.sellingPrice,
+                mrp: w.mrp,
+                rating: 4.8,
+                rating_count: 50,
+                stock_status: 'in_stock'
+            }));
+
+            const addresses = ord?.addresses || [];
+            const waNum = String(cfg.whatsapp_number || '919966258855').replace(/\D/g, '');
+            const phone = cfg.store_phone || '+919966258855';
+            const phoneQuery = this.trackPhoneInput || addresses[0]?.phone || orders[0]?.phone || '';
+
+            vp.innerHTML = `
+                <div class="mka-stack">
+                    <!-- Profile / Loyalty Banner -->
+                    <div class="mka-account-banner">
+                        <img src="images/icon-192.png" alt="MKart" style="width:46px; height:46px; border-radius:12px; background:#111; padding:4px;">
+                        <div style="flex:1; min-width:0;">
+                            <div style="font-size:0.95rem; font-weight:800;">MKart Mobile Accessories &amp; Gadgets</div>
+                            <div style="font-size:0.72rem; opacity:0.8;">${this.esc(cfg.store_timings || '9:00 AM – 10:00 PM (All 7 Days)')}</div>
+                            <div style="font-size:0.7rem; color:#FCA5A5; font-weight:700; margin-top:2px;">
+                                ${orders.length} Orders &bull; ${fallbackWish.length} Wishlist &bull; ${(ord?.cart || []).length} in Bag
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sub-tabs: Orders | Wishlist | Addresses -->
+                    <div class="mka-subtabs">
+                        <button type="button" class="mka-subtab-btn ${this.accountSubTab === 'orders' ? 'is-active' : ''}" data-mka-acc="orders">Orders (${orders.length})</button>
+                        <button type="button" class="mka-subtab-btn ${this.accountSubTab === 'wishlist' ? 'is-active' : ''}" data-mka-acc="wishlist">Wishlist (${fallbackWish.length})</button>
+                        <button type="button" class="mka-subtab-btn ${this.accountSubTab === 'addresses' ? 'is-active' : ''}" data-mka-acc="addresses">Addresses (${addresses.length})</button>
+                    </div>
+
+                    ${this.accountSubTab === 'orders' ? `
+                        <div class="mka-panel">
+                            <div style="font-size:0.82rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
+                                <i class="fa-solid fa-magnifying-glass" style="color:#2874F0;"></i> Track Cloud Orders by Phone
+                            </div>
+                            <div class="mk-track-lookup-row">
+                                <input type="tel" id="mkaAccPhoneInput" maxlength="10" value="${this.esc(phoneQuery)}" placeholder="10-digit mobile number">
+                                <button type="button" id="mkaAccLookupBtn" class="mk-btn-primary" style="padding:8px 14px; font-size:0.8rem;">Find</button>
+                            </div>
+                        </div>
+
+                        ${!orders.length ? `
+                            <div class="mka-panel" style="text-align:center; padding:22px; color:#64748B;">
+                                No orders found yet. Place your first order from Home or Bag!
+                            </div>
+                        ` : orders.map(o => {
+                            const items = Array.isArray(o.items_json) ? o.items_json : [];
+                            const stepIdx = ord.getStepProgressIndex(o.order_status, o.delivery_type);
+                            const isCancelled = stepIdx === -1;
+                            const step3 = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
+                            const steps = ['Placed', 'Confirmed', step3, 'Delivered'];
+                            const helpMsg = `Hi MKart, checking update for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`;
+                            return `
+                                <div class="mka-panel" style="display:flex; flex-direction:column; gap:8px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <strong style="font-size:0.9rem; color:#0F172A;">#${this.esc(o.order_id)}</strong>
+                                        <span class="mk-status-pill ${o.order_status === 'Delivered' ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${this.esc(o.order_status || 'Order Placed')}</span>
+                                    </div>
+                                    ${!isCancelled ? `
+                                        <div class="mk-track-progress">
+                                            ${steps.map((lbl, idx) => `
+                                                <div class="mk-track-step ${idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
+                                                    <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
+                                                    <span>${lbl}</span>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    ` : ''}
+                                    <div style="font-size:0.75rem; color:#475569;">
+                                        ${items.map(it => `${this.esc(it.title)} × ${Number(it.quantity || 1)}`).join(', ')}
+                                    </div>
+                                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #F1F5F9; padding-top:8px;">
+                                        <div>
+                                            <strong style="font-size:0.88rem; color:#0F172A;">${this.fmtPrice(o.total_amount)}</strong>
+                                            <div style="font-size:0.68rem; color:#64748B;">${this.esc(o.payment_status)}</div>
+                                        </div>
+                                        <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" style="border:1px solid #CBD5E1; border-radius:8px; padding:6px 10px; text-decoration:none; font-size:0.74rem; font-weight:800; color:#0F172A;">
+                                            <i class="fa-brands fa-whatsapp" style="color:#16A34A;"></i> Support
+                                        </a>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    ` : (this.accountSubTab === 'wishlist' ? `
+                        ${!fallbackWish.length ? `
+                            <div class="mka-panel" style="text-align:center; padding:22px; color:#64748B;">
+                                Tap the heart icon on any gadget to save it here.
+                            </div>
+                        ` : `
+                            <div class="mka-grid-2col">
+                                ${fallbackWish.map(p => this.renderProductCard(p)).join('')}
+                            </div>
+                        `}
+                    ` : `
+                        ${!addresses.length ? `
+                            <div class="mka-panel" style="text-align:center; padding:22px; color:#64748B;">
+                                Saved delivery addresses appear after your first checkout.
+                            </div>
+                        ` : addresses.map(a => `
+                            <div class="mka-panel">
+                                <strong style="font-size:0.86rem; color:#0F172A;">${this.esc(a.fullName)} &bull; ${this.esc(a.phone)}</strong>
+                                <div style="font-size:0.76rem; color:#475569; margin-top:3px;">
+                                    ${this.esc(a.addressLine)}${a.landmark ? ` (${this.esc(a.landmark)})` : ''}, ${this.esc(a.area)}, ${this.esc(a.city)} - ${this.esc(a.pincode)}
+                                </div>
+                            </div>
+                        `).join('')}
+                    `)}
+
+                    <!-- Gajuwaka Branch Support -->
+                    <div class="mka-panel">
+                        <div style="font-size:0.86rem; font-weight:800; color:#0F172A;">MKart Old Gajuwaka Store</div>
+                        <div style="font-size:0.74rem; color:#64748B; margin:4px 0 10px;">
+                            ${this.esc(cfg.store_address || 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026')}
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                            <a href="tel:${this.esc(phone)}" style="border:1px solid #CBD5E1; border-radius:9px; padding:8px; text-align:center; text-decoration:none; color:#0F172A; font-size:0.75rem; font-weight:800;">
+                                <i class="fa-solid fa-phone"></i> Call
+                            </a>
+                            <a href="https://wa.me/${waNum}?text=${encodeURIComponent('Hi MKart Store! Need help with an accessory/order.')}" target="_blank" rel="noopener" style="background:#16A34A; border-radius:9px; padding:8px; text-align:center; text-decoration:none; color:#FFFFFF; font-size:0.75rem; font-weight:800;">
+                                <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                            </a>
+                            <a href="https://maps.google.com/?q=MKart+Mobile+Accessories+Gajuwaka+Visakhapatnam" target="_blank" rel="noopener" style="border:1px solid #CBD5E1; border-radius:9px; padding:8px; text-align:center; text-decoration:none; color:#0F172A; font-size:0.75rem; font-weight:800;">
+                                <i class="fa-solid fa-location-dot" style="color:#E60000;"></i> Maps
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- Policies & App Info -->
+                    <div class="mka-panel" style="display:flex; flex-direction:column; gap:8px;">
+                        <a href="privacy-policy.html" style="color:#0F172A; text-decoration:none; font-size:0.78rem; font-weight:700; display:flex; justify-content:space-between;">
+                            <span><i class="fa-solid fa-shield-halved" style="color:#2874F0;"></i> Privacy Policy</span>
+                            <i class="fa-solid fa-chevron-right" style="color:#94A3B8;"></i>
+                        </a>
+                        <a href="terms.html" style="color:#0F172A; text-decoration:none; font-size:0.78rem; font-weight:700; display:flex; justify-content:space-between; border-top:1px solid #F1F5F9; padding-top:8px;">
+                            <span><i class="fa-solid fa-file-contract" style="color:#E60000;"></i> Terms, No Return &amp; No Refund Policy</span>
+                            <i class="fa-solid fa-chevron-right" style="color:#94A3B8;"></i>
+                        </a>
+                    </div>
+                </div>
+            `;
+
+            vp.querySelectorAll('[data-mka-acc]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.accountSubTab = btn.getAttribute('data-mka-acc') || 'orders';
+                    this.renderViewport();
+                });
+            });
+
+            document.getElementById('mkaAccLookupBtn')?.addEventListener('click', async () => {
+                const raw = (document.getElementById('mkaAccPhoneInput')?.value || '').replace(/\D/g, '').slice(-10);
+                this.trackPhoneInput = raw;
+                await ord.fetchCloudOrdersByPhone(raw, true);
+                this.renderViewport();
+            });
+
+            this.bindCommonCardEvents(vp);
+        }
+
+        bindCommonCardEvents(root) {
+            const ord = this.getOrder();
+            root.querySelectorAll('[data-mka-open]').forEach(el => {
+                el.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.openProductDetailById(el.getAttribute('data-mka-open'));
+                });
+            });
+            root.querySelectorAll('[data-mka-wish]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const pid = btn.getAttribute('data-mka-wish');
+                    const prod = this.getProducts().find(x => x.id === pid) || (ord?.wishlist || []).find(w => w.productId === pid);
+                    if (prod && ord) {
+                        ord.toggleWishlist(prod.productId ? { ...prod, id: prod.productId, selling_price: prod.sellingPrice } : prod);
+                        this.renderAll();
+                    }
+                });
+            });
+            root.querySelectorAll('[data-mka-add]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const pid = btn.getAttribute('data-mka-add');
+                    const prod = this.getProducts().find(x => x.id === pid);
+                    if (prod && ord) {
+                        ord.addToCart(prod, 1, false);
+                        this.renderAll();
+                    }
+                });
+            });
+            root.querySelectorAll('[data-mka-inc]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    ord?.updateCartQty(btn.getAttribute('data-mka-inc'), 1);
+                    this.renderAll();
+                });
+            });
+            root.querySelectorAll('[data-mka-dec]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    ord?.updateCartQty(btn.getAttribute('data-mka-dec'), -1);
+                    this.renderAll();
+                });
+            });
+        }
+
+        // ------------------------------------------------------------------
+        // FULL-SCREEN SEARCH OVERLAY
+        // ------------------------------------------------------------------
+        openSearchOverlay() {
+            const overlay = document.getElementById('mkMobSearchOverlay');
+            if (!overlay) return;
+            overlay.classList.add('is-open');
+            overlay.setAttribute('aria-hidden', 'false');
+            try { window.history.pushState({ mkaModal: 'search' }, ''); } catch (_) {}
+            this.renderSearchOverlay('');
+            setTimeout(() => document.getElementById('mkaSearchField')?.focus(), 60);
+        }
+
+        closeSearchOverlay(popHistory = true) {
+            const overlay = document.getElementById('mkMobSearchOverlay');
+            if (overlay) {
+                overlay.classList.remove('is-open');
+                overlay.setAttribute('aria-hidden', 'true');
+            }
+            if (popHistory && window.history.state?.mkaModal === 'search') {
+                window.history.back();
+            }
+        }
+
+        renderSearchOverlay(liveText) {
+            const overlay = document.getElementById('mkMobSearchOverlay');
+            if (!overlay) return;
+            const q = String(liveText || '').trim();
+            const matches = q ? this.filterProducts({ query: q }) : [];
+
+            let input = document.getElementById('mkaSearchField');
+            if (!input) {
+                overlay.innerHTML = `
+                    <div class="mka-search-bar-head">
+                        <button type="button" id="mkaSearchBackBtn" class="mka-icon-btn" aria-label="Back">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <div class="mka-search-input-wrap">
+                            <i class="fa-solid fa-magnifying-glass" style="color:#64748B;"></i>
+                            <input type="search" id="mkaSearchField" value="${this.esc(liveText)}" placeholder="Search cases, 65W charger, watch...">
+                        </div>
+                    </div>
+                    <div class="mka-viewport" id="mkaSearchResultsArea" style="padding:12px;"></div>
+                `;
+                document.getElementById('mkaSearchBackBtn')?.addEventListener('click', () => this.closeSearchOverlay());
+                input = document.getElementById('mkaSearchField');
+                input?.addEventListener('input', (e) => {
+                    this.renderSearchOverlay(e.target.value);
+                });
+                input?.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && input.value.trim()) {
+                        this.saveRecentSearch(input.value.trim());
+                        this.searchQuery = input.value.trim();
+                        this.homeCategory = 'All';
+                        this.activeTab = 'home';
+                        this.closeSearchOverlay();
+                        this.renderAll();
+                    }
+                });
+            } else if (input.value !== String(liveText || '') && document.activeElement !== input) {
+                input.value = String(liveText || '');
+            }
+
+            const resultsArea = document.getElementById('mkaSearchResultsArea');
+            if (!resultsArea) return;
+            resultsArea.innerHTML = !q ? `
+                ${this.recentSearches.length ? `
+                    <div style="font-size:0.78rem; font-weight:800; color:#64748B; margin-bottom:8px;">RECENT SEARCHES</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px;">
+                        ${this.recentSearches.map(s => `<button type="button" class="mka-chip" data-mka-pick-q="${this.esc(s)}">${this.esc(s)}</button>`).join('')}
+                    </div>
+                ` : ''}
+                <div style="font-size:0.78rem; font-weight:800; color:#64748B; margin-bottom:8px;">POPULAR SEARCHES</div>
+                <div style="display:flex; flex-wrap:wrap; gap:7px;">
+                    ${POPULAR_SEARCHES.map(s => `<button type="button" class="mka-chip" data-mka-pick-q="${this.esc(s)}">${this.esc(s)}</button>`).join('')}
+                </div>
+            ` : (!matches.length ? `
+                <div class="mka-panel" style="margin:0; text-align:center; padding:24px; color:#64748B;">
+                    No products found for "${this.esc(q)}".
+                </div>
+            ` : `
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <span style="font-size:0.76rem; font-weight:700; color:#64748B;">${matches.length} results</span>
+                    <button type="button" id="mkaApplySearchFilterBtn" style="border:none; background:transparent; color:#E60000; font-size:0.78rem; font-weight:800;">View in Grid &rarr;</button>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${matches.slice(0, 20).map(p => `
+                        <div class="mka-panel" style="margin:0; display:flex; align-items:center; gap:10px; cursor:pointer;" data-mka-search-open="${this.esc(p.id)}">
+                            <img src="${this.esc(this.getImg(p))}" alt="${this.esc(p.title)}" style="width:48px; height:48px; object-fit:contain; background:#F8FAFC; border-radius:8px;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-size:0.82rem; font-weight:700; color:#0F172A; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${this.esc(p.title)}</div>
+                                <div style="font-size:0.75rem; font-weight:800; color:#16A34A;">${this.fmtPrice(p.selling_price)}</div>
+                            </div>
+                            <i class="fa-solid fa-chevron-right" style="color:#94A3B8; font-size:0.75rem;"></i>
+                        </div>
+                    `).join('')}
+                </div>
+            `);
+
+            document.getElementById('mkaApplySearchFilterBtn')?.addEventListener('click', () => {
+                this.saveRecentSearch(q);
+                this.searchQuery = q;
+                this.homeCategory = 'All';
+                this.activeTab = 'home';
+                this.closeSearchOverlay();
+                this.renderAll();
+            });
+            resultsArea.querySelectorAll('[data-mka-pick-q]').forEach(b => {
+                b.addEventListener('click', () => {
+                    const pick = b.getAttribute('data-mka-pick-q');
+                    this.saveRecentSearch(pick);
+                    this.searchQuery = pick;
+                    this.homeCategory = 'All';
+                    this.activeTab = 'home';
+                    this.closeSearchOverlay();
+                    this.renderAll();
+                });
+            });
+            resultsArea.querySelectorAll('[data-mka-search-open]').forEach(row => {
+                row.addEventListener('click', () => {
+                    if (q) this.saveRecentSearch(q);
+                    const pid = row.getAttribute('data-mka-search-open');
+                    this.closeSearchOverlay(false);
+                    this.openProductDetailById(pid);
+                });
+            });
+        }
+
+        // ------------------------------------------------------------------
+        // FULL-SCREEN PRODUCT DETAIL VIEW (Matches ProductDetailScreen.kt)
+        // ------------------------------------------------------------------
+        openProductDetailById(productId) {
+            const p = this.getProducts().find(x => x.id === productId);
+            if (!p) return;
+            this.detailProduct = p;
+            this.detailImgIndex = 0;
+            this.detailPincode = this.selectedPincode;
+            this.detailPincodeCheckResult = this.pincodeEstimate(this.detailPincode);
+
+            const view = document.getElementById('mkMobDetailView');
+            if (!view) return;
+            view.classList.add('is-open');
+            view.setAttribute('aria-hidden', 'false');
+            try { window.history.pushState({ mkaModal: 'detail', pid: p.id }, ''); } catch (_) {}
+            this.renderProductDetail();
+        }
+
+        closeProductDetail(popHistory = true) {
+            const view = document.getElementById('mkMobDetailView');
+            if (view) {
+                view.classList.remove('is-open');
+                view.setAttribute('aria-hidden', 'true');
+            }
+            this.detailProduct = null;
+            if (popHistory && window.history.state?.mkaModal === 'detail') {
+                window.history.back();
+            }
+        }
+
+        renderProductDetail() {
+            const view = document.getElementById('mkMobDetailView');
+            const p = this.detailProduct;
+            if (!view || !p) return;
+
+            const ord = this.getOrder();
+            const gallery = this.getGallery(p);
+            const activeImg = gallery[this.detailImgIndex] || gallery[0];
+            const isAvailable = p.stock_status !== 'out_of_stock';
+            const isLiked = ord ? ord.isWishlisted(p.id) : false;
+            const bagCount = (ord?.cart || []).reduce((s, i) => s + Number(i.quantity || 1), 0);
+            const inCartQty = ord?.cart.find(c => c.productId === p.id)?.quantity || 0;
+            const mrp = Number(p.mrp || 0);
+            const price = Number(p.selling_price || 0);
+            const disc = this.getDiscount(p);
+            const savings = mrp > price ? Math.round(mrp - price) : 0;
+            const pinEst = this.detailPincodeCheckResult || this.pincodeEstimate(this.detailPincode);
+            const cfg = ord?.storeConfig || {};
+            const related = this.getProducts().filter(x => x.id !== p.id && x.category === p.category).slice(0, 6);
+
+            view.innerHTML = `
+                <header class="mka-topbar">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                        <button type="button" id="mkaDetailBackBtn" class="mka-icon-btn" aria-label="Back"><i class="fa-solid fa-arrow-left"></i></button>
+                        <div style="font-size:0.88rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${this.esc(p.title)}</div>
+                    </div>
+                    <div class="mka-topbar-actions">
+                        <button type="button" id="mkaDetailShareBtn" class="mka-icon-btn" aria-label="Share"><i class="fa-solid fa-share-nodes"></i></button>
+                        <button type="button" id="mkaDetailWishBtn" class="mka-icon-btn" aria-label="Wishlist">
+                            <i class="${isLiked ? 'fa-solid' : 'fa-regular'} fa-heart" style="color:${isLiked ? '#FF3F6C' : '#fff'};"></i>
+                        </button>
+                        <button type="button" id="mkaDetailBagBtn" class="mka-icon-btn" aria-label="Bag">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                            ${bagCount > 0 ? `<span class="mka-pill-badge" style="background:#E60000;">${bagCount}</span>` : ''}
+                        </button>
+                    </div>
+                </header>
+
+                <div class="mka-viewport" style="padding-bottom: 18px;">
+                    <!-- Gallery Card -->
+                    <div style="background:#FFFFFF; padding:14px; border-bottom:1px solid #E2E8F0;">
+                        <div style="height:260px; background:#F8FAFC; border-radius:14px; display:flex; align-items:center; justify-content:center; padding:12px;">
+                            <img src="${this.esc(activeImg)}" alt="${this.esc(p.title)}" style="max-width:100%; max-height:100%; object-fit:contain;">
+                        </div>
+                        ${gallery.length > 1 ? `
+                            <div style="display:flex; gap:8px; overflow-x:auto; margin-top:10px; justify-content:center;">
+                                ${gallery.map((g, idx) => `
+                                    <button type="button" data-mka-thumb="${idx}" style="width:48px; height:48px; padding:3px; border-radius:8px; background:#fff; border:2px solid ${idx === this.detailImgIndex ? '#E60000' : '#E2E8F0'};">
+                                        <img src="${this.esc(g)}" alt="View ${idx + 1}" style="width:100%; height:100%; object-fit:contain;">
+                                    </button>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    <div class="mka-stack">
+                        <!-- Title, Rating & Price -->
+                        <div class="mka-panel">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:0.7rem; font-weight:800; color:#2874F0;">${this.esc(p.brand || 'MKart')} &bull; ${this.esc(p.category || 'Accessories')}</span>
+                                <span style="font-size:0.66rem; font-weight:800; padding:2px 8px; border-radius:999px; background:${isAvailable ? '#DCFCE7' : '#FEE2E2'}; color:${isAvailable ? '#16A34A' : '#B91C1C'};">
+                                    ${isAvailable ? 'In Stock • Gajuwaka' : 'Out of Stock'}
+                                </span>
+                            </div>
+                            <h2 style="font-size:1.08rem; font-weight:800; color:#0F172A; margin:0 0 8px;">${this.esc(p.title)}</h2>
+                            <div class="mka-rating-row" style="margin-bottom:8px;">
+                                <span class="mka-rating-pill">${Number(p.rating || 4.8).toFixed(1)} <i class="fa-solid fa-star" style="font-size:0.55rem;"></i></span>
+                                <span>(${Number(p.rating_count || 50)} ratings)</span>
+                            </div>
+                            <div class="mka-prod-price-row">
+                                <span style="font-size:1.45rem; font-weight:800; color:#0F172A;">${this.fmtPrice(price)}</span>
+                                ${mrp > price ? `<span class="mka-price-mrp" style="font-size:0.9rem;">${this.fmtPrice(mrp)}</span>` : ''}
+                                ${disc > 0 ? `<span class="mka-price-off" style="font-size:0.85rem;">${disc}% OFF</span>` : ''}
+                            </div>
+                            ${savings > 0 ? `<div style="font-size:0.76rem; font-weight:800; color:#16A34A; margin-top:3px;">You save ${this.fmtPrice(savings)} on this item!</div>` : ''}
+                        </div>
+
+                        <!-- Available Store & Coupon Offers -->
+                        <div class="mka-panel">
+                            <div style="font-size:0.84rem; font-weight:800; color:#0F172A; margin-bottom:6px;">
+                                <i class="fa-solid fa-tags" style="color:#E60000;"></i> Store &amp; Payment Offers
+                            </div>
+                            <div style="font-size:0.76rem; color:#334155; display:flex; flex-direction:column; gap:5px;">
+                                <div>&bull; Use code <strong>UPI30</strong> in Bag for extra ₹30 OFF on ₹349+</div>
+                                <div>&bull; 15-Minute Express Pickup available at Old Gajuwaka branch</div>
+                                <div>&bull; Instant HDFC SmartHub Vyapar UPI supported at checkout</div>
+                            </div>
+                        </div>
+
+                        <!-- Delivery Check & Store Call -->
+                        <div class="mka-panel">
+                            <div style="font-size:0.84rem; font-weight:800; color:#0F172A; margin-bottom:6px;">Delivery &amp; Pickup Check</div>
+                            <div style="display:flex; gap:8px;">
+                                <input type="tel" id="mkaDetailPinInput" maxlength="6" value="${this.esc(this.detailPincode)}" style="flex:1; border:1px solid #CBD5E1; border-radius:8px; padding:8px 10px; font-size:0.84rem;" placeholder="6-digit PIN code">
+                                <button type="button" id="mkaDetailPinCheckBtn" style="border:none; background:#2874F0; color:#fff; border-radius:8px; padding:8px 14px; font-size:0.78rem; font-weight:800;">Check</button>
+                            </div>
+                            <div style="font-size:0.74rem; color:${pinEst.valid ? '#166534' : '#B91C1C'}; font-weight:700; margin-top:6px;">
+                                ${this.esc(pinEst.detail)}
+                            </div>
+                            <a href="tel:${this.esc(cfg.store_phone || '+919966258855')}" style="margin-top:9px; border:1px solid #CBD5E1; border-radius:9px; padding:8px; display:block; text-align:center; text-decoration:none; color:#0F172A; font-size:0.76rem; font-weight:800;">
+                                <i class="fa-solid fa-phone" style="color:#16A34A;"></i> Call Gajuwaka Store for Compatibility
+                            </a>
+                        </div>
+
+                        ${(Array.isArray(p.highlights) && p.highlights.length) || p.description ? `
+                            <div class="mka-panel">
+                                ${Array.isArray(p.highlights) && p.highlights.length ? `
+                                    <div style="font-size:0.84rem; font-weight:800; color:#0F172A; margin-bottom:6px;">Highlights</div>
+                                    <ul style="margin:0 0 10px 16px; font-size:0.76rem; color:#334155; display:flex; flex-direction:column; gap:4px;">
+                                        ${p.highlights.map(h => `<li>${this.esc(h)}</li>`).join('')}
+                                    </ul>
+                                ` : ''}
+                                ${p.description ? `<div style="font-size:0.76rem; color:#475569; line-height:1.45;">${this.esc(p.description)}</div>` : ''}
+                            </div>
+                        ` : ''}
+
+                        <!-- Store Policy Box -->
+                        <div class="mka-panel" style="background:#FFFBEB; border-color:#FDE68A;">
+                            <div style="font-size:0.8rem; font-weight:800; color:#92400E; margin-bottom:4px;">Store Policy &amp; Warranty</div>
+                            <div style="font-size:0.73rem; color:#78350F; line-height:1.45;">
+                                Warranty: No Warranty &bull; Exchange: No Exchange &bull; Return: No Return &bull; Refund: No Refund.
+                            </div>
+                        </div>
+
+                        ${related.length ? `
+                            <div>
+                                <div class="mka-section-head" style="margin-bottom:7px;">
+                                    <div class="mka-section-title">Similar Accessories</div>
+                                </div>
+                                <div class="mka-h-rail">
+                                    ${related.map(r => `
+                                        <div class="mka-rail-card" data-mka-rel-open="${this.esc(r.id)}">
+                                            <div class="mka-rail-img-box"><img src="${this.esc(this.getImg(r))}" alt="${this.esc(r.title)}"></div>
+                                            <div class="mka-prod-title">${this.esc(r.title)}</div>
+                                            <div class="mka-price-main">${this.fmtPrice(r.selling_price)}</div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+
+                <footer class="mka-detail-sticky-bar">
+                    <button type="button" id="mkaDetailAddBagBtn" class="mka-detail-btn-outline ${(!isAvailable && inCartQty === 0) ? 'is-disabled' : ''}" ${(!isAvailable && inCartQty === 0) ? 'disabled' : ''}>
+                        <i class="fa-solid fa-bag-shopping"></i> ${inCartQty > 0 ? `Go to Bag (${inCartQty})` : 'Add to Bag'}
+                    </button>
+                    <button type="button" id="mkaDetailBuyNowBtn" class="mka-detail-btn-primary ${!isAvailable ? 'is-disabled' : ''}" ${!isAvailable ? 'disabled' : ''}>
+                        <i class="fa-solid fa-bolt"></i> ${isAvailable ? 'Buy Now' : 'Out of Stock'}
+                    </button>
+                </footer>
+            `;
+
+            document.getElementById('mkaDetailBackBtn')?.addEventListener('click', () => this.closeProductDetail());
+            document.getElementById('mkaDetailShareBtn')?.addEventListener('click', async () => {
+                const url = `${window.location.origin}/product.html?id=${encodeURIComponent(p.id)}`;
+                if (navigator.share) {
+                    navigator.share({ title: p.title, text: `Check out ${p.title} at ${this.fmtPrice(price)} on MKart`, url }).catch(() => {});
+                } else {
+                    try {
+                        await navigator.clipboard.writeText(url);
+                        ord?.showToast('Product link copied!');
+                    } catch (_) {}
+                }
+            });
+            document.getElementById('mkaDetailWishBtn')?.addEventListener('click', () => {
+                ord?.toggleWishlist(p);
+                this.renderProductDetail();
+            });
+            document.getElementById('mkaDetailBagBtn')?.addEventListener('click', () => {
+                this.closeProductDetail(false);
+                this.switchTab('bag');
+            });
+            view.querySelectorAll('[data-mka-thumb]').forEach(b => {
+                b.addEventListener('click', () => {
+                    this.detailImgIndex = Number(b.getAttribute('data-mka-thumb') || 0);
+                    this.renderProductDetail();
+                });
+            });
+            document.getElementById('mkaDetailPinCheckBtn')?.addEventListener('click', () => {
+                const digits = (document.getElementById('mkaDetailPinInput')?.value || '').replace(/\D/g, '').slice(0, 6);
+                this.detailPincode = digits;
+                if (digits.length === 6) {
+                    this.selectedPincode = digits;
+                    localStorage.setItem('mkart_mob_pincode', digits);
+                }
+                this.detailPincodeCheckResult = this.pincodeEstimate(digits);
+                this.renderProductDetail();
+            });
+            view.querySelectorAll('[data-mka-rel-open]').forEach(card => {
+                card.addEventListener('click', () => {
+                    const nextProd = this.getProducts().find(x => x.id === card.getAttribute('data-mka-rel-open'));
+                    if (nextProd) {
+                        this.detailProduct = nextProd;
+                        this.detailImgIndex = 0;
+                        this.renderProductDetail();
+                    }
+                });
+            });
+            document.getElementById('mkaDetailAddBagBtn')?.addEventListener('click', () => {
+                if (inCartQty > 0) {
+                    this.closeProductDetail(false);
+                    this.switchTab('bag');
+                } else {
+                    ord?.addToCart(p, 1, false);
+                    this.renderAll();
+                }
+            });
+            document.getElementById('mkaDetailBuyNowBtn')?.addEventListener('click', () => {
+                if (isAvailable) ord?.buyNow(p, 1);
+            });
+        }
+
+        // ------------------------------------------------------------------
+        // BOTTOM SHEETS: PINCODE & SORT/FILTER
+        // ------------------------------------------------------------------
+        openPincodeSheet() {
+            const back = document.getElementById('mkMobSheetBackdrop');
+            if (!back) return;
+            back.innerHTML = `
+                <div class="mka-sheet-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <strong style="font-size:1rem; color:#0F172A;">Check Delivery Pincode</strong>
+                        <button type="button" id="mkaSheetCloseBtn" style="border:none; background:#F1F5F9; border-radius:50%; width:30px; height:30px;">✕</button>
+                    </div>
+                    <p style="font-size:0.78rem; color:#64748B; margin:0 0 10px;">Enter a 6-digit PIN code (Vizag 530xxx offers Same-Day / 15-Min Pickup).</p>
+                    <div style="display:flex; gap:8px;">
+                        <input type="tel" id="mkaSheetPinInput" maxlength="6" value="${this.esc(this.selectedPincode)}" style="flex:1; border:1px solid #CBD5E1; border-radius:9px; padding:10px 12px; font-size:0.92rem;">
+                        <button type="button" id="mkaSheetPinSaveBtn" class="mka-detail-btn-primary" style="padding:10px 18px;">Apply</button>
+                    </div>
+                </div>
+            `;
+            back.classList.add('is-open');
+            back.setAttribute('aria-hidden', 'false');
+            document.getElementById('mkaSheetCloseBtn')?.addEventListener('click', () => this.closeBottomSheet());
+            document.getElementById('mkaSheetPinSaveBtn')?.addEventListener('click', () => {
+                const digits = (document.getElementById('mkaSheetPinInput')?.value || '').replace(/\D/g, '').slice(0, 6);
+                if (digits.length === 6) {
+                    this.selectedPincode = digits;
+                    localStorage.setItem('mkart_mob_pincode', digits);
+                    this.closeBottomSheet();
+                    this.renderViewport();
+                } else {
+                    this.getOrder()?.showToast('Enter a valid 6-digit PIN code.');
+                }
+            });
+        }
+
+        openFilterSheet() {
+            const back = document.getElementById('mkMobSheetBackdrop');
+            if (!back) return;
+            back.innerHTML = `
+                <div class="mka-sheet-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <strong style="font-size:1rem; color:#0F172A;">Sort &amp; Filter</strong>
+                        <button type="button" id="mkaSheetCloseBtn" style="border:none; background:#F1F5F9; border-radius:50%; width:30px; height:30px;">✕</button>
+                    </div>
+                    <div style="font-size:0.76rem; font-weight:800; color:#64748B; margin-bottom:6px;">SORT BY</div>
+                    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;">
+                        ${SORT_OPTIONS.map(s => `
+                            <label class="mk-option-card ${this.sortBy === s.id ? 'is-selected' : ''}">
+                                <input type="radio" name="mkaSortOpt" value="${s.id}" ${this.sortBy === s.id ? 'checked' : ''}>
+                                <span class="mk-option-title">${this.esc(s.label)}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                    <label style="display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-top:1px solid #E2E8F0; font-size:0.84rem; font-weight:700; color:#0F172A;">
+                        <span>Hide Out-of-Stock Items</span>
+                        <input type="checkbox" id="mkaInStockOnlyChk" ${this.inStockOnly ? 'checked' : ''} style="width:18px; height:18px; accent-color:#E60000;">
+                    </label>
+                    <button type="button" id="mkaApplySortSheetBtn" class="mka-detail-btn-primary" style="width:100%; margin-top:10px; padding:12px;">Apply Filters</button>
+                </div>
+            `;
+            back.classList.add('is-open');
+            back.setAttribute('aria-hidden', 'false');
+            document.getElementById('mkaSheetCloseBtn')?.addEventListener('click', () => this.closeBottomSheet());
+            document.getElementById('mkaApplySortSheetBtn')?.addEventListener('click', () => {
+                const picked = back.querySelector('input[name="mkaSortOpt"]:checked');
+                if (picked) this.sortBy = picked.value;
+                this.inStockOnly = Boolean(document.getElementById('mkaInStockOnlyChk')?.checked);
+                this.closeBottomSheet();
+                this.renderViewport();
+            });
+        }
+
+        closeBottomSheet() {
+            const back = document.getElementById('mkMobSheetBackdrop');
+            if (back) {
+                back.classList.remove('is-open');
+                back.setAttribute('aria-hidden', 'true');
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        window.mkartMobileApp = new MKartMobileApp();
+    });
+})();
