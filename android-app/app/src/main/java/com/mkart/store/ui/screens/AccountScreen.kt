@@ -138,8 +138,9 @@ fun AccountScreen(
 
     val mergedOrders = remember(orders, cloudOrders) {
         val seen = LinkedHashMap<String, StoreOrder>()
-        orders.forEach { seen[it.orderId] = it }
-        cloudOrders.forEach { if (!seen.containsKey(it.orderId)) seen[it.orderId] = it }
+        // Cloud orders take precedence so Admin updates override stale local statuses
+        cloudOrders.forEach { seen[it.orderId] = it }
+        orders.forEach { if (!seen.containsKey(it.orderId)) seen[it.orderId] = it }
         seen.values.toList()
     }
     val wishlistRows = remember(wishlistProducts) { wishlistProducts.chunked(2) }

@@ -1152,53 +1152,60 @@
         .seo-char-bad {
             color: #dc2626;
         }
+        .text-red {
+            color: var(--primary, #e60000);
+        }
+        .auth-input {
+            width: 100%;
+            padding: 11px 13px;
+            border-radius: 10px;
+            border: 1px solid #334155;
+            background: #1e293b;
+            color: #ffffff;
+            font-size: 0.92rem;
+            margin-bottom: 10px;
+        }
+        .auth-input:focus {
+            outline: 2px solid #e60000;
+            border-color: #e60000;
+        }
     </style>
 </head>
 <body>
 
-    <!-- Security PIN Lock Screen -->
-    <div id="pinLockOverlay" class="pin-lock-overlay" style="display: none;">
-        <div class="pin-box">
-            <div style="font-size: 2.2rem; color: #e60000; margin-bottom: 8px;">
+    <!-- Supabase Admin Auth Screen -->
+    <div id="pinLockOverlay" class="pin-lock-overlay" style="display: flex;">
+        <div class="pin-box" style="max-width: 400px; text-align: left;">
+            <div style="text-align: center; font-size: 2.1rem; color: #e60000; margin-bottom: 8px;">
                 <i class="fa-solid fa-shield-halved"></i>
             </div>
-            <h2 style="font-size: 1.35rem; font-weight: 800; margin-bottom: 6px;">MKart Admin Lock</h2>
-            <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px;">
-                Enter 4-digit Store Passcode to access inventory &amp; photo uploads on this phone
+            <h2 style="font-size: 1.35rem; font-weight: 800; margin-bottom: 6px; text-align: center;">MKart Admin Sign In</h2>
+            <p style="font-size: 0.83rem; color: #94a3b8; margin-bottom: 16px; text-align: center;">
+                Authenticate with your Supabase Store Admin account to manage products, orders &amp; app config.
             </p>
 
-            <div class="pin-dots">
-                <div class="pin-dot" id="pdot0"></div>
-                <div class="pin-dot" id="pdot1"></div>
-                <div class="pin-dot" id="pdot2"></div>
-                <div class="pin-dot" id="pdot3"></div>
-            </div>
+            <form id="adminAuthForm" onsubmit="event.preventDefault(); signInAdmin();">
+                <label style="font-size: 0.78rem; color: #cbd5e1; font-weight: 700; display: block; margin-bottom: 4px;">Admin Email</label>
+                <input type="email" id="adminLoginEmail" class="auth-input" placeholder="admin@mkartvizag.in" autocomplete="username" required>
 
-            <div id="pinErrorMsg" style="color: #f87171; font-size: 0.82rem; font-weight: 700; min-height: 20px; margin-bottom: 12px;"></div>
+                <label style="font-size: 0.78rem; color: #cbd5e1; font-weight: 700; display: block; margin-bottom: 4px;">Password</label>
+                <input type="password" id="adminLoginPassword" class="auth-input" placeholder="Enter your Supabase password" autocomplete="current-password" required>
 
-            <div class="pin-keypad">
-                <button type="button" class="pin-key" onclick="pressPin('1')">1</button>
-                <button type="button" class="pin-key" onclick="pressPin('2')">2</button>
-                <button type="button" class="pin-key" onclick="pressPin('3')">3</button>
-                <button type="button" class="pin-key" onclick="pressPin('4')">4</button>
-                <button type="button" class="pin-key" onclick="pressPin('5')">5</button>
-                <button type="button" class="pin-key" onclick="pressPin('6')">6</button>
-                <button type="button" class="pin-key" onclick="pressPin('7')">7</button>
-                <button type="button" class="pin-key" onclick="pressPin('8')">8</button>
-                <button type="button" class="pin-key" onclick="pressPin('9')">9</button>
-                <button type="button" class="pin-key action-key" onclick="clearPin()">Clear</button>
-                <button type="button" class="pin-key" onclick="pressPin('0')">0</button>
-                <button type="button" class="pin-key action-key" onclick="backspacePin()"><i class="fa-solid fa-delete-left"></i></button>
-            </div>
+                <div id="pinErrorMsg" style="color: #f87171; font-size: 0.82rem; font-weight: 700; min-height: 20px; margin-bottom: 10px;"></div>
 
-            <div style="margin-top: 18px; font-size: 0.78rem; color: #94a3b8;">
+                <button type="submit" id="adminLoginBtn" class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 0.95rem; font-weight: 800;">
+                    <i class="fa-solid fa-right-to-bracket"></i> Sign In to Admin Panel
+                </button>
+            </form>
+
+            <div style="margin-top: 14px; font-size: 0.78rem; color: #94a3b8; text-align: center;">
                 <label style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                     <input type="checkbox" id="rememberPhoneCheck" checked style="accent-color: #e60000;">
-                    Keep me logged in on this phone
+                    Keep session saved on this device
                 </label>
             </div>
-            <div style="margin-top: 8px; font-size: 0.72rem; color: #64748b;">
-                Authorized Store Personnel Only
+            <div style="margin-top: 10px; font-size: 0.73rem; color: #94a3b8; background: rgba(255,255,255,0.06); padding: 9px 11px; border-radius: 8px; line-height: 1.45;">
+                First-time setup: Create your admin user in <strong>Supabase Dashboard &rarr; Authentication &rarr; Users</strong>, run <code>supabase-schema.sql</code>, and insert your email into <code>public.admin_users</code>.
             </div>
         </div>
     </div>
@@ -1208,8 +1215,8 @@
         <div class="admin-title">
             <h1>MKart Store Admin</h1>
             <span class="admin-badge"><i class="fa-solid fa-lock"></i> Full Control</span>
-            <span id="connIndicator" style="font-size: 0.85rem; font-weight: 700; color: #16a34a; background: #dcfce7; padding: 4px 10px; border-radius: 6px;">
-                <i class="fa-solid fa-circle-check"></i> Connected to Supabase
+            <span id="connIndicator" style="font-size: 0.85rem; font-weight: 700; color: #475569; background: #f1f5f9; padding: 4px 10px; border-radius: 6px;">
+                <i class="fa-solid fa-lock"></i> Sign in required
             </span>
         </div>
         <div class="admin-header-actions" style="display: flex; gap: 8px;">
@@ -1225,8 +1232,8 @@
             <button id="backupBtn" class="btn btn-outline desktop-only-btn" title="Download JSON Backup">
                 <i class="fa-solid fa-download"></i> Backup
             </button>
-            <button type="button" class="btn btn-outline" onclick="lockAdminSession()" title="Lock Admin Screen" style="border-color: #fecdd3; color: #e60000;">
-                <i class="fa-solid fa-lock"></i> Lock
+            <button type="button" class="btn btn-outline" onclick="lockAdminSession()" title="Sign Out of Admin Session" style="border-color: #fecdd3; color: #e60000;">
+                <i class="fa-solid fa-right-from-bracket"></i> Sign Out
             </button>
         </div>
     </header>
@@ -1452,9 +1459,9 @@
                             <div class="promo-product-info" style="padding: 8px 12px 4px;">
                                 <div class="promo-title" id="mockProductTitle" style="font-size: 0.88rem;">Mini Pocket Bluetooth Thermal Printer (Inkless)</div>
                                 <div class="promo-price-row">
-                                    <span class="promo-price" id="mockProductPrice" style="font-size: 1.05rem;">₹1,199</span>
+                                    <span class="promo-price" id="mockProductPrice" style="font-size: 1.05rem;">₹899</span>
                                     <span class="promo-mrp" id="mockProductMrp" style="font-size: 0.8rem;">₹1,999</span>
-                                    <span class="promo-discount" id="mockProductDiscount" style="font-size: 0.7rem;">40% OFF</span>
+                                    <span class="promo-discount" id="mockProductDiscount" style="font-size: 0.7rem;">55% OFF</span>
                                 </div>
                             </div>
                             <div class="promo-actions" style="padding: 8px 10px; gap: 6px;">
@@ -1488,7 +1495,7 @@
                         </div>
                         <div class="form-group">
                             <label>Category *</label>
-                            <select id="npCategory" class="form-control" required>
+                            <select id="npCategory" class="form-control" required onchange="updateSeoFromTitle('np')">
                                 <option value="Cases & Covers">Cases & Covers</option>
                                 <option value="Fast Chargers">Fast Chargers</option>
                                 <option value="Screen Protectors">Screen Protectors</option>
@@ -1499,7 +1506,7 @@
                         </div>
                         <div class="form-group">
                             <label>Brand Name</label>
-                            <input type="text" id="npBrand" class="form-control" placeholder="e.g. Apple / boAt / MKart Pro">
+                            <input type="text" id="npBrand" class="form-control" placeholder="e.g. Apple / boAt / MKart Pro" oninput="updateSeoFromTitle('np')">
                         </div>
                         <div class="form-group">
                             <label>Stock Status</label>
@@ -1519,11 +1526,11 @@
                         <div class="form-grid">
                             <div class="form-group">
                                 <label>Offer Price (Selling Price ₹) *</label>
-                                <input type="number" id="npPrice" class="form-control" placeholder="299" required oninput="updateNewProdDiscount()">
+                                <input type="number" id="npPrice" min="0" class="form-control" placeholder="299" required oninput="updateNewProdDiscount(); updateSeoFromTitle('np')">
                             </div>
                             <div class="form-group">
                                 <label>Original MRP (Cut-off Price ₹) *</label>
-                                <input type="number" id="npMrp" class="form-control" placeholder="799" required oninput="updateNewProdDiscount()">
+                                <input type="number" id="npMrp" min="0" class="form-control" placeholder="799" required oninput="updateNewProdDiscount(); updateSeoFromTitle('np')">
                             </div>
                             <div class="form-group" style="justify-content: flex-end;">
                                 <div id="newProdSavingsPill" class="savings-live-pill" style="display: none;">
@@ -1652,7 +1659,7 @@
                                     </label>
                                     <span id="npMetaTitleCount" class="seo-char-counter seo-char-good">0 / 60 chars</span>
                                 </div>
-                                <input type="text" id="npMetaTitle" class="form-control" placeholder="e.g. Buy 65W GaN Dual-Port Fast Charger in Gajuwaka Vizag | MKart" oninput="updateSeoPreview('np')" required>
+                                <input type="text" id="npMetaTitle" class="form-control" placeholder="e.g. Buy 65W GaN Dual-Port Fast Charger in Gajuwaka Vizag | MKart" oninput="handleSeoFieldManualInput('np', 'MetaTitle')" required>
                             </div>
 
                             <!-- Google SEO Meta Description -->
@@ -1664,7 +1671,7 @@
                                     </label>
                                     <span id="npMetaDescCount" class="seo-char-counter seo-char-good">0 / 160 chars</span>
                                 </div>
-                                <textarea id="npMetaDesc" class="form-control" rows="2" placeholder="e.g. Buy genuine 65W GaN Fast Charger at lowest wholesale & retail price at MKart Gajuwaka, Visakhapatnam. Store pickup, in-store testing, 1-click WhatsApp order." oninput="updateSeoPreview('np')" required></textarea>
+                                <textarea id="npMetaDesc" class="form-control" rows="2" placeholder="e.g. Buy genuine 65W GaN Fast Charger at lowest wholesale & retail price at MKart Gajuwaka, Visakhapatnam. Store pickup, in-store testing, 1-click WhatsApp order." oninput="handleSeoFieldManualInput('np', 'MetaDesc')" required></textarea>
                             </div>
 
                             <!-- Focus SEO Keywords -->
@@ -1673,7 +1680,7 @@
                                     Focus Search Keywords / Tags
                                     <small style="font-weight: 400; color: #64748b;">(Helps local customers find this item on search engines)</small>
                                 </label>
-                                <input type="text" id="npMetaKeywords" class="form-control" placeholder="e.g. 65w charger, fast charger vizag, mobile charger gajuwaka, cheap phone accessories">
+                                <input type="text" id="npMetaKeywords" class="form-control" placeholder="e.g. 65w charger, fast charger vizag, mobile charger gajuwaka, cheap phone accessories" oninput="handleSeoFieldManualInput('np', 'MetaKeywords')">
                             </div>
                         </div>
 
@@ -1834,7 +1841,7 @@
             <div class="settings-card">
                 <h3><i class="fa-solid fa-indian-rupee-sign text-red"></i> 1-Tap UPI Checkout Settings (Android &amp; iOS)</h3>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
-                    Enter your business UPI ID (VPA) to enable instant GPay / PhonePe / Paytm launch in the checkout screen. Leave blank to keep UPI QR via WhatsApp mode.
+                    Configured business UPI ID (VPA) for SmartHub Vyapar instant UPI checkout on Web, Android &amp; iOS. (Mobile apps fall back to built-in store VPA if blank.)
                 </p>
                 <div class="form-grid">
                     <div class="form-group">
@@ -1957,25 +1964,25 @@
                 </details>
             </div>
 
-            <!-- PIN & Security Settings Card -->
+            <!-- Admin Supabase Auth Account Card -->
             <div class="settings-card">
-                <h3><i class="fa-solid fa-shield-halved text-red"></i> Store Admin PIN Security</h3>
-                <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 12px;">
-                    Control access to your store inventory and direct phone photo uploads. Protected with 4-digit Store PIN.
+                <h3><i class="fa-solid fa-shield-halved text-red"></i> Store Admin Account &amp; Session</h3>
+                <p id="adminSignedInEmail" style="font-size: 0.85rem; color: #64748b; margin-bottom: 12px;">
+                    Authenticated via Supabase Auth (JWT + Row-Level Security).
                 </p>
                 <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div class="form-group">
-                        <label>Current Store PIN</label>
-                        <input type="password" id="currentPinSetting" class="form-control" maxlength="4" placeholder="8855">
+                        <label>New Account Password</label>
+                        <input type="password" id="currentPinSetting" class="form-control" minlength="6" placeholder="Min 6 characters">
                     </div>
                     <div class="form-group">
-                        <label>New 4-digit PIN</label>
-                        <input type="password" id="newPinSetting" class="form-control" maxlength="4" placeholder="e.g. 1234">
+                        <label>Confirm New Password</label>
+                        <input type="password" id="newPinSetting" class="form-control" minlength="6" placeholder="Repeat new password">
                     </div>
                 </div>
                 <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
-                    <button type="button" class="btn btn-outline" onclick="changeAdminPin()"><i class="fa-solid fa-key"></i> Update PIN</button>
-                    <button type="button" class="btn btn-outline" onclick="lockAdminSession()" style="border-color: #fecdd3; color: #e60000;"><i class="fa-solid fa-lock"></i> Lock Screen Now</button>
+                    <button type="button" class="btn btn-outline" onclick="changeAdminPin()"><i class="fa-solid fa-key"></i> Update Password</button>
+                    <button type="button" class="btn btn-outline" onclick="lockAdminSession()" style="border-color: #fecdd3; color: #e60000;"><i class="fa-solid fa-right-from-bracket"></i> Sign Out Now</button>
                 </div>
             </div>
 
@@ -2043,11 +2050,11 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label>Offer Price (₹) *</label>
-                            <input type="number" id="epPrice" class="form-control" required oninput="updateEditProdDiscount()">
+                            <input type="number" id="epPrice" min="0" class="form-control" required oninput="updateEditProdDiscount()">
                         </div>
                         <div class="form-group">
                             <label>Original MRP (₹) *</label>
-                            <input type="number" id="epMrp" class="form-control" required oninput="updateEditProdDiscount()">
+                            <input type="number" id="epMrp" min="0" class="form-control" required oninput="updateEditProdDiscount()">
                         </div>
                         <div class="form-group" style="justify-content: flex-end;">
                             <div id="epSavingsPill" class="savings-live-pill">
@@ -2139,7 +2146,7 @@
                                 </label>
                                 <span id="epMetaTitleCount" class="seo-char-counter seo-char-good">0 / 60 chars</span>
                             </div>
-                            <input type="text" id="epMetaTitle" class="form-control" placeholder="Buy [Product Title] in Gajuwaka Vizag | MKart" oninput="updateSeoPreview('ep')" required>
+                            <input type="text" id="epMetaTitle" class="form-control" placeholder="Buy [Product Title] in Gajuwaka Vizag | MKart" oninput="handleSeoFieldManualInput('ep', 'MetaTitle')" required>
                         </div>
 
                         <!-- Google SEO Meta Description -->
@@ -2151,13 +2158,13 @@
                                 </label>
                                 <span id="epMetaDescCount" class="seo-char-counter seo-char-good">0 / 160 chars</span>
                             </div>
-                            <textarea id="epMetaDesc" class="form-control" rows="2" placeholder="Product search description..." oninput="updateSeoPreview('ep')" required></textarea>
+                            <textarea id="epMetaDesc" class="form-control" rows="2" placeholder="Product search description..." oninput="handleSeoFieldManualInput('ep', 'MetaDesc')" required></textarea>
                         </div>
 
                         <!-- Focus SEO Keywords -->
                         <div class="form-group" style="grid-column: 1 / -1;">
                             <label style="font-weight: 700; color: #0f172a;">Focus Search Keywords / Tags</label>
-                            <input type="text" id="epMetaKeywords" class="form-control" placeholder="comma-separated search keywords...">
+                            <input type="text" id="epMetaKeywords" class="form-control" placeholder="comma-separated search keywords..." oninput="handleSeoFieldManualInput('ep', 'MetaKeywords')">
                         </div>
                     </div>
 
@@ -2226,7 +2233,7 @@
                             <i class="fa-regular fa-square"></i> 1:1 Square
                         </button>
                         <button type="button" class="crop-tool-btn crop-aspect-btn" id="cropBtnAspect43" onclick="setCropAspectRatio(4/3, this)">
-                            <i class="fa-solid fa-rectangle-wide"></i> 4:3
+                            <i class="fa-solid fa-image"></i> 4:3
                         </button>
                         <button type="button" class="crop-tool-btn crop-aspect-btn" id="cropBtnAspectFree" onclick="setCropAspectRatio(NaN, this)">
                             <i class="fa-solid fa-vector-square"></i> Freeform
@@ -2287,12 +2294,31 @@
         let products = [];
         let newProdPhotos = [];
         let editProdPhotos = [];
+        let adminOrdersPollTimer = null;
+
+        function getSbSession() {
+            const raw = localStorage.getItem('mkart_sb_session') || sessionStorage.getItem('mkart_sb_session');
+            if (!raw) return null;
+            try { return JSON.parse(raw); } catch (_) { return null; }
+        }
+
+        function setConnStatus(ok, label) {
+            const el = document.getElementById('connIndicator');
+            if (!el) return;
+            el.style.background = ok ? '#dcfce7' : '#fee2e2';
+            el.style.color = ok ? '#15803d' : '#b91c1c';
+            el.innerHTML = ok
+                ? `<i class="fa-solid fa-circle-check"></i> ${escapeHtml(label || 'Authenticated (Supabase)')}`
+                : `<i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(label || 'Sign in required')}`;
+        }
 
         function getHeaders() {
             const key = document.getElementById('sbKey').value.trim();
+            const session = getSbSession();
+            const bearer = (session && session.access_token) ? session.access_token : key;
             return {
                 'apikey': key,
-                'Authorization': `Bearer ${key}`,
+                'Authorization': `Bearer ${bearer}`,
                 'Content-Type': 'application/json'
             };
         }
@@ -2383,30 +2409,33 @@
                     const stockLabel = p.stock_status === 'in_stock' ? 'In Stock' : (p.stock_status === 'low_stock' ? 'Low Stock' : 'Out of Stock');
                     const stockBg = p.stock_status === 'in_stock' ? '#dcfce7' : (p.stock_status === 'low_stock' ? '#fef3c7' : '#fee2e2');
                     const stockColor = p.stock_status === 'in_stock' ? '#15803d' : (p.stock_status === 'low_stock' ? '#b45309' : '#b91c1c');
+                    const safeIdAttr = escapeHtml(p.id);
+                    const sellPrice = Number(p.selling_price || 0);
+                    const mrpPrice = Number(p.mrp || 0);
 
                     return `
                     <tr>
                         <td>
                             <div style="position: relative; display: inline-block;">
-                                <img src="${coverImg}" class="prod-thumb" alt="${p.title}">
+                                <img src="${escapeHtml(coverImg)}" class="prod-thumb" alt="${escapeHtml(p.title)}">
                                 ${imgCount > 1 ? `<span style="position: absolute; bottom: -4px; right: -4px; background: #0f172a; color: #fff; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; font-weight: 700;">${imgCount} imgs</span>` : ''}
                             </div>
                         </td>
                         <td>
-                            <strong>${p.title}</strong><br>
-                            <small style="color: #64748b;">${p.category} | ${p.brand || 'MKart'}</small>
+                            <strong>${escapeHtml(p.title)}</strong><br>
+                            <small style="color: #64748b;">${escapeHtml(p.category)} | ${escapeHtml(p.brand || 'MKart')}</small>
                         </td>
                         <td>
-                            ${(p.specs && p.specs.is_trending) ? `<span class="photo-badge" style="background: #e60000; color: #fff; display:inline-block; margin-bottom: 2px;"><i class="fa-solid fa-fire"></i> Trending #${p.specs.trending_rank || 1}</span><br>` : ''}
-                            ${p.badge ? `<span class="photo-badge photo-badge-cover" style="display:inline-block; margin-bottom: 2px;">${p.badge}</span><br>` : ''}
-                            ${p.offer_tag ? `<small style="color: #e60000; font-weight:700;"><i class="fa-solid fa-gift"></i> ${p.offer_tag}</small>` : ''}
+                            ${(p.specs && p.specs.is_trending) ? `<span class="photo-badge" style="background: #e60000; color: #fff; display:inline-block; margin-bottom: 2px;"><i class="fa-solid fa-fire"></i> Trending #${Number(p.specs.trending_rank || 1)}</span><br>` : ''}
+                            ${p.badge ? `<span class="photo-badge photo-badge-cover" style="display:inline-block; margin-bottom: 2px;">${escapeHtml(p.badge)}</span><br>` : ''}
+                            ${p.offer_tag ? `<small style="color: #e60000; font-weight:700;"><i class="fa-solid fa-gift"></i> ${escapeHtml(p.offer_tag)}</small>` : ''}
                         </td>
                         <td>
-                            <strong style="font-size: 1.05rem;">₹${Number(p.selling_price).toLocaleString('en-IN')}</strong>
+                            <strong style="font-size: 1.05rem;">₹${sellPrice.toLocaleString('en-IN')}</strong>
                         </td>
                         <td>
-                            <span style="color: #94a3b8; text-decoration: line-through;">₹${Number(p.mrp || 0).toLocaleString('en-IN')}</span>
-                            <br><small style="color: #16a34a; font-weight: 700;">${p.discount_percent || 0}% OFF</small>
+                            <span style="color: #94a3b8; text-decoration: line-through;">₹${mrpPrice.toLocaleString('en-IN')}</span>
+                            <br><small style="color: #16a34a; font-weight: 700;">${Number(p.discount_percent || 0)}% OFF</small>
                         </td>
                         <td>
                             <span class="photo-badge ${p.stock_status === 'in_stock' ? 'photo-badge-cover' : 'photo-badge-sub'}" style="background: ${stockBg}; color: ${stockColor};">
@@ -2418,10 +2447,10 @@
                                 <a href="product.html?id=${encodeURIComponent(p.id)}" target="_blank" class="btn btn-outline btn-sm" style="text-decoration:none;" title="Open live Flipkart-style product page in new tab">
                                     <i class="fa-solid fa-arrow-up-right-from-square"></i> View
                                 </a>
-                                <button class="btn btn-outline btn-sm" onclick="openEditModal('${p.id}')" title="Edit full product details & photos">
+                                <button class="btn btn-outline btn-sm" onclick="openEditModal('${safeIdAttr}')" title="Edit full product details & photos">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
-                                <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')" title="Delete product">
+                                <button class="btn btn-danger btn-sm" onclick="deleteProduct('${safeIdAttr}')" title="Delete product">
                                     <i class="fa-solid fa-trash"></i>
                                 </button>
                             </div>
@@ -2442,37 +2471,38 @@
                         const isTrending = p.specs && p.specs.is_trending;
                         const stockClass = p.stock_status === 'in_stock' ? 'in-stock' : (p.stock_status === 'low_stock' ? 'low-stock' : 'out-of-stock');
                         const stockLabel = p.stock_status === 'in_stock' ? 'In Stock' : (p.stock_status === 'low_stock' ? 'Low Stock' : 'Out of Stock');
+                        const safeIdAttr = escapeHtml(p.id);
                         return `
                         <div class="mobile-prod-card">
                             <div class="mobile-card-thumb-box">
-                                <img src="${coverImg}" class="mobile-card-thumb" alt="${p.title}" loading="lazy">
+                                <img src="${escapeHtml(coverImg)}" class="mobile-card-thumb" alt="${escapeHtml(p.title)}" loading="lazy">
                                 ${imgCount > 1 ? `<span class="mobile-img-count">${imgCount}📷</span>` : ''}
                             </div>
                             <div class="mobile-card-info">
                                 <div class="mobile-card-chips">
-                                    ${isTrending ? `<span class="mobile-chip mobile-chip-trending"><i class="fa-solid fa-fire"></i> #${p.specs.trending_rank || 1}</span>` : ''}
+                                    ${isTrending ? `<span class="mobile-chip mobile-chip-trending"><i class="fa-solid fa-fire"></i> #${Number(p.specs.trending_rank || 1)}</span>` : ''}
                                     <span class="mobile-chip mobile-chip-stock ${stockClass}">
                                         ${stockLabel}
                                     </span>
-                                    ${p.badge ? `<span class="mobile-chip mobile-chip-badge">${p.badge}</span>` : ''}
+                                    ${p.badge ? `<span class="mobile-chip mobile-chip-badge">${escapeHtml(p.badge)}</span>` : ''}
                                 </div>
-                                <div class="mobile-card-title">${p.title}</div>
-                                <div class="mobile-card-sub">${p.category} | ${p.brand || 'MKart'}</div>
+                                <div class="mobile-card-title">${escapeHtml(p.title)}</div>
+                                <div class="mobile-card-sub">${escapeHtml(p.category)} | ${escapeHtml(p.brand || 'MKart')}</div>
                                 <div class="mobile-card-prices">
-                                    <span class="mobile-card-price">₹${Number(p.selling_price).toLocaleString('en-IN')}</span>
+                                    <span class="mobile-card-price">₹${Number(p.selling_price || 0).toLocaleString('en-IN')}</span>
                                     <span class="mobile-card-mrp">₹${Number(p.mrp || 0).toLocaleString('en-IN')}</span>
-                                    <span class="mobile-card-discount">${p.discount_percent || 0}% OFF</span>
+                                    <span class="mobile-card-discount">${Number(p.discount_percent || 0)}% OFF</span>
                                 </div>
-                                ${p.offer_tag ? `<div style="font-size:0.68rem; color:#e60000; font-weight:700; margin-top:2px;"><i class="fa-solid fa-gift"></i> ${p.offer_tag}</div>` : ''}
+                                ${p.offer_tag ? `<div style="font-size:0.68rem; color:#e60000; font-weight:700; margin-top:2px;"><i class="fa-solid fa-gift"></i> ${escapeHtml(p.offer_tag)}</div>` : ''}
                             </div>
                             <div class="mobile-card-actions">
                                 <a href="product.html?id=${encodeURIComponent(p.id)}" target="_blank" class="mobile-btn-action" title="View in Store">
                                     <i class="fa-solid fa-arrow-up-right-from-square"></i>
                                 </a>
-                                <button type="button" class="mobile-btn-action edit-btn" onclick="openEditModal('${p.id}')" title="Edit">
+                                <button type="button" class="mobile-btn-action edit-btn" onclick="openEditModal('${safeIdAttr}')" title="Edit">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <button type="button" class="mobile-btn-action del-btn" onclick="deleteProduct('${p.id}')" title="Delete">
+                                <button type="button" class="mobile-btn-action del-btn" onclick="deleteProduct('${safeIdAttr}')" title="Delete">
                                     <i class="fa-solid fa-trash"></i>
                                 </button>
                             </div>
@@ -2523,6 +2553,10 @@
                     sel.value = prevVal;
                 } else {
                     sel.value = '';
+                    const bInp = document.getElementById(`tsBadge${s}`);
+                    const vInp = document.getElementById(`tsVideo${s}`);
+                    if (bInp) bInp.value = s === 1 ? "Today's Trending Gadget" : '';
+                    if (vInp) vInp.value = '';
                 }
             }
 
@@ -2607,8 +2641,8 @@
             if (!isValid) return;
 
             if (pSel) pSel.value = prodId;
-            if (bInp && badge) bInp.value = badge;
-            if (vInp && video) vInp.value = video;
+            if (bInp) bInp.value = badge || '';
+            if (vInp) vInp.value = video || '';
         }
 
         function refreshAdminTrendingSlotsData() {
@@ -2629,11 +2663,11 @@
                             video: video || `product.html?id=${encodeURIComponent(prod.id)}`
                         });
                         if (card) card.classList.add('is-active-slot');
-                    } else if (card && s > 1) {
+                    } else if (card) {
                         card.classList.remove('is-active-slot');
                     }
                 } else {
-                    if (card && s > 1) card.classList.remove('is-active-slot');
+                    if (card) card.classList.remove('is-active-slot');
                 }
             }
 
@@ -2719,9 +2753,12 @@
             dots.forEach((d, i) => d.classList.toggle('active', i === index));
         }
 
+        let adminPreviewImgTimer = null;
         function startAdminPreviewAutoRotate() {
             if (adminPreviewTimer) clearInterval(adminPreviewTimer);
             adminPreviewTimer = setInterval(() => {
+                const trendingTab = document.getElementById('tab-trending');
+                if (trendingTab && !trendingTab.classList.contains('active-tab')) return;
                 if (activeTrendingSlotsData.length > 1) {
                     adminPreviewIndex = (adminPreviewIndex + 1) % activeTrendingSlotsData.length;
                     updateAdminMockBanner(adminPreviewIndex);
@@ -2737,10 +2774,22 @@
                 return;
             }
 
-            const selectedProdIds = new Set(activeTrendingSlotsData.map(item => item.product.id));
+            // Prevent duplicate product selection across Slots 1-4
+            const seenSlotIds = new Set();
+            const uniqueSlots = [];
+            for (const item of activeTrendingSlotsData) {
+                if (seenSlotIds.has(item.product.id)) {
+                    alert(`Duplicate product "${item.product.title}" in Slot ${item.slot}. Choose different products for each slot.`);
+                    return;
+                }
+                seenSlotIds.add(item.product.id);
+                uniqueSlots.push(item);
+            }
+
+            const selectedProdIds = new Set(uniqueSlots.map(item => item.product.id));
 
             // Prepare local storage array
-            const trendingConfigToSave = activeTrendingSlotsData.map(item => ({
+            const trendingConfigToSave = uniqueSlots.map(item => ({
                 slot: item.slot,
                 product_id: item.product.id,
                 badge_text: item.badge,
@@ -2751,12 +2800,14 @@
 
             const sbUrl = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             let updatedCount = 0;
+            let failedCount = 0;
 
             if (sbUrl) {
+                if (!(await ensureValidAuth())) return;
                 showToast('Saving trending showcase to Supabase...');
 
                 // 1. Update each selected product in Supabase
-                for (const item of activeTrendingSlotsData) {
+                for (const item of uniqueSlots) {
                     const p = item.product;
                     const specsObj = (p.specs && typeof p.specs === 'object') ? { ...p.specs } : {};
                     specsObj.is_trending = true;
@@ -2764,10 +2815,8 @@
                     specsObj.trending_badge = item.badge;
                     specsObj.video_url = item.video;
 
-                    p.specs = specsObj;
-
                     try {
-                        const res = await fetch(`${sbUrl}/rest/v1/products?id=eq.${p.id}`, {
+                        const res = await fetch(`${sbUrl}/rest/v1/products?id=eq.${encodeURIComponent(p.id)}`, {
                             method: 'PATCH',
                             headers: {
                                 ...getHeaders(),
@@ -2778,23 +2827,34 @@
                                 updated_at: new Date().toISOString()
                             })
                         });
-                        if (res.ok) updatedCount++;
+                        if (res.ok) {
+                            const rows = await res.json().catch(() => []);
+                            if (Array.isArray(rows) && rows.length > 0) {
+                                p.specs = specsObj;
+                                updatedCount++;
+                            } else {
+                                failedCount++;
+                            }
+                        } else {
+                            failedCount++;
+                        }
                     } catch (e) {
+                        failedCount++;
                         console.error('Failed to update trending product:', p.id, e);
                     }
                 }
 
-                // 2. Clear trending flag from any products that are NO LONGER in the selected 4
+                // 2. Clear trending flag & video_url from any products no longer in the selected 4
                 for (const p of products) {
                     if (!selectedProdIds.has(p.id) && p.specs && p.specs.is_trending) {
                         const specsObj = { ...p.specs };
                         delete specsObj.is_trending;
                         delete specsObj.trending_rank;
                         delete specsObj.trending_badge;
-                        p.specs = specsObj;
+                        delete specsObj.video_url;
 
                         try {
-                            await fetch(`${sbUrl}/rest/v1/products?id=eq.${p.id}`, {
+                            const res = await fetch(`${sbUrl}/rest/v1/products?id=eq.${encodeURIComponent(p.id)}`, {
                                 method: 'PATCH',
                                 headers: {
                                     ...getHeaders(),
@@ -2805,13 +2865,21 @@
                                     updated_at: new Date().toISOString()
                                 })
                             });
-                        } catch (e) {}
+                            if (res.ok) p.specs = specsObj;
+                            else failedCount++;
+                        } catch (e) {
+                            failedCount++;
+                        }
                     }
                 }
             }
 
             renderTable();
-            showToast(`🔥 Trending Showcase updated! Saved ${activeTrendingSlotsData.length} items to Supabase.`);
+            if (failedCount > 0) {
+                alert(`Trending update partial failure: ${updatedCount} saved, ${failedCount} failed (check admin authentication / Supabase RLS).`);
+            } else {
+                showToast(`🔥 Trending Showcase updated! Saved ${updatedCount} item(s) to Supabase.`);
+            }
         }
 
         // ====================================================================
@@ -2841,12 +2909,16 @@
 
         function compressImage(file, maxDimension = 1200, quality = 0.85) {
             return new Promise((resolve) => {
-                // If not an image or SVG/GIF, return raw file buffer
-                if (!file.type || !file.type.startsWith('image/') || file.type === 'image/svg+xml' || file.type === 'image/gif') {
+                const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
+                if (!file.type || !allowedTypes.includes(file.type.toLowerCase())) {
+                    resolve(null);
+                    return;
+                }
+                if (file.type === 'image/gif') {
                     file.arrayBuffer().then(buf => resolve({
                         buffer: buf,
-                        contentType: file.type || 'image/jpeg',
-                        ext: (file.name.split('.').pop() || 'jpg').toLowerCase()
+                        contentType: file.type,
+                        ext: 'gif'
                     })).catch(() => resolve(null));
                     return;
                 }
@@ -2872,14 +2944,17 @@
                         canvas.width = width;
                         canvas.height = height;
                         const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, width, height);
                         ctx.drawImage(img, 0, 0, width, height);
 
                         canvas.toBlob((blob) => {
                             if (!blob || blob.size === 0) {
+                                const origExt = (file.name.split('.').pop() || 'jpg').toLowerCase();
                                 file.arrayBuffer().then(buf => resolve({
                                     buffer: buf,
-                                    contentType: file.type || 'image/jpeg',
-                                    ext: 'jpg'
+                                    contentType: file.type,
+                                    ext: origExt
                                 })).catch(() => resolve(null));
                                 return;
                             }
@@ -2890,22 +2965,10 @@
                             })).catch(() => resolve(null));
                         }, 'image/jpeg', quality);
                     };
-                    img.onerror = () => {
-                        file.arrayBuffer().then(buf => resolve({
-                            buffer: buf,
-                            contentType: file.type || 'image/jpeg',
-                            ext: 'jpg'
-                        })).catch(() => resolve(null));
-                    };
+                    img.onerror = () => resolve(null);
                     img.src = e.target.result;
                 };
-                reader.onerror = () => {
-                    file.arrayBuffer().then(buf => resolve({
-                        buffer: buf,
-                        contentType: file.type || 'image/jpeg',
-                        ext: 'jpg'
-                    })).catch(() => resolve(null));
-                };
+                reader.onerror = () => resolve(null);
                 reader.readAsDataURL(file);
             });
         }
@@ -2931,15 +2994,15 @@
                 return;
             }
 
-            if (targetArray.length + files.length > 6) {
-                alert(`Maximum 6 photos allowed per product! You currently have ${targetArray.length} photo(s).`);
+            // Filter for valid image files first, then enforce 6-photo limit
+            const validImageFiles = files.filter(f => f.type && /^image\/(jpeg|jpg|png|webp|gif)$/i.test(f.type));
+            if (!validImageFiles.length) {
+                alert('Please select valid image files (JPG, PNG, WebP, GIF).');
                 return;
             }
 
-            // Filter for valid image files
-            const validImageFiles = files.filter(f => !f.type || f.type.startsWith('image/'));
-            if (!validImageFiles.length) {
-                alert('Please select valid image files (JPG, PNG, WebP).');
+            if (targetArray.length + validImageFiles.length > 6) {
+                alert(`Maximum 6 photos allowed per product! You currently have ${targetArray.length} photo(s).`);
                 return;
             }
 
@@ -2999,8 +3062,6 @@
                     cropperInstance.destroy();
                     cropperInstance = null;
                 }
-                img.src = e.target.result;
-
                 img.onload = () => {
                     if (cropperInstance) {
                         cropperInstance.destroy();
@@ -3027,6 +3088,7 @@
                         }
                     });
                 };
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
         }
@@ -3140,8 +3202,11 @@
         }
 
         async function uploadBufferToSupabase(buffer, contentType, ext, originalName, isCropped = false) {
+            if (!(await ensureValidAuth())) return false;
             const sbUrl = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             const sbKey = document.getElementById('sbKey').value.trim();
+            const session = getSbSession();
+            const bearer = (session && session.access_token) ? session.access_token : sbKey;
             const cleanName = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${ext}`;
             const uploadEndpoint = `${sbUrl}/storage/v1/object/products/${cleanName}`;
 
@@ -3150,7 +3215,7 @@
                     method: 'POST',
                     headers: {
                         'apikey': sbKey,
-                        'Authorization': `Bearer ${sbKey}`,
+                        'Authorization': `Bearer ${bearer}`,
                         'Content-Type': contentType
                     },
                     body: buffer
@@ -3249,7 +3314,7 @@
                     </div>
 
                     <div class="photo-img-box">
-                        <img src="${url}" alt="Photo ${idx + 1}">
+                        <img src="${escapeHtml(url)}" alt="Photo ${idx + 1}">
                     </div>
 
                     <div class="photo-actions">
@@ -3431,8 +3496,17 @@
         let epSlugTouchedManually = false;
 
         function handleSlugManualInput(prefix) {
-            if (prefix === 'np') npSlugTouchedManually = true;
-            else epSlugTouchedManually = true;
+            const slugEl = document.getElementById(`${prefix}Slug`);
+            if (slugEl && slugEl.value.trim()) {
+                if (prefix === 'np') npSlugTouchedManually = true;
+                else epSlugTouchedManually = true;
+            }
+            updateSeoPreview(prefix);
+        }
+
+        function handleSeoFieldManualInput(prefix, suffix) {
+            const el = document.getElementById(`${prefix}${suffix}`);
+            if (el) el.dataset.auto = 'false';
             updateSeoPreview(prefix);
         }
 
@@ -3480,33 +3554,36 @@
             const metaDescEl = document.getElementById(`${prefix}MetaDesc`);
             const titleEl = document.getElementById(`${prefix}Title`);
 
-            const slug = (slugEl && slugEl.value.trim()) || 'your-product-link';
-            const title = (metaTitleEl && metaTitleEl.value.trim()) || (titleEl && titleEl.value.trim()) || 'Product Title';
-            const desc = (metaDescEl && metaDescEl.value.trim()) || 'Meta description snippet will show here on Google Search.';
+            // Reset counters cleanly when fields are empty
+            const rawSlug = slugEl ? slugEl.value.trim() : '';
+            const rawTitle = (metaTitleEl && metaTitleEl.value.trim()) || '';
+            const rawDesc = (metaDescEl && metaDescEl.value.trim()) || '';
+            const titleFallback = rawTitle || (titleEl && titleEl.value.trim()) || 'Product Title';
+            const descFallback = rawDesc || 'Meta description snippet will show here on Google Search.';
 
             // Update Live Google Preview Card
             const previewSlug = document.getElementById(`${prefix}PreviewSlug`);
             const previewTitle = document.getElementById(`${prefix}PreviewTitle`);
             const previewDesc = document.getElementById(`${prefix}PreviewDesc`);
 
-            if (previewSlug) previewSlug.textContent = slug;
-            if (previewTitle) previewTitle.textContent = title;
-            if (previewDesc) previewDesc.textContent = desc;
+            if (previewSlug) previewSlug.textContent = rawSlug || 'your-product-link';
+            if (previewTitle) previewTitle.textContent = titleFallback;
+            if (previewDesc) previewDesc.textContent = descFallback;
 
-            // Update Character Counters
-            const titleLen = title.length;
-            const descLen = desc.length;
+            // Update Character Counters using real field values
+            const titleLen = rawTitle.length;
+            const descLen = rawDesc.length;
 
             const titleCountEl = document.getElementById(`${prefix}MetaTitleCount`);
             if (titleCountEl) {
                 titleCountEl.textContent = `${titleLen} / 60 chars`;
-                titleCountEl.className = 'seo-char-counter ' + (titleLen > 65 ? 'seo-char-warning' : (titleLen >= 25 ? 'seo-char-good' : ''));
+                titleCountEl.className = 'seo-char-counter ' + (titleLen > 65 ? 'seo-char-bad' : (titleLen >= 25 ? 'seo-char-good' : 'seo-char-warning'));
             }
 
             const descCountEl = document.getElementById(`${prefix}MetaDescCount`);
             if (descCountEl) {
                 descCountEl.textContent = `${descLen} / 160 chars`;
-                descCountEl.className = 'seo-char-counter ' + (descLen > 165 ? 'seo-char-warning' : (descLen >= 60 ? 'seo-char-good' : ''));
+                descCountEl.className = 'seo-char-counter ' + (descLen > 165 ? 'seo-char-bad' : (descLen >= 60 ? 'seo-char-good' : 'seo-char-warning'));
             }
         }
 
@@ -3527,7 +3604,7 @@
             const offer_tag = document.getElementById('npOfferTag').value.trim();
 
             // SEO & Meta Fields
-            const slugVal = (document.getElementById('npSlug').value.trim() || generateSlug(title)).toLowerCase();
+            const slugVal = generateSlug(document.getElementById('npSlug').value.trim() || title);
             const metaTitleVal = document.getElementById('npMetaTitle').value.trim() || generateDefaultMetaTitle(title, category);
             const metaDescVal = document.getElementById('npMetaDesc').value.trim() || generateDefaultMetaDesc(title, selling_price, mrp);
             const metaKwVal = document.getElementById('npMetaKeywords').value.trim();
@@ -3543,7 +3620,7 @@
                 : ['images/category-cases-v2.png'];
             const primaryImage = images[0];
 
-            const highlights = highlightsRaw ? highlightsRaw.split(',').map(s => s.trim()) : [];
+            const highlights = highlightsRaw ? highlightsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
 
             // Pack images, offer_tag, and SEO settings inside JSONB specs
             const specsObj = {
@@ -3575,11 +3652,13 @@
                 badge: badge || 'NEW',
                 stock_status,
                 image: primaryImage,
+                images,
                 highlights,
                 specs: specsObj,
                 description
             };
 
+            const discountPct = (mrp > 0 && mrp > selling_price) ? Math.round(((mrp - selling_price) / mrp) * 100) : 0;
             const localProd = {
                 ...payloadToSupabase,
                 slug: slugVal,
@@ -3588,15 +3667,12 @@
                 meta_keywords: metaKwVal,
                 images,
                 offer_tag,
-                discount_percent: Math.round(((mrp - selling_price) / mrp) * 100)
+                discount_percent: discountPct
             };
-
-            products.unshift(localProd);
-            renderTable();
-            refreshTrendingDropdowns(true);
 
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (url) {
+                if (!(await ensureValidAuth())) return;
                 try {
                     const res = await fetch(`${url}/rest/v1/products`, {
                         method: 'POST',
@@ -3606,21 +3682,35 @@
                         },
                         body: JSON.stringify(payloadToSupabase)
                     });
-                    if (res.ok) {
-                        showToast('New product published to Supabase with full SEO!');
-                    } else {
+                    if (!res.ok) {
                         const err = await res.json().catch(() => ({}));
-                        alert(`Failed to save to Supabase: ${err.message || res.statusText}`);
+                        alert(`Failed to save to Supabase (HTTP ${res.status}): ${err.message || res.statusText}`);
+                        return;
                     }
+                    const insertedRows = await res.json().catch(() => []);
+                    if (Array.isArray(insertedRows) && insertedRows[0]) {
+                        Object.assign(localProd, insertedRows[0]);
+                    }
+                    showToast('New product published to Supabase with full SEO!');
                 } catch (e) {
                     console.error('Supabase insert failed:', e);
                     alert(`Network error saving to Supabase: ${e.message}`);
+                    return;
                 }
             }
 
+            products.unshift(localProd);
+            renderTable();
+            refreshTrendingDropdowns(true);
+
             document.getElementById('newProductForm').reset();
+            ['npMetaTitle', 'npMetaDesc', 'npMetaKeywords'].forEach(fid => {
+                const el = document.getElementById(fid);
+                if (el) el.dataset.auto = 'true';
+            });
             clearNewPhotos();
             npSlugTouchedManually = false;
+            handleBadgeSelectChange('np');
             updateNewProdDiscount();
             updateBadgePreview('np');
             updateSeoPreview('np');
@@ -3657,7 +3747,15 @@
 
             document.getElementById('epId').value = p.id;
             document.getElementById('epTitle').value = p.title || '';
-            document.getElementById('epCategory').value = p.category || 'Cases & Covers';
+            const epCatEl = document.getElementById('epCategory');
+            const targetCat = p.category || 'Cases & Covers';
+            if (epCatEl && !Array.from(epCatEl.options).some(opt => opt.value === targetCat)) {
+                const extraOpt = document.createElement('option');
+                extraOpt.value = targetCat;
+                extraOpt.textContent = targetCat;
+                epCatEl.appendChild(extraOpt);
+            }
+            if (epCatEl) epCatEl.value = targetCat;
             document.getElementById('epBrand').value = p.brand || '';
             document.getElementById('epStock').value = p.stock_status || 'in_stock';
             document.getElementById('epPrice').value = p.selling_price || 0;
@@ -3667,13 +3765,24 @@
             document.getElementById('epHighlights').value = Array.isArray(p.highlights) ? p.highlights.join(', ') : '';
             document.getElementById('epDescription').value = p.description || '';
 
-            // Pre-fill SEO fields
+            // Pre-fill SEO fields & preserve custom published slugs/SEO metadata
             const seoObj = (p.specs && p.specs.seo) || {};
-            document.getElementById('epSlug').value = p.slug || seoObj.slug || generateSlug(p.title);
-            document.getElementById('epMetaTitle').value = p.meta_title || seoObj.meta_title || generateDefaultMetaTitle(p.title, p.category);
-            document.getElementById('epMetaDesc').value = p.meta_description || seoObj.meta_description || generateDefaultMetaDesc(p.title, p.selling_price, p.mrp);
-            document.getElementById('epMetaKeywords').value = p.meta_keywords || seoObj.meta_keywords || generateDefaultKeywords(p.title, p.category, p.brand);
-            epSlugTouchedManually = false;
+            const resolvedSlug = p.slug || seoObj.slug || generateSlug(p.title);
+            const existingMetaTitle = p.meta_title || seoObj.meta_title || '';
+            const existingMetaDesc = p.meta_description || seoObj.meta_description || '';
+            const existingMetaKw = p.meta_keywords || seoObj.meta_keywords || '';
+
+            document.getElementById('epSlug').value = resolvedSlug;
+            const epMtEl = document.getElementById('epMetaTitle');
+            const epMdEl = document.getElementById('epMetaDesc');
+            const epMkEl = document.getElementById('epMetaKeywords');
+            epMtEl.value = existingMetaTitle || generateDefaultMetaTitle(p.title, p.category);
+            epMdEl.value = existingMetaDesc || generateDefaultMetaDesc(p.title, p.selling_price, p.mrp);
+            epMkEl.value = existingMetaKw || generateDefaultKeywords(p.title, p.category, p.brand);
+            epMtEl.dataset.auto = existingMetaTitle ? 'false' : 'true';
+            epMdEl.dataset.auto = existingMetaDesc ? 'false' : 'true';
+            epMkEl.dataset.auto = existingMetaKw ? 'false' : 'true';
+            epSlugTouchedManually = Boolean(p.slug || seoObj.slug);
             updateSeoPreview('ep');
 
             // Clone photos from specs.images or p.images
@@ -3711,7 +3820,7 @@
             const description = document.getElementById('epDescription').value.trim();
 
             // SEO & Meta Fields
-            const slugVal = (document.getElementById('epSlug').value.trim() || generateSlug(title)).toLowerCase();
+            const slugVal = generateSlug(document.getElementById('epSlug').value.trim() || title);
             const metaTitleVal = document.getElementById('epMetaTitle').value.trim() || generateDefaultMetaTitle(title, category);
             const metaDescVal = document.getElementById('epMetaDesc').value.trim() || generateDefaultMetaDesc(title, selling_price, mrp);
             const metaKwVal = document.getElementById('epMetaKeywords').value.trim();
@@ -3721,7 +3830,7 @@
                 : ['images/category-cases-v2.png'];
             const primaryImage = images[0];
 
-            const highlights = highlightsRaw ? highlightsRaw.split(',').map(s => s.trim()) : [];
+            const highlights = highlightsRaw ? highlightsRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
             const discount_percent = (mrp > 0 && mrp > selling_price) 
                 ? Math.round(((mrp - selling_price) / mrp) * 100) 
                 : 0;
@@ -3748,9 +3857,10 @@
                 delete specsObj.is_trending;
                 delete specsObj.trending_rank;
                 delete specsObj.trending_badge;
+                delete specsObj.video_url;
             }
 
-            // Clean payload matching PostgreSQL schema
+            // Clean payload matching PostgreSQL schema (sync both images column and specs.images)
             const payloadToSupabase = {
                 title,
                 slug: slugVal,
@@ -3761,6 +3871,7 @@
                 mrp,
                 badge,
                 image: primaryImage,
+                images,
                 highlights,
                 specs: specsObj,
                 description,
@@ -3770,8 +3881,9 @@
             // Update in Supabase FIRST
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (url) {
+                if (!(await ensureValidAuth())) return;
                 try {
-                    const res = await fetch(`${url}/rest/v1/products?id=eq.${id}`, {
+                    const res = await fetch(`${url}/rest/v1/products?id=eq.${encodeURIComponent(id)}`, {
                         method: 'PATCH',
                         headers: {
                             ...getHeaders(),
@@ -3799,7 +3911,8 @@
                             showToast(`Updated "${title}" in Supabase with SEO!`);
                             return;
                         } else {
-                            alert('⚠️ Supabase returned 0 updated rows. Please check if write permissions are enabled.');
+                            alert('⚠️ Supabase returned 0 updated rows. Ensure your admin session is authorized.');
+                            return;
                         }
                     } else {
                         const err = await res.json().catch(() => ({}));
@@ -3836,22 +3949,47 @@
         async function deleteProduct(id) {
             if (!confirm('Are you sure you want to delete this product?')) return;
 
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            if (url) {
+                if (!(await ensureValidAuth())) return;
+                try {
+                    const res = await fetch(`${url}/rest/v1/products?id=eq.${encodeURIComponent(id)}`, {
+                        method: 'DELETE',
+                        headers: {
+                            ...getHeaders(),
+                            'Prefer': 'return=representation'
+                        }
+                    });
+                    if (!res.ok) {
+                        const err = await res.json().catch(() => ({}));
+                        alert(`Delete failed (HTTP ${res.status}): ${err.message || res.statusText}`);
+                        return;
+                    }
+                    const deletedRows = await res.json().catch(() => []);
+                    if (Array.isArray(deletedRows) && deletedRows.length === 0) {
+                        alert('Delete blocked or product not found (0 rows affected).');
+                        return;
+                    }
+                } catch (e) {
+                    console.error('Supabase delete failed:', e);
+                    alert(`Network error deleting product: ${e.message}`);
+                    return;
+                }
+            }
+
             products = products.filter(p => p.id !== id);
             renderTable();
             refreshTrendingDropdowns(true);
+            showToast('Product deleted from Supabase');
+        }
 
-            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
-            if (url) {
-                try {
-                    await fetch(`${url}/rest/v1/products?id=eq.${id}`, {
-                        method: 'DELETE',
-                        headers: getHeaders()
-                    });
-                    showToast('Product deleted from Supabase');
-                } catch (e) {
-                    console.error('Supabase delete failed:', e);
-                }
-            }
+        function escapeXml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&apos;');
         }
 
         // Generate Google Sitemap (sitemap.xml)
@@ -3868,8 +4006,11 @@
                 let imgUrl = (Array.isArray(p.images) && p.images[0]) || p.image || 'images/category-cases-v2.png';
                 if (!imgUrl.startsWith('http')) imgUrl = `${SITE_URL}/${imgUrl.replace(/^\/+/, '')}`;
                 const titleText = p.meta_title || seoObj.meta_title || p.title || '';
+                const safeComment = titleText.replace(/--/g, '-');
+                const safeTitle = escapeXml(titleText);
+                const safeImg = escapeXml(imgUrl);
 
-                xml += `    <!-- Product: ${titleText.replace(/&/g, '&amp;')} -->\n    <url>\n        <loc>${productUrl}</loc>\n        <lastmod>${lastMod}</lastmod>\n        <changefreq>weekly</changefreq>\n        <priority>0.85</priority>\n        <image:image>\n            <image:loc>${imgUrl.replace(/&/g, '&amp;')}</image:loc>\n            <image:title>${titleText.replace(/&/g, '&amp;')}</image:title>\n            <image:caption>Buy ${titleText.replace(/&/g, '&amp;')} at MKart Gajuwaka Vizag</image:caption>\n        </image:image>\n    </url>\n`;
+                xml += `    <!-- Product: ${safeComment} -->\n    <url>\n        <loc>${productUrl}</loc>\n        <lastmod>${lastMod}</lastmod>\n        <changefreq>weekly</changefreq>\n        <priority>0.85</priority>\n        <image:image>\n            <image:loc>${safeImg}</image:loc>\n            <image:title>${safeTitle}</image:title>\n            <image:caption>Buy ${safeTitle} at MKart Gajuwaka Vizag</image:caption>\n        </image:image>\n    </url>\n`;
             });
             xml += `</urlset>\n`;
 
@@ -3908,106 +4049,212 @@
         }
 
         // ====================================================================
-        // SECURITY PIN LOCK LOGIC
+        // SUPABASE ADMIN AUTHENTICATION & SESSION LIFECYCLE
         // ====================================================================
-        let currentPinEntered = '';
+        function saveSbSession(sessionObj, persist) {
+            const store = persist ? localStorage : sessionStorage;
+            localStorage.removeItem('mkart_sb_session');
+            sessionStorage.removeItem('mkart_sb_session');
+            if (sessionObj) {
+                store.setItem('mkart_sb_session', JSON.stringify(sessionObj));
+            }
+        }
 
-        function checkPinAuth() {
-            const isAuth = localStorage.getItem('mkart_admin_auth') || sessionStorage.getItem('mkart_admin_auth');
+        function stopAdminPolling() {
+            if (adminOrdersPollTimer) {
+                clearInterval(adminOrdersPollTimer);
+                adminOrdersPollTimer = null;
+            }
+        }
+
+        function showAuthOverlay(msg = '') {
+            stopAdminPolling();
             const overlay = document.getElementById('pinLockOverlay');
-            if (isAuth === 'granted') {
-                if (overlay) overlay.style.display = 'none';
-            } else {
-                if (overlay) overlay.style.display = 'flex';
-                currentPinEntered = '';
-                updatePinDots();
-            }
+            if (overlay) overlay.style.display = 'flex';
+            const err = document.getElementById('pinErrorMsg');
+            if (err) err.textContent = msg;
+            setConnStatus(false, 'Sign in required');
         }
 
-        function getStoredPin() {
-            return localStorage.getItem('mkart_admin_pin') || '8855';
-        }
-
-        function pressPin(digit) {
-            if (currentPinEntered.length >= 4) return;
-            currentPinEntered += digit;
-            updatePinDots();
-
-            if (currentPinEntered.length === 4) {
-                setTimeout(verifyPin, 120);
-            }
-        }
-
-        function clearPin() {
-            currentPinEntered = '';
-            updatePinDots();
+        function hideAuthOverlay(email) {
+            const overlay = document.getElementById('pinLockOverlay');
+            if (overlay) overlay.style.display = 'none';
             const err = document.getElementById('pinErrorMsg');
             if (err) err.textContent = '';
+            const emailNote = document.getElementById('adminSignedInEmail');
+            if (emailNote && email) {
+                emailNote.textContent = `Signed in via Supabase Auth as ${email}.`;
+            }
+            setConnStatus(true, `Admin: ${email || 'Signed In'}`);
         }
 
-        function backspacePin() {
-            currentPinEntered = currentPinEntered.slice(0, -1);
-            updatePinDots();
-            const err = document.getElementById('pinErrorMsg');
-            if (err) err.textContent = '';
-        }
-
-        function updatePinDots() {
-            for (let i = 0; i < 4; i++) {
-                const dot = document.getElementById(`pdot${i}`);
-                if (dot) dot.classList.toggle('filled', i < currentPinEntered.length);
+        async function refreshSbSession(session) {
+            if (!session || !session.refresh_token) return null;
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            const key = document.getElementById('sbKey').value.trim();
+            if (!url || !key) return null;
+            try {
+                const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+                    method: 'POST',
+                    headers: { 'apikey': key, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: session.refresh_token })
+                });
+                if (!res.ok) return null;
+                const data = await res.json();
+                const updated = {
+                    access_token: data.access_token,
+                    refresh_token: data.refresh_token || session.refresh_token,
+                    expires_at: Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600),
+                    email: data.user?.email || session.email || ''
+                };
+                const isPersisted = Boolean(localStorage.getItem('mkart_sb_session'));
+                saveSbSession(updated, isPersisted);
+                return updated;
+            } catch (_) {
+                return null;
             }
         }
 
-        function verifyPin() {
-            const correctPin = getStoredPin();
+        async function ensureValidAuth() {
+            let session = getSbSession();
+            if (!session || !session.access_token) {
+                showAuthOverlay('Session expired — please sign in.');
+                return false;
+            }
+            const nowSec = Math.floor(Date.now() / 1000);
+            if (session.expires_at && nowSec >= (Number(session.expires_at) - 45)) {
+                session = await refreshSbSession(session);
+                if (!session) {
+                    saveSbSession(null, false);
+                    showAuthOverlay('Session expired — please sign in again.');
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function bootstrapAdminData() {
+            stopAdminPolling();
+            loadProducts();
+            loadOrders(false);
+            loadAppConfig(false);
+            adminOrdersPollTimer = setInterval(() => {
+                if (getSbSession()) loadOrders(false);
+            }, 15000);
+        }
+
+        async function checkPinAuth() {
+            const session = getSbSession();
+            if (session && session.access_token) {
+                const ok = await ensureValidAuth();
+                if (ok) {
+                    const fresh = getSbSession();
+                    hideAuthOverlay(fresh?.email || '');
+                    bootstrapAdminData();
+                    return;
+                }
+            }
+            showAuthOverlay('');
+        }
+
+        async function signInAdmin() {
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            const key = document.getElementById('sbKey').value.trim();
+            const email = (document.getElementById('adminLoginEmail')?.value || '').trim();
+            const password = document.getElementById('adminLoginPassword')?.value || '';
             const errMsg = document.getElementById('pinErrorMsg');
-            if (currentPinEntered === correctPin) {
-                const remCheck = document.getElementById('rememberPhoneCheck');
-                if (remCheck && remCheck.checked) {
-                    localStorage.setItem('mkart_admin_auth', 'granted');
-                } else {
-                    sessionStorage.setItem('mkart_admin_auth', 'granted');
+            const btn = document.getElementById('adminLoginBtn');
+
+            if (!email || !password) {
+                if (errMsg) errMsg.textContent = 'Enter both email and password.';
+                return;
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Signing in...';
+            }
+            if (errMsg) errMsg.textContent = '';
+
+            try {
+                const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+                    method: 'POST',
+                    headers: { 'apikey': key, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.access_token) {
+                    if (errMsg) errMsg.textContent = data.error_description || data.msg || `Login failed (HTTP ${res.status})`;
+                    return;
                 }
-                const overlay = document.getElementById('pinLockOverlay');
-                if (overlay) overlay.style.display = 'none';
-                showToast('Unlocked Admin Panel!');
-            } else {
-                if (errMsg) errMsg.textContent = 'Incorrect PIN. Please try again.';
-                const box = document.querySelector('.pin-box');
-                if (box) {
-                    box.style.animation = 'none';
-                    box.offsetHeight;
-                    box.style.animation = 'pinShake 0.4s ease';
+
+                const persist = Boolean(document.getElementById('rememberPhoneCheck')?.checked);
+                const sessionObj = {
+                    access_token: data.access_token,
+                    refresh_token: data.refresh_token,
+                    expires_at: Math.floor(Date.now() / 1000) + Number(data.expires_in || 3600),
+                    email: data.user?.email || email
+                };
+                saveSbSession(sessionObj, persist);
+                document.getElementById('adminLoginPassword').value = '';
+                hideAuthOverlay(sessionObj.email);
+                showToast(`Welcome, ${sessionObj.email}!`);
+                bootstrapAdminData();
+            } catch (e) {
+                if (errMsg) errMsg.textContent = `Network error: ${e.message}`;
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Sign In to Admin Panel';
                 }
-                setTimeout(clearPin, 600);
             }
         }
 
         function lockAdminSession() {
-            localStorage.removeItem('mkart_admin_auth');
-            sessionStorage.removeItem('mkart_admin_auth');
-            checkPinAuth();
-            showToast('Locked Admin Panel');
+            saveSbSession(null, false);
+            ordersList = [];
+            products = [];
+            renderOrders();
+            renderTable();
+            showAuthOverlay('Signed out safely.');
+            showToast('Signed out of Admin Panel');
         }
 
-        function changeAdminPin() {
-            const currentPin = getStoredPin();
-            const enteredCurrent = (document.getElementById('currentPinSetting').value || '').trim();
-            const newPin = (document.getElementById('newPinSetting').value || '').trim();
-
-            if (enteredCurrent !== currentPin) {
-                showToast('Error: Current PIN does not match!');
+        async function changeAdminPin() {
+            const p1 = (document.getElementById('currentPinSetting')?.value || '').trim();
+            const p2 = (document.getElementById('newPinSetting')?.value || '').trim();
+            if (p1.length < 6) {
+                showToast('Password must be at least 6 characters.');
                 return;
             }
-            if (!/^\d{4}$/.test(newPin)) {
-                showToast('Error: New PIN must be exactly 4 digits (0-9)!');
+            if (p1 !== p2) {
+                showToast('Error: Passwords do not match.');
                 return;
             }
-            localStorage.setItem('mkart_admin_pin', newPin);
-            document.getElementById('currentPinSetting').value = '';
-            document.getElementById('newPinSetting').value = '';
-            showToast(`Store PIN updated successfully to ${newPin}!`);
+            if (!(await ensureValidAuth())) return;
+            const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
+            const key = document.getElementById('sbKey').value.trim();
+            const session = getSbSession();
+            try {
+                const res = await fetch(`${url}/auth/v1/user`, {
+                    method: 'PUT',
+                    headers: {
+                        'apikey': key,
+                        'Authorization': `Bearer ${session.access_token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ password: p1 })
+                });
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    alert(`Could not update password: ${err.msg || err.message || res.statusText}`);
+                    return;
+                }
+                document.getElementById('currentPinSetting').value = '';
+                document.getElementById('newPinSetting').value = '';
+                showToast('Supabase admin password updated!');
+            } catch (e) {
+                alert(`Network error: ${e.message}`);
+            }
         }
 
         // ====================================================================
@@ -4072,7 +4319,8 @@
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
         function setOrderStatusFilter(status, btnEl) {
@@ -4083,25 +4331,32 @@
         }
 
         async function loadOrders(notify = false) {
+            if (!getSbSession()) return;
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) return;
             try {
+                if (!(await ensureValidAuth())) return;
                 const res = await fetch(`${url}/rest/v1/orders?select=*&order=created_at.desc`, {
                     headers: getHeaders()
                 });
                 if (res.ok) {
                     ordersList = await res.json();
                     updateOrdersBadges();
-                    renderOrders();
+                    const container = document.getElementById('ordersListContainer');
+                    const isSelectFocused = container && document.activeElement && container.contains(document.activeElement) && document.activeElement.tagName === 'SELECT';
+                    if (!isSelectFocused || notify) {
+                        renderOrders();
+                    }
                     if (notify) showToast(`Synced ${ordersList.length} order(s) from Supabase`);
                 } else {
                     const container = document.getElementById('ordersListContainer');
                     if (container) {
-                        container.innerHTML = `<div style="padding: 20px; color: #b91c1c;">Could not load orders (HTTP ${res.status}). Ensure <code>supabase-schema.sql</code> is applied.</div>`;
+                        container.innerHTML = `<div style="padding: 20px; color: #b91c1c;">Could not load orders (HTTP ${res.status}). Ensure your Supabase account is listed in <code>public.admin_users</code> and <code>supabase-schema.sql</code> is applied.</div>`;
                     }
                 }
             } catch (e) {
                 console.warn('Orders fetch failed:', e);
+                if (notify) showToast(`Orders sync failed: ${e.message}`);
             }
         }
 
@@ -4123,8 +4378,9 @@
             if (!container) return;
             const q = (document.getElementById('ordersSearch')?.value || '').trim().toLowerCase();
             const filtered = ordersList.filter(o => {
-                if (activeOrderStatusFilter !== 'ALL' && o.order_status !== activeOrderStatusFilter) {
-                    return false;
+                if (activeOrderStatusFilter !== 'ALL') {
+                    const normStatus = (o.order_status === 'Placed') ? 'Order Placed' : (o.order_status || 'Order Placed');
+                    if (normStatus !== activeOrderStatusFilter) return false;
                 }
                 if (!q) return true;
                 const itemsText = Array.isArray(o.items_json) ? o.items_json.map(i => i.title || '').join(' ') : '';
@@ -4225,6 +4481,10 @@
         }
 
         async function updateOrderField(orderId, field, value) {
+            if (!(await ensureValidAuth())) {
+                renderOrders();
+                return;
+            }
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) return;
             try {
@@ -4238,7 +4498,15 @@
                 });
                 if (!res.ok) {
                     document.getElementById('ordersSqlAlert').style.display = 'flex';
-                    showToast(`Order update failed (HTTP ${res.status}). Run supabase-schema.sql.`);
+                    showToast(`Order update failed (HTTP ${res.status}). Check admin auth / RLS.`);
+                    renderOrders();
+                    return;
+                }
+                const updatedRows = await res.json().catch(() => []);
+                if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+                    document.getElementById('ordersSqlAlert').style.display = 'flex';
+                    showToast('Update blocked by Supabase RLS (0 rows updated).');
+                    renderOrders();
                     return;
                 }
                 const target = ordersList.find(o => o.order_id === orderId);
@@ -4247,6 +4515,7 @@
                 renderOrders();
                 showToast(`Order ${orderId} updated to "${value}"`);
             } catch (e) {
+                renderOrders();
                 showToast(`Failed to update order: ${e.message}`);
             }
         }
@@ -4262,16 +4531,26 @@
 
         async function deleteOrderRecord(orderId) {
             if (!confirm(`Delete order #${orderId} from Supabase? Use this for cancelled duplicates or customer data deletion requests.`)) return;
+            if (!(await ensureValidAuth())) return;
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) return;
             try {
                 const res = await fetch(`${url}/rest/v1/orders?order_id=eq.${encodeURIComponent(orderId)}`, {
                     method: 'DELETE',
-                    headers: getHeaders()
+                    headers: {
+                        ...getHeaders(),
+                        'Prefer': 'return=representation'
+                    }
                 });
                 if (!res.ok) {
                     document.getElementById('ordersSqlAlert').style.display = 'flex';
-                    showToast(`Order delete failed (HTTP ${res.status}). Run supabase-schema.sql.`);
+                    showToast(`Order delete failed (HTTP ${res.status}). Check admin auth / RLS.`);
+                    return;
+                }
+                const deletedRows = await res.json().catch(() => []);
+                if (Array.isArray(deletedRows) && deletedRows.length === 0) {
+                    document.getElementById('ordersSqlAlert').style.display = 'flex';
+                    showToast('Delete blocked by Supabase RLS (0 rows removed).');
                     return;
                 }
                 ordersList = ordersList.filter(o => o.order_id !== orderId);
@@ -4568,6 +4847,27 @@
             currentAppConfig.ios_update_url = document.getElementById('acIosUpdateUrl').value.trim() || 'https://www.mkartvizag.in/#download-app';
             currentAppConfig.update_notes = document.getElementById('acUpdateNotes').value.trim();
 
+            const coupons = Array.isArray(currentAppConfig.coupons) ? currentAppConfig.coupons : [];
+            const seenCodes = new Set();
+            for (const c of coupons) {
+                const code = String(c.code || '').trim().toUpperCase();
+                if (!code) {
+                    alert('Every coupon must have a non-empty code.');
+                    return;
+                }
+                if (seenCodes.has(code)) {
+                    alert(`Duplicate coupon code "${code}" found.`);
+                    return;
+                }
+                seenCodes.add(code);
+                c.code = code;
+                c.minOrderAmount = Math.max(0, Number(c.minOrderAmount) || 0);
+                c.flatDiscount = Math.max(0, Number(c.flatDiscount) || 0);
+                c.percentDiscount = Math.min(100, Math.max(0, Number(c.percentDiscount) || 0));
+                c.maxDiscount = Math.max(0, Number(c.maxDiscount) || 0);
+            }
+
+            if (!(await ensureValidAuth())) return;
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) {
                 alert('Please configure Supabase URL in Settings.');
@@ -4602,9 +4902,9 @@
         }
 
         function copyAppControlSql() {
-            const sqlSnippet = `-- Run in Supabase Dashboard -> SQL Editor\nDO $$ BEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow updating orders from admin') THEN\n    CREATE POLICY "Allow updating orders from admin" ON public.orders FOR UPDATE USING (true);\n  END IF;\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow deleting orders from admin') THEN\n    CREATE POLICY "Allow deleting orders from admin" ON public.orders FOR DELETE USING (true);\n  END IF;\nEND $$;\n\nCREATE TABLE IF NOT EXISTS public.app_config (\n  id TEXT PRIMARY KEY,\n  config_json JSONB NOT NULL DEFAULT '{}'::jsonb,\n  updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL\n);\nALTER TABLE public.app_config ENABLE ROW LEVEL SECURITY;\nDO $$ BEGIN\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow public read app_config') THEN\n    CREATE POLICY "Allow public read app_config" ON public.app_config FOR SELECT USING (true);\n  END IF;\n  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow admin write app_config') THEN\n    CREATE POLICY "Allow admin write app_config" ON public.app_config FOR ALL USING (true);\n  END IF;\nEND $$;`;
+            const sqlSnippet = `-- Run the full supabase-schema.sql file in Supabase Dashboard -> SQL Editor.\n-- After creating your Admin user in Authentication -> Users, run:\nINSERT INTO public.admin_users (email) VALUES ('your-admin-email@example.com') ON CONFLICT DO NOTHING;`;
             navigator.clipboard.writeText(sqlSnippet)
-                .then(() => showToast('Copied Supabase setup SQL! Paste & Run in Supabase SQL Editor.'))
+                .then(() => showToast('Copied Admin SQL note! Open supabase-schema.sql to run the full locked schema.'))
                 .catch(() => alert('Open supabase-schema.sql in your repository and run it in Supabase SQL Editor.'));
         }
 
@@ -4655,16 +4955,6 @@
             }
         }
 
-        // Support physical keyboard
-        window.addEventListener('keydown', (e) => {
-            const overlay = document.getElementById('pinLockOverlay');
-            if (overlay && overlay.style.display !== 'none') {
-                if (e.key >= '0' && e.key <= '9') pressPin(e.key);
-                else if (e.key === 'Backspace') backspacePin();
-                else if (e.key === 'Escape') clearPin();
-            }
-        });
-
         // Init
         // Crop Modal cancel event listener (e.g. on Escape key)
         const cropModalEl = document.getElementById('cropModal');
@@ -4675,17 +4965,14 @@
                     cropperInstance = null;
                 }
                 cropQueue = [];
+                cropQueueIndex = 0;
                 refreshPhotosGrid();
             });
         }
 
-        checkPinAuth();
-        loadProducts();
-        loadOrders(false);
-        loadAppConfig(false);
-        setInterval(() => loadOrders(false), 15000);
         updateNewProdDiscount();
         updateBadgePreview('np');
+        checkPinAuth();
     </script>
 
     <!-- PWA Install Guide Modal -->

@@ -11,7 +11,8 @@ const SUPABASE_CONFIG = {
 
 class ProductDetailPage {
     constructor() {
-        this.productId = this.getProductIdFromURL();
+        this.productRef = this.getProductIdFromURL();
+        this.productId = this.productRef.id || this.productRef.slug || 'mk-cs-01';
         this.product = null;
         this.allProducts = [];
         this.activeImageIndex = 0;
@@ -22,7 +23,10 @@ class ProductDetailPage {
 
     getProductIdFromURL() {
         const params = new URLSearchParams(window.location.search);
-        return params.get('id') || params.get('slug') || 'mk-cs-01';
+        return {
+            id: params.get('id') || '',
+            slug: params.get('name') || params.get('slug') || ''
+        };
     }
 
     async init() {
@@ -82,7 +86,8 @@ class ProductDetailPage {
                     const data = await res.json();
                     if (Array.isArray(data) && data.length > 0) {
                         this.allProducts = data;
-                        this.product = data.find(p => p.id === this.productId || p.slug === this.productId) || data[0];
+                        this.product = this.findMatchingProduct(data) || data[0];
+                        this.productId = this.product ? this.product.id : this.productId;
                         return;
                     }
                 }
@@ -96,11 +101,29 @@ class ProductDetailPage {
             const res = await fetch('data/products.json');
             if (res.ok) {
                 this.allProducts = await res.json();
-                this.product = this.allProducts.find(p => p.id === this.productId || p.slug === this.productId) || this.allProducts[0];
+                this.product = this.findMatchingProduct(this.allProducts) || this.allProducts[0];
+                this.productId = this.product ? this.product.id : this.productId;
             }
         } catch (e) {
             console.error('Failed to load local json', e);
         }
+    }
+
+    findMatchingProduct(list) {
+        const refId = (this.productRef?.id || '').trim();
+        const refSlug = (this.productRef?.slug || '').trim().toLowerCase();
+        if (refId) {
+            const byId = list.find(p => p.id === refId);
+            if (byId) return byId;
+        }
+        if (refSlug) {
+            const bySlug = list.find(p =>
+                String(p.slug || '').toLowerCase() === refSlug ||
+                String(p.specs?.seo?.slug || '').toLowerCase() === refSlug
+            );
+            if (bySlug) return bySlug;
+        }
+        return list.find(p => p.id === 'mk-cs-01') || list[0] || null;
     }
 
     renderProduct() {

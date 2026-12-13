@@ -368,4 +368,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         startHeroAuto();
     }
+
+    // Render offline app-download QR badges via bundled qrcode.min.js
+    if (typeof window.qrcode === 'function') {
+        document.querySelectorAll('[data-app-download-qr]').forEach((box) => {
+            const url = box.getAttribute('data-app-download-qr');
+            if (!url) return;
+            try {
+                const qr = window.qrcode(0, 'M');
+                qr.addData(url);
+                qr.make();
+                box.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true });
+            } catch (_) {}
+        });
+    }
 });

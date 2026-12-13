@@ -333,7 +333,7 @@ struct ProductDetailView: View {
                         .cornerRadius(12)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.mkartDark, lineWidth: 1.3))
                 }
-                .disabled(!product.isAvailable)
+                .disabled(!product.isAvailable && inBagQty == 0)
 
                 Button {
                     viewModel.startSingleBuyNow(product)
@@ -346,7 +346,7 @@ struct ProductDetailView: View {
                         .background(product.isAvailable ? Color.mkartRed : Color.mkartMuted)
                         .cornerRadius(12)
                 }
-                .disabled(!product.isAvailable)
+                .disabled(!product.isAvailable && inBagQty == 0)
             }
             .padding(12)
             .background(Color.white)

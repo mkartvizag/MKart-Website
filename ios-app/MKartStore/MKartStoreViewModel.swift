@@ -193,6 +193,7 @@ final class MKartStoreViewModel: ObservableObject {
                    let updated = fetched.first(where: { $0.id == detailId }) {
                     self.activeDetailProduct = updated
                 }
+                self.syncOrdersInBackground()
             },
             onError: { [weak self] _ in
                 self?.isBackgroundSyncing = false
@@ -200,12 +201,54 @@ final class MKartStoreViewModel: ObservableObject {
         )
     }
 
+    private func syncOrdersInBackground() {
+        let rawPhone = savedAddresses.first?.phone ?? localOrders.first?.customerPhone ?? ""
+        let digits = rawPhone.filter { $0.isNumber }
+        guard digits.count >= 10 else { return }
+        let clean = String(digits.suffix(10))
+        bridge.fetchOrdersByPhone(
+            phone: clean,
+            onSuccess: { [weak self] found in
+                guard let self else { return }
+                self.mergeCloudOrders(found)
+            },
+            onError: { _ in }
+        )
+    }
+
+    private func mergeCloudOrders(_ found: [StoreOrder]) {
+        guard !found.isEmpty else { return }
+        self.cloudOrders = found
+        let byId = Dictionary(uniqueKeysWithValues: found.map { ($0.orderId, $0) })
+        let updatedLocal = self.localOrders.map { local -> StoreOrder in
+            if let cloud = byId[local.orderId] {
+                return StoreOrder(
+                    orderId: local.orderId,
+                    createdAtDisplay: local.createdAtDisplay,
+                    items: local.items,
+                    totalAmount: local.totalAmount,
+                    deliveryType: local.deliveryType,
+                    paymentMethod: local.paymentMethod,
+                    paymentStatus: cloud.paymentStatus,
+                    utrRef: cloud.utrRef,
+                    orderStatus: cloud.orderStatus,
+                    customerName: local.customerName,
+                    customerPhone: local.customerPhone,
+                    formattedAddress: local.formattedAddress
+                )
+            }
+            return local
+        }
+        self.localOrders = updatedLocal
+        self.bridge.preferences.saveLocalOrders(list: updatedLocal)
+    }
+
     func selectTab(_ tab: IosMainTab) {
         selectedTab = tab
         activeDetailProduct = nil
         checkoutItems = nil
         isSearchSheetOpen = false
-        syncInBackground()
+        syncInBackground(force: tab == .account)
     }
 
     func openProductDetail(_ product: StoreProduct) {
@@ -419,7 +462,11 @@ final class MKartStoreViewModel: ObservableObject {
             bridge.preferences.saveCart(items: [])
         }
 
-        bridge.submitOrderToCloud(order: order) { _, _ in }
+        bridge.submitOrderToCloud(order: order) { [weak self] _, err in
+            if err != nil {
+                self?.showToast("Order saved on device — send on WhatsApp to confirm.")
+            }
+        }
     }
 
     func finishCheckoutToOrders() {
@@ -441,7 +488,7 @@ final class MKartStoreViewModel: ObservableObject {
             onSuccess: { [weak self] found in
                 guard let self else { return }
                 self.isLoadingCloudOrders = false
-                self.cloudOrders = found
+                self.mergeCloudOrders(found)
                 self.cloudOrdersError = found.isEmpty ? "No cloud orders found for \(clean)." : nil
             },
             onError: { [weak self] err in

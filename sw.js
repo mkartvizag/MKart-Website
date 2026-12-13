@@ -1,30 +1,74 @@
 /**
- * MKart Admin Progressive Web App Service Worker
+ * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-admin-v2';
+const CACHE_NAME = 'mkart-store-v3';
+const SHELL_ASSETS = [
+    './',
+    './index.html',
+    './css/style.css',
+    './css/order-system.css',
+    './js/main.js',
+    './js/qrcode.min.js',
+    './js/order-system.js',
+    './js/products.js'
+];
 
 self.addEventListener('install', (event) => {
-    self.skipWaiting();
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then((cache) => cache.addAll(SHELL_ASSETS).catch(() => {}))
+            .then(() => self.skipWaiting())
+    );
 });
 
 self.addEventListener('activate', (event) => {
-    event.waitUntil(self.clients.claim());
+    event.waitUntil(
+        caches.keys()
+            .then((keys) => Promise.all(
+                keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+            ))
+            .then(() => self.clients.claim())
+    );
 });
 
 self.addEventListener('fetch', (event) => {
     // CRITICAL: NEVER intercept non-GET requests (POST, PUT, DELETE, PATCH)
-    // Intercepting POST requests strips the request body stream on mobile Chrome!
     if (event.request.method !== 'GET') {
         return;
     }
 
-    // NEVER intercept external third-party requests (Supabase, Google Fonts, CDNs, etc.)
-    if (!event.request.url.startsWith(self.location.origin)) {
+    let reqUrl;
+    try {
+        reqUrl = new URL(event.request.url);
+    } catch (_) {
         return;
     }
 
-    // Network-first strategy for local website assets
+    // NEVER intercept external third-party requests (Supabase, Google Fonts, CDNs, etc.)
+    if (reqUrl.origin !== self.location.origin) {
+        return;
+    }
+
+    // Never cache admin page HTML so latest auth/security controls always load
+    const skipCache = reqUrl.pathname.endsWith('/admin-local.html') || reqUrl.pathname.endsWith('admin-local.html');
+
     event.respondWith(
-        fetch(event.request).catch(() => caches.match(event.request))
+        fetch(event.request)
+            .then((networkRes) => {
+                if (!skipCache && networkRes && networkRes.ok && networkRes.type === 'basic') {
+                    const copy = networkRes.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+                }
+                return networkRes;
+            })
+            .catch(async () => {
+                const cached = await caches.match(event.request);
+                if (cached) return cached;
+                if (event.request.mode === 'navigate') {
+                    const shell = await caches.match('./index.html');
+                    if (shell) return shell;
+                }
+                return new Response('Offline', { status: 503, statusText: 'Offline' });
+            })
     );
 });

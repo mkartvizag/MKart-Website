@@ -75,21 +75,7 @@
         }
 
         async init() {
-            // 1. Try local trending config or file
-            let trendingConfig = null;
-            try {
-                const stored = localStorage.getItem('mkart_trending_config');
-                if (stored) trendingConfig = JSON.parse(stored);
-            } catch (e) {}
-
-            if (!trendingConfig || !trendingConfig.length) {
-                try {
-                    const res = await fetch('data/trending.json');
-                    if (res.ok) trendingConfig = await res.json();
-                } catch (e) {}
-            }
-
-            // 2. Fetch products to resolve details
+            // 1. Fetch live products first (Supabase -> local products.json fallback)
             let allProducts = [];
             if (SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey) {
                 try {
@@ -108,6 +94,33 @@
                     const res = await fetch('data/products.json');
                     if (res.ok) allProducts = await res.json();
                 } catch (e) {}
+            }
+
+            // 2. Prefer Supabase specs.is_trending flags, fallback to trending.json / localStorage
+            let trendingConfig = null;
+            const sbTrending = (allProducts || [])
+                .filter(p => p && p.stock_status !== 'out_of_stock' && p.specs && p.specs.is_trending)
+                .sort((a, b) => Number(a.specs.trending_rank || 99) - Number(b.specs.trending_rank || 99));
+
+            if (sbTrending.length > 0) {
+                trendingConfig = sbTrending.slice(0, 4).map((p, idx) => ({
+                    slot: idx + 1,
+                    product_id: p.id,
+                    badge_text: p.specs.trending_badge || "Today's Trending Gadget",
+                    video_url: p.specs.video_url || ''
+                }));
+            } else {
+                try {
+                    const stored = localStorage.getItem('mkart_trending_config');
+                    if (stored) trendingConfig = JSON.parse(stored);
+                } catch (e) {}
+
+                if (!trendingConfig || !trendingConfig.length) {
+                    try {
+                        const res = await fetch('data/trending.json');
+                        if (res.ok) trendingConfig = await res.json();
+                    } catch (e) {}
+                }
             }
 
             this.buildItems(allProducts, trendingConfig);

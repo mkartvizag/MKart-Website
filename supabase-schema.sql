@@ -10,10 +10,10 @@ CREATE TABLE IF NOT EXISTS public.products (
     slug TEXT UNIQUE NOT NULL,
     category TEXT NOT NULL,
     brand TEXT NOT NULL,
-    selling_price NUMERIC NOT NULL,
-    mrp NUMERIC NOT NULL,
+    selling_price NUMERIC NOT NULL CHECK (selling_price >= 0),
+    mrp NUMERIC NOT NULL CHECK (mrp >= 0),
     discount_percent INTEGER GENERATED ALWAYS AS (
-        CASE WHEN mrp > 0 THEN ROUND(((mrp - selling_price) / mrp) * 100) ELSE 0 END
+        CASE WHEN mrp > 0 AND mrp > selling_price THEN ROUND(((mrp - selling_price) / mrp) * 100) ELSE 0 END
     ) STORED,
     rating NUMERIC(2,1) DEFAULT 4.5,
     rating_count INTEGER DEFAULT 1,
@@ -31,6 +31,32 @@ CREATE TABLE IF NOT EXISTS public.products (
 -- In case table already exists, add the images column
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb;
 
+-- 1B. Admin whitelist & helper function for authenticated Store Owners
+CREATE TABLE IF NOT EXISTS public.admin_users (
+    email TEXT PRIMARY KEY,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
+
+-- Add your Supabase Auth admin email here (and create this user in Authentication -> Users)
+-- INSERT INTO public.admin_users (email) VALUES ('your-admin@example.com') ON CONFLICT DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.is_mkart_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT auth.role() = 'authenticated'
+       AND EXISTS (
+           SELECT 1
+           FROM public.admin_users u
+           WHERE lower(u.email) = lower(COALESCE(auth.jwt() ->> 'email', ''))
+       );
+$$;
+
 -- 2. Enable Row Level Security (RLS)
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
@@ -45,16 +71,15 @@ BEGIN
     END IF;
 END $$;
 
--- 4. Policy: Allow local admin tool write access
-DO $$ 
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow local admin writes') THEN
-        CREATE POLICY "Allow local admin writes" 
-        ON public.products 
-        FOR ALL 
-        USING (true);
-    END IF;
-END $$;
+-- 4. Policy: Restrict product writes strictly to authenticated admins
+DROP POLICY IF EXISTS "Allow local admin writes" ON public.products;
+DROP POLICY IF EXISTS "Allow authenticated admin writes to products" ON public.products;
+CREATE POLICY "Allow authenticated admin writes to products"
+ON public.products
+FOR ALL
+TO authenticated
+USING (public.is_mkart_admin())
+WITH CHECK (public.is_mkart_admin());
 
 -- ==============================================================================
 -- SUPABASE STORAGE BUCKET: 'products' (FOR PHOTO UPLOADS)
@@ -70,7 +95,7 @@ VALUES (
 )
 ON CONFLICT (id) DO UPDATE SET public = true;
 
--- 6. Storage Policies: Allow public viewing and uploads into 'products' bucket
+-- 6. Storage Policies: Public read, admin-only upload/update/delete
 DO $$ 
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Public Access products bucket') THEN
@@ -78,25 +103,26 @@ BEGIN
         ON storage.objects FOR SELECT 
         USING (bucket_id = 'products');
     END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow uploads to products bucket') THEN
-        CREATE POLICY "Allow uploads to products bucket" 
-        ON storage.objects FOR INSERT 
-        WITH CHECK (bucket_id = 'products');
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow updates to products bucket') THEN
-        CREATE POLICY "Allow updates to products bucket" 
-        ON storage.objects FOR UPDATE 
-        USING (bucket_id = 'products');
-    END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow deletes to products bucket') THEN
-        CREATE POLICY "Allow deletes to products bucket" 
-        ON storage.objects FOR DELETE 
-        USING (bucket_id = 'products');
-    END IF;
 END $$;
+
+DROP POLICY IF EXISTS "Allow uploads to products bucket" ON storage.objects;
+DROP POLICY IF EXISTS "Allow updates to products bucket" ON storage.objects;
+DROP POLICY IF EXISTS "Allow deletes to products bucket" ON storage.objects;
+DROP POLICY IF EXISTS "Admin upload products bucket" ON storage.objects;
+DROP POLICY IF EXISTS "Admin update products bucket" ON storage.objects;
+DROP POLICY IF EXISTS "Admin delete products bucket" ON storage.objects;
+
+CREATE POLICY "Admin upload products bucket"
+ON storage.objects FOR INSERT TO authenticated
+WITH CHECK (bucket_id = 'products' AND public.is_mkart_admin());
+
+CREATE POLICY "Admin update products bucket"
+ON storage.objects FOR UPDATE TO authenticated
+USING (bucket_id = 'products' AND public.is_mkart_admin());
+
+CREATE POLICY "Admin delete products bucket"
+ON storage.objects FOR DELETE TO authenticated
+USING (bucket_id = 'products' AND public.is_mkart_admin());
 
 -- 7. Seed initial products data with up to 6 gallery images
 INSERT INTO public.products (id, title, slug, category, brand, selling_price, mrp, rating, rating_count, badge, stock_status, image, images, highlights, specs, description)
@@ -245,18 +271,7 @@ VALUES
     '{"Connector Type": "USB-C to USB-C (Reversible)", "Max Power": "100W (20V / 5A)", "Cable Length": "1.5 Meters (Perfect length for car & bed)", "Data Transfer Rate": "480 Mbps high-speed data sync", "Warranty": "6 Months Replacement"}'::jsonb,
     'Never struggle with flimsy cables again. Heavy-duty zinc-alloy connectors with reinforced strain relief ensure ultra-fast and reliable charging for all your USB-C devices.'
 )
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    selling_price = EXCLUDED.selling_price,
-    mrp = EXCLUDED.mrp,
-    rating = EXCLUDED.rating,
-    badge = EXCLUDED.badge,
-    stock_status = EXCLUDED.stock_status,
-    images = EXCLUDED.images,
-    highlights = EXCLUDED.highlights,
-    specs = EXCLUDED.specs,
-    description = EXCLUDED.description,
-    updated_at = now();
+ON CONFLICT (id) DO NOTHING;
 
 -- ==============================================================================
 -- CUSTOMER ORDERS TABLE (FOR MOBILE APP & WEB CHECKOUT)
@@ -278,36 +293,130 @@ CREATE TABLE IF NOT EXISTS public.orders (
 
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
-DO $$
+DROP POLICY IF EXISTS "Allow public order creation" ON public.orders;
+DROP POLICY IF EXISTS "Allow reading orders" ON public.orders;
+DROP POLICY IF EXISTS "Allow updating orders from admin" ON public.orders;
+DROP POLICY IF EXISTS "Allow deleting orders from admin" ON public.orders;
+DROP POLICY IF EXISTS "Admin full access orders" ON public.orders;
+
+CREATE POLICY "Admin full access orders"
+ON public.orders
+FOR ALL
+TO authenticated
+USING (public.is_mkart_admin())
+WITH CHECK (public.is_mkart_admin());
+
+-- Safe phone-filtered order tracker lookup for customers (prevents dumping all orders PII)
+CREATE OR REPLACE FUNCTION public.get_orders_by_phone(p_phone TEXT)
+RETURNS SETOF public.orders
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_clean_phone TEXT;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow public order creation') THEN
-        CREATE POLICY "Allow public order creation"
-        ON public.orders
-        FOR INSERT
-        WITH CHECK (true);
+    v_clean_phone := right(regexp_replace(COALESCE(p_phone, ''), '\D', '', 'g'), 10);
+    IF length(v_clean_phone) <> 10 THEN
+        RETURN;
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow reading orders') THEN
-        CREATE POLICY "Allow reading orders"
-        ON public.orders
-        FOR SELECT
-        USING (true);
+    RETURN QUERY
+    SELECT *
+    FROM public.orders o
+    WHERE right(regexp_replace(COALESCE(o.phone, ''), '\D', '', 'g'), 10) = v_clean_phone
+    ORDER BY o.created_at DESC
+    LIMIT 25;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_orders_by_phone(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_orders_by_phone(TEXT) TO anon, authenticated;
+
+-- Server-validated customer order placement (checks stock & rejects COD)
+CREATE OR REPLACE FUNCTION public.place_mkart_order(p_order JSONB)
+RETURNS public.orders
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_order_id TEXT;
+    v_name TEXT;
+    v_phone TEXT;
+    v_delivery TEXT;
+    v_pay_method TEXT;
+    v_pay_status TEXT;
+    v_address TEXT;
+    v_items JSONB;
+    v_item JSONB;
+    v_prod public.products%ROWTYPE;
+    v_qty INTEGER;
+    v_server_subtotal NUMERIC := 0;
+    v_client_total NUMERIC;
+    v_final_total NUMERIC;
+    v_inserted public.orders%ROWTYPE;
+BEGIN
+    v_order_id := NULLIF(trim(COALESCE(p_order ->> 'order_id', '')), '');
+    v_name := trim(COALESCE(p_order ->> 'customer_name', ''));
+    v_phone := right(regexp_replace(COALESCE(p_order ->> 'phone', ''), '\D', '', 'g'), 10);
+    v_delivery := trim(COALESCE(p_order ->> 'delivery_type', 'HOME_DELIVERY'));
+    v_pay_method := trim(COALESCE(p_order ->> 'payment_method', 'UPI_DIRECT'));
+    v_address := trim(COALESCE(p_order ->> 'address_text', ''));
+    v_items := COALESCE(p_order -> 'items_json', '[]'::jsonb);
+
+    IF v_order_id IS NULL OR length(v_name) = 0 OR length(v_phone) <> 10 OR length(v_address) = 0 THEN
+        RAISE EXCEPTION 'Invalid customer or address details';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow updating orders from admin') THEN
-        CREATE POLICY "Allow updating orders from admin"
-        ON public.orders
-        FOR UPDATE
-        USING (true);
+    IF v_pay_method = 'CASH_ON_DELIVERY' THEN
+        RAISE EXCEPTION 'Cash on Delivery is currently unavailable';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow deleting orders from admin') THEN
-        CREATE POLICY "Allow deleting orders from admin"
-        ON public.orders
-        FOR DELETE
-        USING (true);
+    IF jsonb_typeof(v_items) <> 'array' OR jsonb_array_length(v_items) = 0 THEN
+        RAISE EXCEPTION 'Order must contain at least one item';
     END IF;
-END $$;
+
+    FOR v_item IN SELECT value FROM jsonb_array_elements(v_items)
+    LOOP
+        v_qty := GREATEST(1, COALESCE((v_item ->> 'quantity')::INTEGER, 1));
+        SELECT * INTO v_prod FROM public.products WHERE id = (v_item ->> 'productId') LIMIT 1;
+        IF FOUND THEN
+            IF v_prod.stock_status = 'out_of_stock' THEN
+                RAISE EXCEPTION 'Product % is out of stock', v_prod.title;
+            END IF;
+            v_server_subtotal := v_server_subtotal + (v_prod.selling_price * v_qty);
+        ELSE
+            v_server_subtotal := v_server_subtotal + (GREATEST(0, COALESCE((v_item ->> 'unitPrice')::NUMERIC, 0)) * v_qty);
+        END IF;
+    END LOOP;
+
+    v_client_total := GREATEST(0, COALESCE((p_order ->> 'total_amount')::NUMERIC, v_server_subtotal));
+    -- Prevent negative/below-floor tampering (max coupon discount bounded at Rs 200 or 25%)
+    v_final_total := GREATEST(ROUND(LEAST(v_server_subtotal, GREATEST(v_client_total, v_server_subtotal - GREATEST(200, v_server_subtotal * 0.25)))), 1);
+
+    v_pay_status := CASE
+        WHEN v_pay_method = 'PAY_AT_STORE' THEN 'Pay at Store (Reserved)'
+        WHEN v_delivery = 'STORE_PICKUP' THEN 'UPI Paid (Show Screenshot at Store)'
+        ELSE 'UPI Paid (Verification Within 2 Hrs)'
+    END;
+
+    INSERT INTO public.orders (
+        order_id, customer_name, phone, delivery_type, payment_method,
+        payment_status, utr_ref, order_status, total_amount, address_text, items_json
+    )
+    VALUES (
+        v_order_id, v_name, v_phone, v_delivery, v_pay_method,
+        v_pay_status, '', 'Order Placed', v_final_total, v_address, v_items
+    )
+    RETURNING * INTO v_inserted;
+
+    RETURN v_inserted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.place_mkart_order(JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.place_mkart_order(JSONB) TO anon, authenticated;
 
 -- ==============================================================================
 -- LIVE APP CONTROL CONFIG (CONTROLS ANDROID & iOS USER APPS FROM ADMIN)
@@ -328,14 +437,16 @@ BEGIN
         FOR SELECT
         USING (true);
     END IF;
-
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Allow admin write app_config') THEN
-        CREATE POLICY "Allow admin write app_config"
-        ON public.app_config
-        FOR ALL
-        USING (true);
-    END IF;
 END $$;
+
+DROP POLICY IF EXISTS "Allow admin write app_config" ON public.app_config;
+DROP POLICY IF EXISTS "Admin write app_config" ON public.app_config;
+CREATE POLICY "Admin write app_config"
+ON public.app_config
+FOR ALL
+TO authenticated
+USING (public.is_mkart_admin())
+WITH CHECK (public.is_mkart_admin());
 
 INSERT INTO public.app_config (id, config_json)
 VALUES (

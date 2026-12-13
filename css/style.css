@@ -3289,7 +3289,8 @@ dialog.mobile-bottom-sheet::backdrop {
     box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
 }
 
-.app-qr-mini-card img {
+.app-qr-mini-card img,
+.app-qr-mini-card .app-qr-svg svg {
     width: 56px;
     height: 56px;
     display: block;

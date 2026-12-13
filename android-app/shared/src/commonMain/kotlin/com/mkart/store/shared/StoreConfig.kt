@@ -73,7 +73,7 @@ object StoreConfig {
         • PIN code delivery timelines are estimates and depend on local dispatch availability.
 
         3. Payments & Confirmation
-        • Cash on Delivery / Pay at Store Pickup and UPI payments are supported. Orders may be verified via WhatsApp or phone call prior to dispatch.
+        • HDFC SmartHub Vyapar UPI payments and Pay at Store Pickup are supported (Cash on Delivery is currently unavailable). Orders may be verified via WhatsApp or phone call prior to dispatch.
 
         4. Governing Law
         • Governed by the laws of India (Visakhapatnam, Andhra Pradesh jurisdiction). Contact $STORE_PHONE_E164 or $STORE_EMAIL for support.

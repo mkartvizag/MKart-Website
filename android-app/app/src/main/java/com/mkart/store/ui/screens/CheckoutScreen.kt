@@ -198,20 +198,19 @@ fun CheckoutScreen(
                                 )
                                 DeliveryType.entries.forEach { option ->
                                     val selected = deliveryType == option
+                                    val selectDeliveryOption = {
+                                        deliveryType = option
+                                        if (option == DeliveryType.STORE_PICKUP) {
+                                            paymentMethod = PaymentMethod.PAY_AT_STORE
+                                        } else if (paymentMethod == PaymentMethod.PAY_AT_STORE || paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+                                            paymentMethod = PaymentMethod.UPI_DIRECT
+                                        }
+                                    }
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                deliveryType = option
-                                                if (option == DeliveryType.STORE_PICKUP &&
-                                                    paymentMethod == PaymentMethod.UPI_DIRECT
-                                                ) {
-                                                    paymentMethod = PaymentMethod.PAY_AT_STORE
-                                                } else if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
-                                                    paymentMethod = PaymentMethod.UPI_DIRECT
-                                                }
-                                            },
+                                            .clickable { selectDeliveryOption() },
                                         shape = RoundedCornerShape(10.dp),
                                         color = if (selected) MKartRedBg else MKartBg,
                                         border = BorderStroke(
@@ -225,7 +224,7 @@ fun CheckoutScreen(
                                         ) {
                                             RadioButton(
                                                 selected = selected,
-                                                onClick = { deliveryType = option },
+                                                onClick = { selectDeliveryOption() },
                                                 colors = RadioButtonDefaults.colors(selectedColor = MKartRed)
                                             )
                                             Column {
@@ -586,7 +585,9 @@ fun CheckoutScreen(
                                 }
 
                                 PaymentMethod.entries.forEach { method ->
-                                    val isUnavailable = method == PaymentMethod.CASH_ON_DELIVERY
+                                    val isCod = method == PaymentMethod.CASH_ON_DELIVERY
+                                    val isStoreOnlyMismatch = method == PaymentMethod.PAY_AT_STORE && deliveryType == DeliveryType.HOME_DELIVERY
+                                    val isUnavailable = isCod || isStoreOnlyMismatch
                                     val selected = !isUnavailable && paymentMethod == method
                                     Surface(
                                         modifier = Modifier
@@ -616,13 +617,21 @@ fun CheckoutScreen(
                                             )
                                             Column {
                                                 Text(
-                                                    text = if (isUnavailable) "${method.title} (Unavailable)" else method.title,
+                                                    text = when {
+                                                        isCod -> "${method.title} (Unavailable)"
+                                                        isStoreOnlyMismatch -> "${method.title} (Store Pickup Only)"
+                                                        else -> method.title
+                                                    },
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isUnavailable) MKartMuted else MKartDark
                                                 )
                                                 Text(
-                                                    text = if (isUnavailable) "Cash on Delivery is unavailable right now — use UPI or Pay at Store" else method.subtitle,
+                                                    text = when {
+                                                        isCod -> "Cash on Delivery is unavailable right now — use UPI or Store Pickup"
+                                                        isStoreOnlyMismatch -> "Switch fulfillment above to Store Pickup to pay at our store counter"
+                                                        else -> method.subtitle
+                                                    },
                                                     fontSize = 11.sp,
                                                     color = MKartMuted
                                                 )

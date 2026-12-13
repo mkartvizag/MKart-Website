@@ -145,7 +145,7 @@ fun ProductDetailScreen(
                 ) {
                     OutlinedButton(
                         onClick = { if (inCartQty > 0) onGoToBag() else onAddToCart() },
-                        enabled = product.isAvailable,
+                        enabled = inCartQty > 0 || product.isAvailable,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp),

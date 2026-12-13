@@ -102,12 +102,12 @@ struct TrendingView: View {
                             Button {
                                 viewModel.addToCart(product)
                             } label: {
-                                Text(inCartQty > 0 ? "Added (\(inCartQty)) • +1" : "Add to Bag")
+                                Text(!product.isAvailable ? "Sold Out" : (inCartQty > 0 ? "Added (\(inCartQty)) • +1" : "Add to Bag"))
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(.white)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 40)
-                                    .background(Color.mkartRed)
+                                    .background(product.isAvailable ? Color.mkartRed : Color.mkartMuted)
                                     .cornerRadius(10)
                             }
                             .disabled(!product.isAvailable)

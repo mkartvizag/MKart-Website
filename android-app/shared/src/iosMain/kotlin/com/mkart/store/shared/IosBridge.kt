@@ -53,13 +53,26 @@ class IosPlatformActions : PlatformActions {
     }
 
     override fun openUpiApp(upiUri: String): Boolean {
-        val url = NSURL.URLWithString(upiUri) ?: return false
         val app = UIApplication.sharedApplication
-        if (!app.canOpenURL(url)) return false
-        dispatch_async(dispatch_get_main_queue()) {
-            app.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+        val queryPart = upiUri.substringAfter("?", "")
+        val candidates = buildList {
+            add(upiUri)
+            if (queryPart.isNotEmpty()) {
+                add("tez://upi/pay?$queryPart")
+                add("phonepe://pay?$queryPart")
+                add("paytmmp://pay?$queryPart")
+            }
         }
-        return true
+        for (raw in candidates) {
+            val url = NSURL.URLWithString(raw) ?: continue
+            if (app.canOpenURL(url)) {
+                dispatch_async(dispatch_get_main_queue()) {
+                    app.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+                }
+                return true
+            }
+        }
+        return false
     }
 
     override fun openUrl(url: String) {
@@ -128,6 +141,22 @@ class IosStoreRepository : StoreRepository {
 
     override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = runCatching {
         val payload = StoreJsonCodec.buildOrderPayloadJson(order)
+        val rpcRes = runCatching {
+            performHttpRequest(
+                urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/rpc/place_mkart_order",
+                method = "POST",
+                headers = mapOf(
+                    "apikey" to StoreConfig.SUPABASE_ANON_KEY,
+                    "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}",
+                    "Content-Type" to "application/json"
+                ),
+                body = """{"p_order":$payload}"""
+            )
+        }
+        if (rpcRes.isSuccess) return@runCatching
+        val errMsg = rpcRes.exceptionOrNull()?.message.orEmpty()
+        if (!errMsg.contains("HTTP 404")) throw rpcRes.exceptionOrNull()!!
+
         performHttpRequest(
             urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/orders",
             method = "POST",
@@ -142,7 +171,26 @@ class IosStoreRepository : StoreRepository {
     }
 
     override suspend fun fetchOrdersByPhone(phone: String): Result<List<StoreOrder>> = runCatching {
-        val encodedPhone = StoreEngine.urlEncode(phone.trim())
+        val cleanPhone = phone.trim()
+        val rpcRes = runCatching {
+            performHttpRequest(
+                urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/rpc/get_orders_by_phone",
+                method = "POST",
+                headers = mapOf(
+                    "apikey" to StoreConfig.SUPABASE_ANON_KEY,
+                    "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}",
+                    "Content-Type" to "application/json"
+                ),
+                body = """{"p_phone":"$cleanPhone"}"""
+            )
+        }
+        if (rpcRes.isSuccess) {
+            return@runCatching StoreJsonCodec.parseOrdersArray(rpcRes.getOrThrow())
+        }
+        val errMsg = rpcRes.exceptionOrNull()?.message.orEmpty()
+        if (!errMsg.contains("HTTP 404")) throw rpcRes.exceptionOrNull()!!
+
+        val encodedPhone = StoreEngine.urlEncode(cleanPhone)
         val body = performHttpRequest(
             urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/orders?phone=eq.$encodedPhone&order=created_at.desc",
             method = "GET",
@@ -175,8 +223,8 @@ class IosStoreRepository : StoreRepository {
         val task = NSURLSession.sharedSession.dataTaskWithRequest(request) { data, response, error ->
             if (!continuation.isActive) return@dataTaskWithRequest
             if (error != null) {
-                continuation.resume(
-                    Result.failure<String>(IllegalStateException(error.localizedDescription)).getOrThrow()
+                continuation.resumeWith(
+                    Result.failure(IllegalStateException(error.localizedDescription))
                 )
                 return@dataTaskWithRequest
             }

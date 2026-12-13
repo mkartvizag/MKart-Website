@@ -95,7 +95,12 @@ class AndroidPlatformActions(private val context: Context) : PlatformActions {
     }
 
     override fun openUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val action = if (url.startsWith("tel:", ignoreCase = true)) {
+            Intent.ACTION_DIAL
+        } else {
+            Intent.ACTION_VIEW
+        }
+        val intent = Intent(action, Uri.parse(url))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
     }
@@ -187,6 +192,24 @@ class AndroidStoreRepository : StoreRepository {
     override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = StoreJsonCodec.buildOrderPayloadJson(order)
+            // Prefer secure server RPC; fallback to direct table if RPC not yet deployed
+            val rpcBody = """{"p_order":$payload}"""
+            val rpcReq = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/rpc/place_mkart_order")
+                .post(rpcBody.toRequestBody(jsonMedia))
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .addHeader("Content-Type", "application/json")
+                .build()
+
+            val rpcCode = client.newCall(rpcReq).execute().use { resp ->
+                if (resp.isSuccessful) return@runCatching
+                resp.code
+            }
+            if (rpcCode != 404) {
+                error("Cloud order sync failed (HTTP $rpcCode)")
+            }
+
             val request = Request.Builder()
                 .url("${StoreConfig.SUPABASE_URL}/rest/v1/orders")
                 .post(payload.toRequestBody(jsonMedia))
@@ -206,7 +229,27 @@ class AndroidStoreRepository : StoreRepository {
 
     override suspend fun fetchOrdersByPhone(phone: String): Result<List<StoreOrder>> = withContext(Dispatchers.IO) {
         runCatching {
-            val encodedPhone = StoreEngine.urlEncode(phone.trim())
+            val cleanPhone = phone.trim()
+            val rpcBody = """{"p_phone":"$cleanPhone"}"""
+            val rpcReq = Request.Builder()
+                .url("${StoreConfig.SUPABASE_URL}/rest/v1/rpc/get_orders_by_phone")
+                .post(rpcBody.toRequestBody(jsonMedia))
+                .addHeader("apikey", StoreConfig.SUPABASE_ANON_KEY)
+                .addHeader("Authorization", "Bearer ${StoreConfig.SUPABASE_ANON_KEY}")
+                .addHeader("Content-Type", "application/json")
+                .build()
+
+            val rpcResult: Pair<Int, String> = client.newCall(rpcReq).execute().use { resp ->
+                resp.code to resp.body?.string().orEmpty()
+            }
+            if (rpcResult.first in 200..299) {
+                return@runCatching StoreJsonCodec.parseOrdersArray(rpcResult.second)
+            }
+            if (rpcResult.first != 404) {
+                error("HTTP ${rpcResult.first}")
+            }
+
+            val encodedPhone = StoreEngine.urlEncode(cleanPhone)
             val request = Request.Builder()
                 .url("${StoreConfig.SUPABASE_URL}/rest/v1/orders?phone=eq.$encodedPhone&order=created_at.desc")
                 .get()

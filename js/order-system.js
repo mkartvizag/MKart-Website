@@ -128,14 +128,34 @@
                 const rows = await res.json();
                 if (Array.isArray(rows) && rows[0] && rows[0].config_json) {
                     const cfg = rows[0].config_json;
-                    this.storeConfig = {
-                        ...DEFAULT_STORE_CONFIG,
-                        ...cfg,
-                        coupons: Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons
-                    };
+                    const merged = { ...DEFAULT_STORE_CONFIG };
+                    Object.keys(cfg).forEach(k => {
+                        const val = cfg[k];
+                        if (val !== undefined && val !== null && val !== '') {
+                            merged[k] = val;
+                        }
+                    });
+                    merged.coupons = Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons;
+                    this.storeConfig = merged;
+                    this.renderStoreOpenBanner();
                 }
             } catch (e) {
                 console.warn('App config fetch fallback to defaults:', e);
+            }
+        }
+
+        renderStoreOpenBanner() {
+            const existing = document.getElementById('mkStoreClosedBanner');
+            if (this.storeConfig && this.storeConfig.store_open === false) {
+                if (!existing) {
+                    const bar = document.createElement('div');
+                    bar.id = 'mkStoreClosedBanner';
+                    bar.style.cssText = 'background:#fef2f2;color:#991b1b;border-bottom:1px solid #fecaca;padding:8px 14px;text-align:center;font-size:0.82rem;font-weight:700;';
+                    bar.innerHTML = '<i class="fa-solid fa-clock"></i> Store is currently closed for instant pickup — orders placed now will be processed when we reopen.';
+                    document.body.prepend(bar);
+                }
+            } else if (existing) {
+                existing.remove();
             }
         }
 
@@ -458,8 +478,22 @@
             });
         }
 
+        isProductOutOfStock(product) {
+            if (!product) return true;
+            const pid = product.id || product.productId;
+            const live = Array.isArray(window.mkartCatalog?.products)
+                ? window.mkartCatalog.products.find(p => p.id === pid)
+                : null;
+            const target = live || product;
+            return target.stock_status === 'out_of_stock';
+        }
+
         addToCart(product, qty = 1, openDrawer = false) {
             if (!product) return;
+            if (this.isProductOutOfStock(product)) {
+                this.showToast(`"${product.title || 'Item'}" is currently out of stock.`);
+                return;
+            }
             const norm = this.normalizeCartItem(product, qty);
             const existing = this.cart.find(item => item.productId === norm.productId);
             if (existing) {
@@ -479,6 +513,10 @@
 
         buyNow(product, qty = 1) {
             if (!product) return;
+            if (this.isProductOutOfStock(product)) {
+                this.showToast(`"${product.title || 'Item'}" is currently out of stock.`);
+                return;
+            }
             const quickSheet = document.getElementById('mobileQuickSheet');
             if (quickSheet && quickSheet.open) quickSheet.close();
 
@@ -949,7 +987,7 @@
             }
 
             if (this.checkoutStep === 2) {
-                if (this.paymentMethod === 'CASH_ON_DELIVERY') {
+                if (this.paymentMethod === 'CASH_ON_DELIVERY' || (this.paymentMethod === 'PAY_AT_STORE' && this.deliveryType === 'HOME_DELIVERY')) {
                     this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'UPI_DIRECT';
                 }
                 const upiId = (this.storeConfig.merchant_upi_id || DEFAULT_STORE_CONFIG.merchant_upi_id || '').trim();
@@ -977,10 +1015,11 @@
                     }
                 }
 
+                const isHomeDelivery = this.deliveryType === 'HOME_DELIVERY';
                 const paymentOptions = [
                     { id: 'UPI_DIRECT', title: 'Pay Online via UPI (Pay Now)', sub: 'GPay, PhonePe, Paytm, BHIM or QR Scan', disabled: false },
-                    { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: 'Reserve now & pay during pickup', disabled: false },
-                    { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay via UPI or Pay at Store', disabled: true, badge: 'Unavailable' }
+                    { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: isHomeDelivery ? 'Switch fulfillment to Store Pickup to pay at counter' : 'Reserve now & pay during pickup', disabled: isHomeDelivery, badge: isHomeDelivery ? 'Pickup Only' : '' },
+                    { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay via UPI or Store Pickup', disabled: true, badge: 'Unavailable' }
                 ];
 
                 body.innerHTML = `
@@ -1254,16 +1293,28 @@
 
             let cloudSynced = false;
             try {
-                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
+                // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
+                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
                     method: 'POST',
                     headers: {
                         'apikey': SUPABASE_CONFIG.anonKey,
                         'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
-                        'Content-Type': 'application/json',
-                        'Prefer': 'return=minimal'
+                        'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify({ p_order: payload })
                 });
+                if (res.status === 404) {
+                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'return=minimal'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                }
                 cloudSynced = res.ok;
                 if (!res.ok) {
                     console.warn('Supabase order insert returned HTTP', res.status);
@@ -1354,14 +1405,33 @@
                 return;
             }
             try {
-                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?phone=eq.${encodeURIComponent(clean)}&order=created_at.desc`, {
+                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/get_orders_by_phone`, {
+                    method: 'POST',
                     headers: {
                         'apikey': SUPABASE_CONFIG.anonKey,
-                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
-                    }
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ p_phone: clean })
                 });
+                if (res.status === 404) {
+                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?phone=eq.${encodeURIComponent(clean)}&order=created_at.desc`, {
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                        }
+                    });
+                }
                 if (res.ok) {
-                    this.cloudOrders = await res.json();
+                    const found = await res.json();
+                    this.cloudOrders = Array.isArray(found) ? found : [];
+                    if (this.cloudOrders.length) {
+                        const byId = new Map(this.cloudOrders.map(o => [o.order_id, o]));
+                        this.localOrders = this.localOrders.map(local =>
+                            byId.has(local.order_id) ? { ...local, ...byId.get(local.order_id), _cloudSynced: true } : local
+                        );
+                        this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+                    }
                     if (showFeedback) {
                         this.showToast(this.cloudOrders.length
                             ? `Found ${this.cloudOrders.length} order(s) for ${clean}`

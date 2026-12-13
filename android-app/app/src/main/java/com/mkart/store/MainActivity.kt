@@ -226,7 +226,8 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                 onLaunchUpiApp = { uri -> viewModel.actions.openUpiApp(uri) },
                 onPlaceOrder = { viewModel.placeOrder(it) },
                 onSendWhatsApp = { order ->
-                    val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                    val rawWa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                    val wa = rawWa.filter { it.isDigit() }.ifBlank { StoreConfig.WHATSAPP_NUMBER }
                     val msg = StoreEngine.formatWhatsAppOrderMessage(order)
                     viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                 },
@@ -579,7 +580,8 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             onSaveAddress = { viewModel.saveAddress(it) },
                             onDeleteAddress = { viewModel.deleteAddress(it) },
                             onSendOrderWhatsApp = { order ->
-                                val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val rawWa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val wa = rawWa.filter { it.isDigit() }.ifBlank { StoreConfig.WHATSAPP_NUMBER }
                                 val msg = StoreEngine.formatWhatsAppOrderMessage(order)
                                 viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                             },
@@ -588,7 +590,8 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                                 viewModel.actions.openUrl("tel:$phone")
                             },
                             onWhatsAppSupport = {
-                                val wa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val rawWa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }
+                                val wa = rawWa.filter { it.isDigit() }.ifBlank { StoreConfig.WHATSAPP_NUMBER }
                                 val msg = "Hi MKart Store! I need help with an accessory/order."
                                 viewModel.actions.openUrl("https://wa.me/$wa?text=${StoreEngine.urlEncode(msg)}")
                             },

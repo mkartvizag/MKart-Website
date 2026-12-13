@@ -170,9 +170,39 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                val orderLookupPhone = _uiState.value.cloudOrdersPhoneQuery
+                    .ifBlank { _uiState.value.savedAddresses.firstOrNull()?.phone.orEmpty() }
+                    .ifBlank { _uiState.value.localOrders.firstOrNull()?.customerPhone.orEmpty() }
+                    .filter { it.isDigit() }
+                    .takeLast(10)
+                if (orderLookupPhone.length == 10) {
+                    repository.fetchOrdersByPhone(orderLookupPhone).onSuccess { cloud ->
+                        mergeCloudOrdersIntoState(cloud)
+                    }
+                }
             } finally {
                 isBackgroundSyncing = false
             }
+        }
+    }
+
+    private fun mergeCloudOrdersIntoState(fetched: List<StoreOrder>) {
+        if (fetched.isEmpty()) return
+        val byId = fetched.associateBy { it.orderId }
+        val updatedLocal = _uiState.value.localOrders.map { local ->
+            byId[local.orderId]?.let { cloud ->
+                local.copy(
+                    orderStatus = cloud.orderStatus,
+                    paymentStatus = cloud.paymentStatus
+                )
+            } ?: local
+        }
+        keyValueStore.saveLocalOrders(updatedLocal)
+        _uiState.update {
+            it.copy(
+                cloudOrders = fetched,
+                localOrders = updatedLocal
+            )
         }
     }
 
@@ -185,7 +215,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 isSearchSheetOpen = false
             )
         }
-        syncInBackground()
+        syncInBackground(force = (tab == MainTab.ACCOUNT))
     }
 
     fun openProductDetail(product: StoreProduct) {
@@ -437,7 +467,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.submitOrderToCloud(order)
                 .onFailure {
-                    // Local order + WhatsApp flow remains resilient even if cloud sync fails
+                    emitMessage("Order saved on device — tap Send Order on WhatsApp to confirm.")
                 }
         }
     }
@@ -468,6 +498,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             }
             repository.fetchOrdersByPhone(clean)
                 .onSuccess { fetched ->
+                    mergeCloudOrdersIntoState(fetched)
                     _uiState.update {
                         it.copy(
                             cloudOrders = fetched,
@@ -529,26 +560,18 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 availableUpdateConfig = if (hasUpdate) cfg else null
             )
         }
-        if (hasUpdate) {
-            val updateUrl = cfg.androidUpdateUrl.ifBlank { StoreConfig.ANDROID_UPDATE_URL }
-            val isDirectApk = updateUrl.trim().endsWith(".apk", ignoreCase = true)
-            if (isDirectApk && keyValueStore.loadLastAutoDownloadedVersionCode() < cfg.latestVersionCode) {
-                keyValueStore.saveLastAutoDownloadedVersionCode(cfg.latestVersionCode)
-                val started = actions.enqueueApkDownload(updateUrl, cfg.latestVersionName)
-                if (started) {
-                    emitMessage("Auto-downloading MKart v${cfg.latestVersionName} update... Tap notification when ready.")
-                }
-            }
-        }
     }
 
     fun downloadAndInstallUpdate(cfg: RemoteAppConfig = _uiState.value.appConfig) {
         val updateUrl = cfg.androidUpdateUrl.ifBlank { StoreConfig.ANDROID_UPDATE_URL }
-        if (updateUrl.trim().endsWith(".apk", ignoreCase = true)) {
+        val cleanUrl = updateUrl.substringBefore("?").trim()
+        val isDirectApk = cleanUrl.endsWith(".apk", ignoreCase = true)
+        if (isDirectApk) {
             val started = actions.enqueueApkDownload(updateUrl, cfg.latestVersionName)
             if (started) {
                 keyValueStore.saveLastAutoDownloadedVersionCode(cfg.latestVersionCode)
-                emitMessage("Downloading MKart v${cfg.latestVersionName} APK... Check notifications or browser.")
+                emitMessage("Downloading MKart v${cfg.latestVersionName} APK... Open the Download notification to install.")
+                return
             }
         }
         actions.openUrl(updateUrl)

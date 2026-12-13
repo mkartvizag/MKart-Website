@@ -17,6 +17,9 @@ struct CheckoutView: View {
     @State private var city = "Visakhapatnam"
     @State private var pincode = StoreConfig.shared.DEFAULT_PINCODE
     @State private var saveAddressToggle = true
+    @State private var pendingOrderId = StoreEngine.shared.generateOrderId(
+        nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
+    )
     @State private var placedOrder: StoreOrder? = nil
 
     private var summary: CartSummary {
@@ -78,8 +81,10 @@ struct CheckoutView: View {
                             ForEach([DeliveryType.homeDelivery, .storePickup], id: \.self) { option in
                                 Button {
                                     deliveryType = option
-                                    if option == .storePickup && paymentMethod == .cashOnDelivery {
+                                    if option == .storePickup {
                                         paymentMethod = .payAtStore
+                                    } else if paymentMethod == .payAtStore || paymentMethod == .cashOnDelivery {
+                                        paymentMethod = .upiDirect
                                     }
                                 } label: {
                                     HStack {
@@ -175,9 +180,14 @@ struct CheckoutView: View {
                         .cornerRadius(14)
 
                         Button("Continue to Payment") {
+                            let cleanName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
                             let cleanPhone = phone.filter { $0.isNumber }
+                            let cleanAddr = addressLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanLandmark = landmark.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanArea = area.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
                             let cleanPin = pincode.filter { $0.isNumber }
-                            if fullName.trimmingCharacters(in: .whitespaces).isEmpty {
+                            if cleanName.isEmpty {
                                 viewModel.showToast("Enter your full name.")
                                 return
                             }
@@ -186,21 +196,27 @@ struct CheckoutView: View {
                                 return
                             }
                             if deliveryType == .homeDelivery &&
-                                (addressLine.isEmpty || area.isEmpty || cleanPin.count != 6) {
-                                viewModel.showToast("Complete street address, area & 6-digit PIN code.")
+                                (cleanAddr.isEmpty || cleanArea.isEmpty || cleanCity.isEmpty || cleanPin.count != 6) {
+                                viewModel.showToast("Complete street address, area, city & 6-digit PIN code.")
                                 return
                             }
+                            fullName = cleanName
+                            addressLine = cleanAddr
+                            landmark = cleanLandmark
+                            area = cleanArea
+                            city = cleanCity
+                            pincode = cleanPin
                             if deliveryType == .homeDelivery && saveAddressToggle {
                                 viewModel.saveAddress(
                                     SavedAddress(
                                         id: "addr_\(StoreEngine.shared.generateOrderId(nowMillis: Int64(Date().timeIntervalSince1970 * 1000)))",
                                         label: "Home",
-                                        fullName: fullName,
+                                        fullName: cleanName,
                                         phone: cleanPhone,
-                                        addressLine: addressLine,
-                                        landmark: landmark,
-                                        area: area,
-                                        city: city,
+                                        addressLine: cleanAddr,
+                                        landmark: cleanLandmark,
+                                        area: cleanArea,
+                                        city: cleanCity,
                                         pincode: cleanPin
                                     )
                                 )
@@ -215,12 +231,51 @@ struct CheckoutView: View {
                         .cornerRadius(12)
                     } else if step == 2 {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Payable Amount: \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))")
-                                .font(.system(size: 16, weight: .heavy))
-                                .foregroundColor(.mkartDark)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Order Summary • ID \(pendingOrderId)")
+                                    .font(.system(size: 13, weight: .heavy))
+                                    .foregroundColor(.mkartDark)
+                                ForEach(items, id: \.productId) { item in
+                                    HStack {
+                                        Text("\(item.title) × \(item.quantity)")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.mkartMuted)
+                                            .lineLimit(1)
+                                        Spacer()
+                                        Text(StoreEngine.shared.formatPrice(amount: item.sellingPrice * Double(item.quantity)))
+                                            .font(.system(size: 11, weight: .bold))
+                                    }
+                                }
+                                if summary.couponDiscount > 0 {
+                                    HStack {
+                                        Text("Coupon (\(summary.couponCode))")
+                                            .font(.system(size: 11))
+                                            .foregroundColor(.mkartGreen)
+                                        Spacer()
+                                        Text("-\(StoreEngine.shared.formatPrice(amount: summary.couponDiscount))")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(.mkartGreen)
+                                    }
+                                }
+                                Divider()
+                                HStack {
+                                    Text("Payable Amount")
+                                        .font(.system(size: 14, weight: .heavy))
+                                        .foregroundColor(.mkartDark)
+                                    Spacer()
+                                    Text(StoreEngine.shared.formatPrice(amount: summary.finalPayable))
+                                        .font(.system(size: 16, weight: .heavy))
+                                        .foregroundColor(.mkartRed)
+                                }
+                            }
+                            .padding(10)
+                            .background(Color.mkartBg)
+                            .cornerRadius(10)
 
                             ForEach([PaymentMethod.upiDirect, .payAtStore, .cashOnDelivery], id: \.self) { method in
-                                let isUnavailable = method == .cashOnDelivery
+                                let isCod = method == .cashOnDelivery
+                                let isStoreOnly = method == .payAtStore && deliveryType == .homeDelivery
+                                let isUnavailable = isCod || isStoreOnly
                                 Button {
                                     if !isUnavailable {
                                         paymentMethod = method
@@ -230,10 +285,10 @@ struct CheckoutView: View {
                                         Image(systemName: (!isUnavailable && paymentMethod == method) ? "largecircle.fill.circle" : "circle")
                                             .foregroundColor(isUnavailable ? .mkartMuted : (paymentMethod == method ? .mkartRed : .mkartMuted))
                                         VStack(alignment: .leading) {
-                                            Text(isUnavailable ? "\(method.title) (Unavailable)" : method.title)
+                                            Text(isCod ? "\(method.title) (Unavailable)" : (isStoreOnly ? "\(method.title) (Store Pickup Only)" : method.title))
                                                 .font(.system(size: 13, weight: .bold))
                                                 .foregroundColor(isUnavailable ? .mkartMuted : .mkartDark)
-                                            Text(isUnavailable ? "Cash on Delivery is unavailable right now — use UPI or Pay at Store" : method.subtitle)
+                                            Text(isCod ? "Cash on Delivery is unavailable right now — use UPI or Store Pickup" : (isStoreOnly ? "Switch fulfillment to Store Pickup to pay at store counter" : method.subtitle))
                                                 .font(.system(size: 11))
                                                 .foregroundColor(.mkartMuted)
                                         }
@@ -250,13 +305,28 @@ struct CheckoutView: View {
                             if paymentMethod == .upiDirect {
                                 let liveUpi = viewModel.appConfig.merchantUpiId.isEmpty ? StoreConfig.shared.DEFAULT_MERCHANT_UPI_ID : viewModel.appConfig.merchantUpiId
                                 let liveCode = viewModel.appConfig.merchantCode.isEmpty ? StoreConfig.shared.DEFAULT_MERCHANT_CODE : viewModel.appConfig.merchantCode
+                                let upiUri = StoreEngine.shared.buildUpiPayUri(
+                                    upiId: liveUpi,
+                                    merchantCode: liveCode,
+                                    orderId: pendingOrderId,
+                                    amount: summary.finalPayable
+                                )
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("HDFC SmartHub Vyapar • Verified")
                                         .font(.system(size: 12, weight: .heavy))
                                         .foregroundColor(.mkartGreen)
-                                    Text("UPI ID: \(liveUpi)")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundColor(.mkartDark)
+                                    HStack {
+                                        Text("UPI ID: \(liveUpi)")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundColor(.mkartDark)
+                                        Spacer()
+                                        Button("Copy ID") {
+                                            UIPasteboard.general.string = liveUpi
+                                            viewModel.showToast("Copied UPI ID: \(liveUpi)")
+                                        }
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.flipkartBlue)
+                                    }
                                     Text(deliveryType == .storePickup
                                         ? "Store Pickup: Complete UPI payment, then show your payment screenshot at our Gajuwaka store counter to collect your order."
                                         : "Online Delivery: Complete UPI payment below. Our backend team will confirm your payment within 2 hours and place your order.")
@@ -266,14 +336,9 @@ struct CheckoutView: View {
                                     if !paymentLaunched {
                                         Button("Pay Now • \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))") {
                                             paymentLaunched = true
-                                            let orderId = StoreEngine.shared.generateOrderId(nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
-                                            let uri = StoreEngine.shared.buildUpiPayUri(
-                                                upiId: liveUpi,
-                                                merchantCode: liveCode,
-                                                orderId: orderId,
-                                                amount: summary.finalPayable
-                                            )
-                                            _ = viewModel.bridge.actions.openUpiApp(upiUri: uri)
+                                            if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
+                                                viewModel.showToast("No UPI app detected — Copy UPI ID (\(liveUpi)), pay, then tap Payment Done.")
+                                            }
                                         }
                                         .font(.system(size: 14, weight: .heavy))
                                         .foregroundColor(.white)
@@ -282,9 +347,16 @@ struct CheckoutView: View {
                                         .background(Color.flipkartBlue)
                                         .cornerRadius(12)
                                     } else {
-                                        Text("Returned from UPI app? Tap below to confirm:")
+                                        Text("Returned from UPI app? Tap Payment Done below:")
                                             .font(.system(size: 12, weight: .bold))
                                             .foregroundColor(.mkartGreen)
+                                        Button("Retry Pay Now") {
+                                            if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
+                                                viewModel.showToast("No UPI app detected — Copy UPI ID (\(liveUpi)).")
+                                            }
+                                        }
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.flipkartBlue)
                                     }
                                     Button("Payment failed? Switch to Pay at Store (Pickup)") {
                                         deliveryType = .storePickup
@@ -305,11 +377,11 @@ struct CheckoutView: View {
 
                         if paymentMethod != .upiDirect || paymentLaunched {
                             Button(paymentMethod == .upiDirect ? "✓ Payment Done" : "Reserve Order — Pay at Store") {
-                                let orderId = StoreEngine.shared.generateOrderId(nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
                                 let storeAddr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
+                                let cleanPin = pincode.filter { $0.isNumber }
                                 let formattedAddr = deliveryType == .storePickup
                                     ? "Store Pickup — \(storeAddr)"
-                                    : "\(addressLine), \(landmark.isEmpty ? "" : "Near \(landmark), ")\(area), \(city) - \(pincode)"
+                                    : "\(addressLine), \(landmark.isEmpty ? "" : "Near \(landmark), ")\(area), \(city) - \(cleanPin)"
 
                                 let snapshots = items.map {
                                     OrderItemSnapshot(
@@ -324,7 +396,7 @@ struct CheckoutView: View {
                                     ? (deliveryType == .storePickup ? "UPI Paid (Show Screenshot at Store)" : "UPI Paid (Verification Within 2 Hrs)")
                                     : "Pay at Store (Reserved)"
                                 let order = StoreOrder(
-                                    orderId: orderId,
+                                    orderId: pendingOrderId,
                                     createdAtDisplay: "Just now",
                                     items: snapshots,
                                     totalAmount: summary.finalPayable,
@@ -332,7 +404,7 @@ struct CheckoutView: View {
                                     paymentMethod: paymentMethod,
                                     paymentStatus: pStatus,
                                     utrRef: "",
-                                    orderStatus: "Placed",
+                                    orderStatus: "Order Placed",
                                     customerName: fullName,
                                     customerPhone: phone.filter { $0.isNumber },
                                     formattedAddress: formattedAddr
@@ -374,7 +446,8 @@ struct CheckoutView: View {
                                 .font(.system(size: 15, weight: .heavy))
 
                             Button("Send Order on WhatsApp") {
-                                let wa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let rawWa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let wa = rawWa.filter { $0.isNumber }
                                 let msg = StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
                                 let encoded = StoreEngine.shared.urlEncode(value: msg)
                                 viewModel.bridge.actions.openUrl(url: "https://wa.me/\(wa)?text=\(encoded)")

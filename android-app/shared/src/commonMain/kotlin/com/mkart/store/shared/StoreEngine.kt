@@ -124,7 +124,12 @@ object StoreEngine {
         } else {
             offer.flatDiscount
         }
-        val discount = rawDiscount.coerceAtMost(offer.maxDiscount).coerceAtMost(subtotalSelling)
+        val cappedDiscount = if (offer.maxDiscount > 0.0) {
+            rawDiscount.coerceAtMost(offer.maxDiscount)
+        } else {
+            rawDiscount
+        }
+        val discount = cappedDiscount.coerceAtMost(subtotalSelling)
         return CouponEvaluation(
             isValid = true,
             code = offer.code,

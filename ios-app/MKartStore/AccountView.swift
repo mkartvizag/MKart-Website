@@ -32,7 +32,8 @@ struct AccountView: View {
     private var mergedOrders: [StoreOrder] {
         var seen = Set<String>()
         var result: [StoreOrder] = []
-        for order in viewModel.localOrders + viewModel.cloudOrders {
+        // Cloud orders come first so Admin status updates override stale local entries
+        for order in viewModel.cloudOrders + viewModel.localOrders {
             if !seen.contains(order.orderId) {
                 seen.insert(order.orderId)
                 result.append(order)
@@ -314,7 +315,8 @@ struct AccountView: View {
                                 .font(.system(size: 14, weight: .heavy))
                             Spacer()
                             Button("WhatsApp Update") {
-                                let wa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let rawWa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
+                                let wa = rawWa.filter { $0.isNumber }
                                 let msg = StoreEngine.shared.formatWhatsAppOrderMessage(order: order)
                                 let encoded = StoreEngine.shared.urlEncode(value: msg)
                                 viewModel.bridge.actions.openUrl(url: "https://wa.me/\(wa)?text=\(encoded)")
