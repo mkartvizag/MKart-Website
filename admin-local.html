@@ -1837,6 +1837,79 @@
                 </div>
             </div>
 
+            <!-- 1b. Live Dynamic Pill Broadcast Notification (Desktop + Mobile Web + Android) -->
+            <div class="settings-card" style="border-left: 5px solid #0f172a;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <div>
+                        <h3 style="margin-bottom: 3px;"><i class="fa-solid fa-bolt text-red"></i> Live Dynamic Pill Alert (Desktop + Mobile Web + Android)</h3>
+                        <p style="font-size: 0.84rem; color: var(--text-muted);">
+                            Send a floating dark Dynamic Pill popup that drops from the top of the screen across your Desktop Website, Mobile Browser App &amp; Android App.
+                        </p>
+                    </div>
+                    <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 800;">
+                        <input type="checkbox" id="acPillEnabled" onchange="updateLivePillPreview()" style="width: 20px; height: 20px; accent-color: #16a34a;">
+                        <span id="acPillStatusLabel">ACTIVE</span>
+                    </label>
+                </div>
+
+                <!-- Real-time Preview -->
+                <div style="background: #f1f5f9; border: 1px dashed #cbd5e1; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 14px;">
+                    <span style="font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; color: #64748b; text-transform: uppercase;">Live Customer Preview</span>
+                    <div id="acPillPreview" style="width: 100%; max-width: 420px; background: linear-gradient(135deg, #0f172a 0%, #111827 100%); color: #fff; padding: 9px 12px; border-radius: 22px; border: 1px solid rgba(255,255,255,0.16); display: flex; align-items: center; gap: 10px; box-shadow: 0 16px 32px rgba(15,23,42,0.34);"></div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Quick-Pick Product (Optional Auto-Fill)</label>
+                        <select id="acPillProductPick" class="form-control" onchange="applyPillProductPick(this.value)">
+                            <option value="">-- Optional: Select an in-stock product --</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Pill Glow Color / Style</label>
+                        <select id="acPillTone" class="form-control" onchange="updateLivePillPreview()">
+                            <option value="deal">Flash Drop (MKart Crimson Red)</option>
+                            <option value="success">Store Update (Emerald Green)</option>
+                            <option value="promo">Coupon / Offer (Amber Gold)</option>
+                            <option value="info">Announcement (Royal Blue)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Micro Tag (e.g. FLASH DROP)</label>
+                        <input type="text" id="acPillTag" class="form-control" placeholder="FLASH DROP" oninput="updateLivePillPreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>Headline *</label>
+                        <input type="text" id="acPillTitle" class="form-control" placeholder="e.g. 65W GaN Charger Flash Drop — ₹599 Today!" oninput="updateLivePillPreview()">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Subtitle (1 Short Line)</label>
+                        <input type="text" id="acPillSubtitle" class="form-control" placeholder="e.g. Use code MKART50 • 15-Min Store Pickup at Old Gajuwaka" oninput="updateLivePillPreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>Button Text (e.g. Shop Now)</label>
+                        <input type="text" id="acPillCtaText" class="form-control" placeholder="Shop Now" oninput="updateLivePillPreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>Tap Destination</label>
+                        <input type="text" id="acPillTarget" class="form-control" placeholder="tab:trending, category:Fast Chargers, coupon:MKART50, or product:ID" oninput="updateLivePillPreview()">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Thumbnail Image URL (Optional)</label>
+                        <input type="text" id="acPillImageUrl" class="form-control" placeholder="images/gadgets.png or https://..." oninput="updateLivePillPreview()">
+                    </div>
+                </div>
+
+                <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="clearLivePill()">
+                        <i class="fa-solid fa-eye-slash"></i> Pause Active Pill
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="publishLivePill()">
+                        <i class="fa-solid fa-paper-plane"></i> Send Live Dynamic Pill Now
+                    </button>
+                </div>
+            </div>
+
             <!-- 2. UPI Checkout Control -->
             <div class="settings-card">
                 <h3><i class="fa-solid fa-indian-rupee-sign text-red"></i> 1-Tap UPI Checkout Settings (Android &amp; iOS)</h3>
@@ -2354,6 +2427,7 @@
                         });
                         renderTable();
                         populateTrendingSlots();
+                        renderAppPillProductPicker();
                         showToast(`Loaded ${products.length} products from Supabase`);
                         return;
                     }
@@ -2377,6 +2451,7 @@
                 });
                 renderTable();
                 populateTrendingSlots();
+                renderAppPillProductPicker();
             } catch (e) {
                 showToast('Failed to load products');
             }
@@ -4580,6 +4655,17 @@
             android_update_url: 'https://www.mkartvizag.in/downloads/MKartStore.apk',
             ios_update_url: 'https://www.mkartvizag.in/#download-app',
             update_notes: 'Clean product cards, background auto-sync & auto-update delivery',
+            live_pill: {
+                enabled: false,
+                id: '',
+                tag: 'FLASH DROP',
+                title: '',
+                subtitle: '',
+                tone: 'deal',
+                ctaText: 'Shop Now',
+                targetType: 'tab:trending',
+                imageUrl: ''
+            },
             coupons: [
                 { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
                 { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special Gajuwaka launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
@@ -4626,8 +4712,94 @@
             document.getElementById('acAndroidUpdateUrl').value = c.android_update_url || 'https://www.mkartvizag.in/downloads/MKartStore.apk';
             document.getElementById('acIosUpdateUrl').value = c.ios_update_url || 'https://www.mkartvizag.in/#download-app';
             document.getElementById('acUpdateNotes').value = c.update_notes || '';
+            const lp = (c.live_pill && typeof c.live_pill === 'object') ? c.live_pill : DEFAULT_APP_CONFIG.live_pill;
+            const pillEn = document.getElementById('acPillEnabled');
+            if (pillEn) pillEn.checked = Boolean(lp.enabled);
+            if (document.getElementById('acPillTone')) document.getElementById('acPillTone').value = lp.tone || 'deal';
+            if (document.getElementById('acPillTag')) document.getElementById('acPillTag').value = lp.tag || 'FLASH DROP';
+            if (document.getElementById('acPillTitle')) document.getElementById('acPillTitle').value = lp.title || '';
+            if (document.getElementById('acPillSubtitle')) document.getElementById('acPillSubtitle').value = lp.subtitle || '';
+            if (document.getElementById('acPillCtaText')) document.getElementById('acPillCtaText').value = lp.ctaText || 'Shop Now';
+            if (document.getElementById('acPillTarget')) document.getElementById('acPillTarget').value = lp.targetType || 'tab:trending';
+            if (document.getElementById('acPillImageUrl')) document.getElementById('acPillImageUrl').value = lp.imageUrl || '';
+            renderAppPillProductPicker();
+            updateLivePillPreview();
             renderAppCoupons();
             renderAppBanners();
+        }
+
+        function renderAppPillProductPicker() {
+            const sel = document.getElementById('acPillProductPick');
+            if (!sel) return;
+            const active = (products || []).filter(p => p && p.stock_status !== 'out_of_stock');
+            sel.innerHTML = `<option value="">-- Optional: Select an in-stock product --</option>` +
+                active.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)} (₹${Math.round(p.selling_price || 0)})</option>`).join('');
+        }
+
+        function applyPillProductPick(productId) {
+            if (!productId) return;
+            const p = (products || []).find(item => String(item.id) === String(productId));
+            if (!p) return;
+            const disc = p.mrp > p.selling_price ? Math.round(((p.mrp - p.selling_price) / p.mrp) * 100) : 0;
+            if (document.getElementById('acPillTag')) document.getElementById('acPillTag').value = disc >= 30 ? `${disc}% OFF DROP` : 'FEATURED DEAL';
+            if (document.getElementById('acPillTitle')) document.getElementById('acPillTitle').value = `${p.title} — ₹${Math.round(p.selling_price || 0)}`;
+            if (document.getElementById('acPillSubtitle')) document.getElementById('acPillSubtitle').value = `Tap to buy now • 15-Min Store Pickup at Old Gajuwaka`;
+            if (document.getElementById('acPillCtaText')) document.getElementById('acPillCtaText').value = 'View';
+            if (document.getElementById('acPillTarget')) document.getElementById('acPillTarget').value = `product:${p.id}`;
+            if (document.getElementById('acPillImageUrl')) document.getElementById('acPillImageUrl').value = p.image || (p.images && p.images[0]) || '';
+            updateLivePillPreview();
+        }
+
+        function updateLivePillPreview() {
+            const preview = document.getElementById('acPillPreview');
+            const enabled = Boolean(document.getElementById('acPillEnabled')?.checked);
+            const statusLbl = document.getElementById('acPillStatusLabel');
+            if (statusLbl) {
+                statusLbl.textContent = enabled ? 'ACTIVE' : 'PAUSED';
+                statusLbl.style.color = enabled ? '#16a34a' : '#64748b';
+            }
+            if (!preview) return;
+
+            const tone = document.getElementById('acPillTone')?.value || 'deal';
+            const tag = (document.getElementById('acPillTag')?.value || 'FLASH DROP').trim();
+            const title = (document.getElementById('acPillTitle')?.value || '65W GaN Charger Flash Drop — ₹599!').trim();
+            const sub = (document.getElementById('acPillSubtitle')?.value || 'Use code MKART50 • 15-Min Pickup').trim();
+            const cta = (document.getElementById('acPillCtaText')?.value || 'Shop Now').trim();
+            const img = (document.getElementById('acPillImageUrl')?.value || '').trim();
+            const accentMap = { deal: '#e60000', success: '#22c55e', promo: '#f59e0b', info: '#3b82f6' };
+            const accent = accentMap[tone] || '#e60000';
+
+            preview.style.boxShadow = `0 16px 32px rgba(15,23,42,0.34), 0 0 0 1px ${accent}66`;
+            preview.innerHTML = `
+                <div style="position:relative; width:38px; height:38px; border-radius:12px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow:hidden;">
+                    ${img ? `<img src="${escapeHtml(img)}" alt="" style="width:100%; height:100%; object-fit:cover; background:#fff;">` : `<i class="fa-solid fa-bolt" style="color:${accent};"></i>`}
+                </div>
+                <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.62rem; font-weight:800; letter-spacing:0.06em; color:${accent}; text-transform:uppercase;">${escapeHtml(tag)}</div>
+                    <div style="font-size:0.82rem; font-weight:800; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(title)}</div>
+                    <div style="font-size:0.71rem; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(sub)}</div>
+                </div>
+                ${cta ? `<span style="background:${accent}; color:#fff; border-radius:99px; font-size:0.7rem; font-weight:800; padding:6px 11px; white-space:nowrap;">${escapeHtml(cta)}</span>` : ''}
+            `;
+        }
+
+        async function publishLivePill() {
+            const title = (document.getElementById('acPillTitle')?.value || '').trim();
+            if (!title) {
+                alert('Enter a headline for your Dynamic Pill alert first.');
+                return;
+            }
+            if (document.getElementById('acPillEnabled')) document.getElementById('acPillEnabled').checked = true;
+            currentAppConfig.live_pill = currentAppConfig.live_pill || {};
+            currentAppConfig.live_pill.id = 'pill_' + Date.now().toString(36);
+            updateLivePillPreview();
+            await saveAppConfig();
+        }
+
+        async function clearLivePill() {
+            if (document.getElementById('acPillEnabled')) document.getElementById('acPillEnabled').checked = false;
+            updateLivePillPreview();
+            await saveAppConfig();
         }
 
         function renderAppCoupons() {
@@ -4846,6 +5018,20 @@
             currentAppConfig.android_update_url = document.getElementById('acAndroidUpdateUrl').value.trim() || 'https://www.mkartvizag.in/downloads/MKartStore.apk';
             currentAppConfig.ios_update_url = document.getElementById('acIosUpdateUrl').value.trim() || 'https://www.mkartvizag.in/#download-app';
             currentAppConfig.update_notes = document.getElementById('acUpdateNotes').value.trim();
+            const existingPill = (currentAppConfig.live_pill && typeof currentAppConfig.live_pill === 'object') ? currentAppConfig.live_pill : {};
+            const pillTitle = (document.getElementById('acPillTitle')?.value || '').trim();
+            const pillEnabled = Boolean(document.getElementById('acPillEnabled')?.checked) && Boolean(pillTitle);
+            currentAppConfig.live_pill = {
+                enabled: pillEnabled,
+                id: existingPill.id || (pillEnabled ? ('pill_' + Date.now().toString(36)) : ''),
+                tag: (document.getElementById('acPillTag')?.value || 'FLASH DROP').trim(),
+                title: pillTitle,
+                subtitle: (document.getElementById('acPillSubtitle')?.value || '').trim(),
+                tone: document.getElementById('acPillTone')?.value || 'deal',
+                ctaText: (document.getElementById('acPillCtaText')?.value || 'Shop Now').trim(),
+                targetType: (document.getElementById('acPillTarget')?.value || 'tab:trending').trim(),
+                imageUrl: (document.getElementById('acPillImageUrl')?.value || '').trim()
+            };
 
             const coupons = Array.isArray(currentAppConfig.coupons) ? currentAppConfig.coupons : [];
             const seenCodes = new Set();

@@ -54,6 +54,10 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
     fun saveSelectedPincode(pincode: String) = helper.saveSelectedPincode(pincode)
     fun loadCachedAppConfig(): RemoteAppConfig = helper.loadCachedAppConfig()
     fun saveCachedAppConfig(config: RemoteAppConfig) = helper.saveCachedAppConfig(config)
+    fun loadLastSeenPillId(): String = helper.loadLastSeenPillId()
+    fun saveLastSeenPillId(id: String) = helper.saveLastSeenPillId(id)
+    fun loadKnownOrderStatuses(): Map<String, String> = helper.loadKnownOrderStatuses()
+    fun saveKnownOrderStatuses(map: Map<String, String>) = helper.saveKnownOrderStatuses(map)
     fun loadLastAutoDownloadedVersionCode(): Int = prefs.getInt("last_auto_dl_ver", 0)
     fun saveLastAutoDownloadedVersionCode(versionCode: Int) {
         prefs.edit().putInt("last_auto_dl_ver", versionCode).apply()

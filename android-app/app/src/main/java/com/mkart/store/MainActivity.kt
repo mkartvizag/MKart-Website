@@ -7,12 +7,20 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,21 +37,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
@@ -88,7 +103,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -111,9 +129,11 @@ import com.mkart.store.ui.screens.CheckoutScreen
 import com.mkart.store.ui.screens.HomeScreen
 import com.mkart.store.ui.screens.ProductDetailScreen
 import com.mkart.store.ui.screens.TrendingScreen
+import com.mkart.store.ui.theme.FlipkartBlue
 import com.mkart.store.ui.theme.MKartBg
 import com.mkart.store.ui.theme.MKartBorder
 import com.mkart.store.ui.theme.MKartDark
+import com.mkart.store.ui.theme.MKartGreen
 import com.mkart.store.ui.theme.MKartMuted
 import com.mkart.store.ui.theme.MKartRed
 import com.mkart.store.ui.theme.MKartRedBg
@@ -611,11 +631,225 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
         }
     }
 
+        MKartDynamicPillHost(
+            pill = state.activePill,
+            onDismiss = { uid -> viewModel.dismissDynamicPill(uid) },
+            onAction = { target -> viewModel.handleDynamicPillAction(target) },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         AnimatedVisibility(
             visible = showLaunchSplash,
             exit = fadeOut(animationSpec = tween(durationMillis = 420))
         ) {
             MKartLaunchScreen()
+        }
+    }
+}
+
+@Composable
+private fun MKartDynamicPillHost(
+    pill: DynamicPillState?,
+    onDismiss: (Long) -> Unit,
+    onAction: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(pill?.uid) {
+        if (pill != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            progress.snapTo(1f)
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = pill.durationMs.toInt(),
+                    easing = LinearEasing
+                )
+            )
+            onDismiss(pill.uid)
+        }
+    }
+
+    AnimatedVisibility(
+        visible = pill != null,
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 60.dp, start = 12.dp, end = 12.dp),
+        enter = slideInVertically(
+            initialOffsetY = { -it - 40 },
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+        ) + fadeIn(tween(180)) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = tween(220)
+        ),
+        exit = slideOutVertically(
+            targetOffsetY = { -it - 30 },
+            animationSpec = tween(200)
+        ) + fadeOut(tween(160))
+    ) {
+        val current = pill ?: return@AnimatedVisibility
+        val accentColor = when (current.tone) {
+            PillTone.DEAL -> MKartRed
+            PillTone.SUCCESS -> MKartGreen
+            PillTone.PROMO -> Color(0xFFF59E0B)
+            PillTone.WISH -> MyntraPink
+            PillTone.INFO -> FlipkartBlue
+            PillTone.ERROR -> Color(0xFFEF4444)
+        }
+        val pillIcon = when (current.tone) {
+            PillTone.DEAL -> Icons.Filled.Bolt
+            PillTone.SUCCESS -> Icons.Filled.CheckCircle
+            PillTone.PROMO -> Icons.Filled.LocalOffer
+            PillTone.WISH -> Icons.Filled.Favorite
+            PillTone.INFO -> Icons.Filled.Notifications
+            PillTone.ERROR -> Icons.Filled.Warning
+        }
+
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .pointerInput(current.uid) {
+                    detectVerticalDragGestures { _, dragAmount ->
+                        if (dragAmount < -12f) onDismiss(current.uid)
+                    }
+                }
+                .then(
+                    if (current.targetType.isNotBlank()) {
+                        Modifier.clickable { onAction(current.targetType) }
+                    } else {
+                        Modifier
+                    }
+                ),
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xF50F172A),
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(40.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (current.imageUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = StoreEngine.resolveImageUrl(current.imageUrl),
+                                    contentDescription = current.title,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.White),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = pillIcon,
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = current.tag.uppercase(),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.7.sp,
+                            color = accentColor,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = current.title,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 15.sp
+                        )
+                        if (current.subtitle.isNotBlank()) {
+                            Text(
+                                text = current.subtitle,
+                                fontSize = 10.sp,
+                                color = Color(0xFFCBD5E1),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (current.ctaText.isNotBlank() && current.targetType.isNotBlank()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            modifier = Modifier.clickable { onAction(current.targetType) },
+                            shape = RoundedCornerShape(99.dp),
+                            color = accentColor
+                        ) {
+                            Text(
+                                text = current.ctaText,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = { onDismiss(current.uid) },
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Dismiss notification",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(accentColor)
+                    )
+                }
+            }
         }
     }
 }

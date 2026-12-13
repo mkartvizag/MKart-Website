@@ -1,6 +1,7 @@
 package com.mkart.store.shared
 
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 
 open class StorePreferencesHelper(private val store: KeyValueStore) {
@@ -128,6 +129,27 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         store.putString(KEY_APP_CONFIG, json.encodeToString(RemoteAppConfig.serializer(), config))
     }
 
+    fun loadLastSeenPillId(): String = store.getString(KEY_LAST_SEEN_PILL_ID, "")
+
+    fun saveLastSeenPillId(id: String) {
+        store.putString(KEY_LAST_SEEN_PILL_ID, id)
+    }
+
+    fun loadKnownOrderStatuses(): Map<String, String> {
+        val raw = store.getString(KEY_ORDER_STATUS_MAP, "")
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    fun saveKnownOrderStatuses(map: Map<String, String>) {
+        store.putString(
+            KEY_ORDER_STATUS_MAP,
+            json.encodeToString(MapSerializer(String.serializer(), String.serializer()), map)
+        )
+    }
+
     fun clearAllUserData() {
         store.putString(KEY_CART, "[]")
         store.putString(KEY_WISHLIST, "[]")
@@ -148,5 +170,7 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         private const val KEY_RECENT_SEARCHES = "recent_searches"
         private const val KEY_PINCODE = "selected_pincode"
         private const val KEY_APP_CONFIG = "cached_app_config"
+        private const val KEY_LAST_SEEN_PILL_ID = "last_seen_pill_id"
+        private const val KEY_ORDER_STATUS_MAP = "known_order_status_map"
     }
 }

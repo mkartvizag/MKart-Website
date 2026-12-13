@@ -54,9 +54,18 @@
     /* Keep shared Checkout, Orders, Bag & Install modals comfortably above app shell */
     body.mka-active .mk-drawer-backdrop,
     body.mka-active .mk-dialog,
-    body.mka-active .ios-install-modal,
-    body.mka-active #mkOrderToast {
+    body.mka-active .ios-install-modal {
         z-index: 100020;
+    }
+
+    body.mka-active #mkOrderToast,
+    body #mkOrderToast {
+        top: calc(env(safe-area-inset-top, 0px) + 62px);
+        inset: calc(env(safe-area-inset-top, 0px) + 62px) auto auto 50%;
+        width: calc(100vw - 20px);
+        max-width: 400px;
+        min-width: 0;
+        z-index: 100090 !important;
     }
 
     /* ----------------------------------------------------------------------

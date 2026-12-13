@@ -16,7 +16,9 @@
         wishlist: 'mkart_web_wishlist_v1',
         addresses: 'mkart_web_addresses_v1',
         orders: 'mkart_web_orders_v1',
-        coupon: 'mkart_web_coupon_v1'
+        coupon: 'mkart_web_coupon_v1',
+        seenPill: 'mkart_web_seen_pill_id_v1',
+        orderStatusMap: 'mkart_web_order_status_map_v1'
     };
 
     const DEFAULT_STORE_CONFIG = {
@@ -26,6 +28,17 @@
         store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
+        live_pill: {
+            enabled: false,
+            id: '',
+            tag: 'FLASH DROP',
+            title: '',
+            subtitle: '',
+            tone: 'deal',
+            ctaText: 'Shop Now',
+            targetType: 'tab:trending',
+            imageUrl: ''
+        },
         coupons: [
             { code: 'MKART50', title: 'Flat ₹50 OFF', description: 'Valid on orders ₹599 & above', minOrderAmount: 599, flatDiscount: 50, percentDiscount: 0, maxDiscount: 50, active: true },
             { code: 'UPI30', title: 'Instant ₹30 OFF', description: 'Special launch offer on ₹349+', minOrderAmount: 349, flatDiscount: 30, percentDiscount: 0, maxDiscount: 30, active: true },
@@ -59,6 +72,7 @@
             this.updateBagBadges();
             this.updateWishlistBadges();
             this.fetchRemoteConfig();
+            this.startBackgroundLiveSync();
         }
 
         escapeHtml(str) {
@@ -136,13 +150,252 @@
                         }
                     });
                     merged.coupons = Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons;
+                    merged.live_pill = (cfg.live_pill && typeof cfg.live_pill === 'object')
+                        ? { ...DEFAULT_STORE_CONFIG.live_pill, ...cfg.live_pill }
+                        : { ...DEFAULT_STORE_CONFIG.live_pill };
                     this.storeConfig = merged;
                     this.renderStoreOpenBanner();
+                    this.maybeTriggerRemotePill(merged.live_pill);
                     window.dispatchEvent(new CustomEvent('mkart:store-updated'));
                 }
             } catch (e) {
                 console.warn('App config fetch fallback to defaults:', e);
             }
+        }
+
+        startBackgroundLiveSync() {
+            this._lastBgSyncMs = Date.now();
+            const runSync = async () => {
+                if (document.visibilityState !== 'visible') return;
+                const now = Date.now();
+                if (now - (this._lastBgSyncMs || 0) < 15000) return;
+                this._lastBgSyncMs = now;
+                await this.fetchRemoteConfig();
+                const phone = (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
+                if (/^\d{10}$/.test(phone)) {
+                    await this.fetchCloudOrdersByPhone(phone, false);
+                } else if (this.localOrders.length) {
+                    await this.syncLocalOrdersWithCloud();
+                }
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') runSync();
+            });
+            window.addEventListener('focus', runSync);
+            setInterval(runSync, 45000);
+        }
+
+        maybeTriggerRemotePill(pill) {
+            if (!pill || !pill.enabled || !pill.id || !pill.title) return;
+            const seenId = localStorage.getItem(STORAGE_KEYS.seenPill) || '';
+            if (seenId === String(pill.id)) return;
+            localStorage.setItem(STORAGE_KEYS.seenPill, String(pill.id));
+            setTimeout(() => {
+                this.showDynamicPill({
+                    tag: pill.tag || 'LIVE UPDATE',
+                    title: pill.title,
+                    subtitle: pill.subtitle || 'MKart Old Gajuwaka • Tap to open',
+                    image: pill.imageUrl || '',
+                    icon: 'fa-solid fa-bolt',
+                    tone: pill.tone || 'deal',
+                    ctaText: pill.ctaText || 'View',
+                    duration: 5800,
+                    onCta: () => this.executePillTarget(pill.targetType || 'tab:trending', pill)
+                });
+            }, 650);
+        }
+
+        executePillTarget(targetType, pill = {}) {
+            const raw = String(targetType || '').trim();
+            if (!raw) return;
+
+            if (document.body.classList.contains('mka-active')) {
+                window.dispatchEvent(new CustomEvent('mkart:pill-action', { detail: { targetType: raw, pill } }));
+                return;
+            }
+
+            if (raw === 'orders') {
+                this.openOrdersTracker();
+                return;
+            }
+            if (raw === 'wishlist') {
+                this.openWishlist();
+                return;
+            }
+            if (raw === 'tab:bag') {
+                this.openCart();
+                return;
+            }
+            if (raw === 'tab:trending') {
+                document.getElementById('trending')?.scrollIntoView({ behavior: 'smooth' });
+                return;
+            }
+            if (raw.startsWith('coupon:')) {
+                const code = raw.slice(7).trim().toUpperCase();
+                if (code) {
+                    this.appliedCoupon = code;
+                    localStorage.setItem(STORAGE_KEYS.coupon, code);
+                    this.openCart();
+                    this.showDynamicPill({
+                        tag: 'COUPON READY',
+                        title: `${code} selected for your Bag`,
+                        subtitle: 'Add items to apply instant savings',
+                        tone: 'promo',
+                        icon: 'fa-solid fa-ticket',
+                        duration: 3200
+                    });
+                }
+                return;
+            }
+            if (raw.startsWith('category:')) {
+                const cat = raw.slice(9).trim();
+                const btn = document.querySelector(`.category-pill[data-category="${cat}"]`)
+                    || Array.from(document.querySelectorAll('.category-pill')).find(b => (b.dataset.category || '').toLowerCase() === cat.toLowerCase());
+                if (btn) btn.click();
+                document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+                return;
+            }
+            if (raw.startsWith('product:')) {
+                const pid = raw.slice(8).trim();
+                if (pid) {
+                    if (window.mkartCatalog?.openProduct) {
+                        window.mkartCatalog.openProduct(pid);
+                    } else {
+                        window.location.href = `product.html?id=${encodeURIComponent(pid)}`;
+                    }
+                }
+                return;
+            }
+            document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        hideDynamicPill() {
+            const el = document.getElementById('mkOrderToast');
+            if (!el) return;
+            clearTimeout(this.toastTimer);
+            el.classList.remove('is-visible');
+            if (this._pillPopoverOpen) {
+                this._pillPopoverOpen = false;
+                try { el.hidePopover(); } catch (_) {}
+            }
+        }
+
+        showDynamicPill(opts = {}) {
+            const el = document.getElementById('mkOrderToast');
+            if (!el) return;
+
+            const tone = ['deal', 'success', 'promo', 'wish', 'info', 'error'].includes(opts.tone) ? opts.tone : 'success';
+            const duration = Math.max(2200, Math.min(9000, Number(opts.duration || (opts.ctaText ? 4600 : 3200))));
+            const iconByTone = {
+                deal: 'fa-solid fa-bolt',
+                success: 'fa-solid fa-circle-check',
+                promo: 'fa-solid fa-tag',
+                wish: 'fa-solid fa-heart',
+                info: 'fa-solid fa-bell',
+                error: 'fa-solid fa-triangle-exclamation'
+            };
+            const tagByTone = {
+                deal: 'FLASH DROP',
+                success: 'MKART STORE',
+                promo: 'OFFER',
+                wish: 'WISHLIST',
+                info: 'LIVE UPDATE',
+                error: 'NOTICE'
+            };
+
+            const iconClass = opts.icon || iconByTone[tone];
+            const tag = opts.tag || tagByTone[tone];
+            const title = String(opts.title || '');
+            const subtitle = String(opts.subtitle || '');
+            const image = String(opts.image || '');
+            const ctaText = String(opts.ctaText || '');
+
+            el.className = `mk-order-toast is-${tone}`;
+            el.style.setProperty('--mk-pill-duration', `${duration}ms`);
+            el.innerHTML = `
+                <div class="mk-pill-media">
+                    ${image ? `<img src="${this.escapeHtml(image)}" alt="" width="38" height="38" style="width:38px;height:38px;object-fit:cover;border-radius:10px;background:#fff;">` : `<i class="${this.escapeHtml(iconClass)}"></i>`}
+                    <span class="mk-pill-dot"></span>
+                </div>
+                <div class="mk-pill-content">
+                    <span class="mk-pill-tag">${this.escapeHtml(tag)}</span>
+                    <div class="mk-pill-title">${this.escapeHtml(title)}</div>
+                    ${subtitle ? `<div class="mk-pill-sub">${this.escapeHtml(subtitle)}</div>` : ''}
+                </div>
+                <div class="mk-pill-actions">
+                    ${ctaText && typeof opts.onCta === 'function' ? `<button type="button" class="mk-pill-cta" id="mkPillCtaBtn">${this.escapeHtml(ctaText)}</button>` : ''}
+                    <button type="button" class="mk-pill-close" id="mkPillCloseBtn" aria-label="Dismiss notification">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+                <span class="mk-pill-progress"></span>
+            `;
+
+            const ctaBtn = document.getElementById('mkPillCtaBtn');
+            ctaBtn?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.hideDynamicPill();
+                opts.onCta();
+            });
+            document.getElementById('mkPillCloseBtn')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.hideDynamicPill();
+            });
+
+            if (typeof opts.onCta === 'function') {
+                el.style.cursor = 'pointer';
+                el.onclick = () => {
+                    this.hideDynamicPill();
+                    opts.onCta();
+                };
+            } else {
+                el.style.cursor = 'default';
+                el.onclick = null;
+            }
+
+            if (!this._pillGesturesBound) {
+                this._pillGesturesBound = true;
+                let startY = 0;
+                let startX = 0;
+                el.addEventListener('mouseenter', () => clearTimeout(this.toastTimer));
+                el.addEventListener('mouseleave', () => {
+                    if (el.classList.contains('is-visible')) {
+                        this.toastTimer = setTimeout(() => this.hideDynamicPill(), 2200);
+                    }
+                });
+                el.addEventListener('touchstart', (e) => {
+                    startY = e.touches?.[0]?.clientY || 0;
+                    startX = e.touches?.[0]?.clientX || 0;
+                }, { passive: true });
+                el.addEventListener('touchend', (e) => {
+                    const dy = (e.changedTouches?.[0]?.clientY || 0) - startY;
+                    const dx = (e.changedTouches?.[0]?.clientX || 0) - startX;
+                    if (dy < -18 || Math.abs(dx) > 48) {
+                        this.hideDynamicPill();
+                    }
+                }, { passive: true });
+            }
+
+            const openDialog = document.querySelector('dialog[open]');
+            if (openDialog && typeof el.showPopover === 'function') {
+                try {
+                    el.setAttribute('popover', 'manual');
+                    el.showPopover();
+                    this._pillPopoverOpen = true;
+                } catch (_) {
+                    this._pillPopoverOpen = false;
+                }
+            } else {
+                if (this._pillPopoverOpen) {
+                    try { el.hidePopover(); } catch (_) {}
+                    this._pillPopoverOpen = false;
+                }
+                el.removeAttribute('popover');
+            }
+
+            requestAnimationFrame(() => el.classList.add('is-visible'));
+            clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => this.hideDynamicPill(), duration);
         }
 
         renderStoreOpenBanner() {
@@ -160,13 +413,28 @@
             }
         }
 
-        showToast(message) {
-            const el = document.getElementById('mkOrderToast');
-            if (!el) return;
-            el.innerHTML = `<i class="fa-solid fa-circle-check"></i><span>${this.escapeHtml(message)}</span>`;
-            el.classList.add('is-visible');
-            clearTimeout(this.toastTimer);
-            this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2800);
+        showToast(message, options = {}) {
+            if (message && typeof message === 'object') {
+                this.showDynamicPill(message);
+                return;
+            }
+            const text = String(message || '');
+            const lower = text.toLowerCase();
+            let inferredTone = options.tone || 'success';
+            if (!options.tone) {
+                if (lower.includes('out of stock') || lower.includes('invalid') || lower.includes('failed') || lower.includes('could not') || lower.includes('enter a valid')) {
+                    inferredTone = 'error';
+                } else if (lower.includes('wishlist')) {
+                    inferredTone = 'wish';
+                } else if (lower.includes('coupon') || lower.includes('off') || lower.includes('save')) {
+                    inferredTone = 'promo';
+                }
+            }
+            this.showDynamicPill({
+                ...options,
+                tone: inferredTone,
+                title: options.title || text
+            });
         }
 
         // ====================================================================
@@ -386,10 +654,26 @@
             const exists = this.isWishlisted(pid);
             if (exists) {
                 this.wishlist = this.wishlist.filter(item => item.productId !== pid);
-                this.showToast(`Removed "${product.title}" from Wishlist`);
+                this.showDynamicPill({
+                    tag: 'WISHLIST',
+                    title: 'Removed from Wishlist',
+                    subtitle: product.title || '',
+                    image: this.resolveProductImage(product),
+                    tone: 'info',
+                    duration: 2800
+                });
             } else {
-                this.wishlist.unshift(this.normalizeCartItem(product, 1));
-                this.showToast(`Saved "${product.title}" to Wishlist`);
+                const normWish = this.normalizeCartItem(product, 1);
+                this.wishlist.unshift(normWish);
+                this.showDynamicPill({
+                    tag: 'SAVED TO WISHLIST',
+                    title: normWish.title,
+                    subtitle: `${this.formatPrice(normWish.sellingPrice)} • Saved to favorites`,
+                    image: normWish.image,
+                    tone: 'wish',
+                    ctaText: 'Wishlist',
+                    onCta: () => this.executePillTarget('wishlist')
+                });
             }
             this.saveJson(STORAGE_KEYS.wishlist, this.wishlist);
             this.updateWishlistBadges();
@@ -506,7 +790,16 @@
             }
             this.saveJson(STORAGE_KEYS.cart, this.cart);
             this.updateBagBadges();
-            this.showToast(`Added "${norm.title}" to Bag`);
+            const totalItemsNow = this.cart.reduce((s, i) => s + Number(i.quantity || 1), 0);
+            this.showDynamicPill({
+                tag: 'ADDED TO BAG',
+                title: norm.title,
+                subtitle: `${this.formatPrice(norm.sellingPrice)} • ${totalItemsNow} item${totalItemsNow > 1 ? 's' : ''} in bag`,
+                image: norm.image,
+                tone: 'success',
+                ctaText: 'View Bag',
+                onCta: () => this.executePillTarget('tab:bag')
+            });
             if (openDrawer) {
                 this.openCart();
             } else if (document.getElementById('mkCartDrawer')?.classList.contains('is-open')) {
@@ -736,6 +1029,16 @@
             document.getElementById('mkApplyCouponBtn')?.addEventListener('click', () => {
                 this.appliedCoupon = (document.getElementById('mkCouponInput')?.value || '').trim().toUpperCase();
                 localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
+                const subtotal = this.cart.reduce((a, i) => a + Number(i.sellingPrice || 0) * Number(i.quantity || 1), 0);
+                const ev = this.evaluateCoupon(this.appliedCoupon, subtotal);
+                if (this.appliedCoupon) {
+                    this.showDynamicPill({
+                        tag: ev.isValid ? 'COUPON APPLIED' : 'COUPON NOTICE',
+                        title: ev.message || 'Updated coupon',
+                        tone: ev.isValid ? 'promo' : 'error',
+                        icon: 'fa-solid fa-ticket'
+                    });
+                }
                 this.renderCart();
             });
             document.getElementById('mkProceedCheckoutBtn')?.addEventListener('click', () => this.proceedCartToCheckout());
@@ -1347,6 +1650,14 @@
             this.checkoutStep = 3;
             this.renderCheckout();
             window.dispatchEvent(new CustomEvent('mkart:store-updated'));
+            this.showDynamicPill({
+                tag: 'ORDER CONFIRMED',
+                title: `Order #${storedOrder.order_id} Placed`,
+                subtitle: `${this.formatPrice(storedOrder.total_amount)} • ${storedOrder.payment_status}`,
+                tone: 'success',
+                icon: 'fa-solid fa-bag-shopping',
+                duration: 5000
+            });
         }
 
         buildWhatsAppOrderMessage(order) {
@@ -1399,7 +1710,44 @@
                 const byId = new Map(latest.map(o => [o.order_id, o]));
                 this.localOrders = this.localOrders.map(local => byId.has(local.order_id) ? { ...local, ...byId.get(local.order_id), _cloudSynced: true } : local);
                 this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+                this.detectOrderStatusChanges(latest);
             } catch (_) {}
+        }
+
+        detectOrderStatusChanges(ordersList) {
+            if (!Array.isArray(ordersList) || !ordersList.length) return;
+            const statusMap = this.loadJson(STORAGE_KEYS.orderStatusMap, {}) || {};
+            let updated = false;
+            let changedOrder = null;
+
+            ordersList.forEach(o => {
+                const oid = o.order_id;
+                if (!oid) return;
+                const sig = `${o.order_status || ''}||${o.payment_status || ''}`;
+                if (statusMap[oid] && statusMap[oid] !== sig) {
+                    changedOrder = o;
+                }
+                if (statusMap[oid] !== sig) {
+                    statusMap[oid] = sig;
+                    updated = true;
+                }
+            });
+
+            if (updated) {
+                this.saveJson(STORAGE_KEYS.orderStatusMap, statusMap);
+            }
+            if (changedOrder) {
+                this.showDynamicPill({
+                    tag: 'ORDER UPDATE',
+                    title: `Order #${changedOrder.order_id}: ${changedOrder.order_status || 'Updated'}`,
+                    subtitle: changedOrder.payment_status || 'Updated by MKart Admin',
+                    tone: String(changedOrder.order_status || '').toLowerCase() === 'cancelled' ? 'error' : 'info',
+                    icon: 'fa-solid fa-box',
+                    ctaText: 'Track',
+                    duration: 6000,
+                    onCta: () => this.executePillTarget('orders')
+                });
+            }
         }
 
         async fetchCloudOrdersByPhone(phone, showFeedback = true) {
@@ -1435,6 +1783,7 @@
                             byId.has(local.order_id) ? { ...local, ...byId.get(local.order_id), _cloudSynced: true } : local
                         );
                         this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+                        this.detectOrderStatusChanges(this.cloudOrders);
                     }
                     if (showFeedback) {
                         this.showToast(this.cloudOrders.length

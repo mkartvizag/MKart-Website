@@ -34,6 +34,27 @@ enum class MainTab {
     ACCOUNT
 }
 
+enum class PillTone {
+    DEAL,
+    SUCCESS,
+    PROMO,
+    WISH,
+    INFO,
+    ERROR
+}
+
+data class DynamicPillState(
+    val uid: Long,
+    val tag: String,
+    val title: String,
+    val subtitle: String = "",
+    val imageUrl: String = "",
+    val tone: PillTone = PillTone.SUCCESS,
+    val ctaText: String = "",
+    val targetType: String = "",
+    val durationMs: Long = 3800L
+)
+
 data class MKartUiState(
     val selectedTab: MainTab = MainTab.HOME,
     val products: List<StoreProduct> = emptyList(),
@@ -60,7 +81,8 @@ data class MKartUiState(
     val isCheckingUpdate: Boolean = false,
     val availableUpdateConfig: RemoteAppConfig? = null,
     val updatePromptDismissedVersion: Int = 0,
-    val appConfig: RemoteAppConfig = RemoteAppConfig()
+    val appConfig: RemoteAppConfig = RemoteAppConfig(),
+    val activePill: DynamicPillState? = null
 )
 
 class MKartViewModel(application: Application) : AndroidViewModel(application) {
@@ -90,6 +112,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastSyncTimeMs: Long = 0L
     private var isBackgroundSyncing: Boolean = false
+    private var pillUidCounter: Long = 0L
 
     init {
         refreshStoreProducts(notify = false)
@@ -198,10 +221,38 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             } ?: local
         }
         keyValueStore.saveLocalOrders(updatedLocal)
+        val knownStatuses = keyValueStore.loadKnownOrderStatuses().toMutableMap()
+        var changedOrder: StoreOrder? = null
+        var statusMapDirty = false
+        fetched.forEach { cloud ->
+            val sig = "${cloud.orderStatus}||${cloud.paymentStatus}"
+            val prev = knownStatuses[cloud.orderId]
+            if (prev != null && prev != sig) {
+                changedOrder = cloud
+            }
+            if (prev != sig) {
+                knownStatuses[cloud.orderId] = sig
+                statusMapDirty = true
+            }
+        }
+        if (statusMapDirty) {
+            keyValueStore.saveKnownOrderStatuses(knownStatuses)
+        }
         _uiState.update {
             it.copy(
                 cloudOrders = fetched,
                 localOrders = updatedLocal
+            )
+        }
+        changedOrder?.let { updated ->
+            showDynamicPill(
+                tag = "ORDER UPDATE",
+                title = "Order #${updated.orderId}: ${updated.orderStatus}",
+                subtitle = updated.paymentStatus,
+                tone = if (updated.orderStatus.equals("Cancelled", ignoreCase = true)) PillTone.ERROR else PillTone.INFO,
+                ctaText = "Track",
+                targetType = "orders",
+                durationMs = 5800L
             )
         }
     }
@@ -318,12 +369,37 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         }
         keyValueStore.saveWishlistIds(current)
         _uiState.update { it.copy(wishlistIds = current) }
-        emitMessage(if (added) "Saved to Wishlist" else "Removed from Wishlist")
+        if (added) {
+            showDynamicPill(
+                tag = "SAVED TO WISHLIST",
+                title = product.title,
+                subtitle = "${StoreEngine.formatPrice(product.sellingPrice)} • Saved to favorites",
+                imageUrl = product.image,
+                tone = PillTone.WISH,
+                ctaText = "Wishlist",
+                targetType = "wishlist"
+            )
+        } else {
+            showDynamicPill(
+                tag = "WISHLIST",
+                title = "Removed from Wishlist",
+                subtitle = product.title,
+                imageUrl = product.image,
+                tone = PillTone.INFO,
+                durationMs = 2600L
+            )
+        }
     }
 
     fun addToCart(product: StoreProduct, qtyDelta: Int = 1) {
         if (!product.isAvailable) {
-            emitMessage("This item is currently out of stock.")
+            showDynamicPill(
+                tag = "OUT OF STOCK",
+                title = product.title,
+                subtitle = "This item is currently unavailable.",
+                imageUrl = product.image,
+                tone = PillTone.ERROR
+            )
             return
         }
         val list = _uiState.value.cartItems.toMutableList()
@@ -345,7 +421,16 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         }
         keyValueStore.saveCart(list)
         _uiState.update { it.copy(cartItems = list) }
-        emitMessage("${product.title.take(28)} added to bag")
+        val totalInBag = list.sumOf { it.quantity }
+        showDynamicPill(
+            tag = "ADDED TO BAG",
+            title = product.title,
+            subtitle = "${StoreEngine.formatPrice(product.sellingPrice)} • $totalInBag item${if (totalInBag > 1) "s" else ""} in bag",
+            imageUrl = product.image,
+            tone = PillTone.SUCCESS,
+            ctaText = "View Bag",
+            targetType = "tab:bag"
+        )
     }
 
     fun updateCartItemQuantity(productId: String, newQty: Int) {
@@ -378,7 +463,11 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         if (eval.isValid) {
             _uiState.update { it.copy(appliedCouponCode = eval.code) }
         }
-        emitMessage(eval.message)
+        showDynamicPill(
+            tag = if (eval.isValid) "COUPON APPLIED" else "COUPON NOTICE",
+            title = eval.message,
+            tone = if (eval.isValid) PillTone.PROMO else PillTone.ERROR
+        )
     }
 
     fun removeCoupon() {
@@ -466,6 +555,15 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             repository.submitOrderToCloud(order)
+                .onSuccess {
+                    showDynamicPill(
+                        tag = "ORDER CONFIRMED",
+                        title = "Order #${order.orderId} Placed",
+                        subtitle = "${StoreEngine.formatPrice(order.totalAmount)} • ${order.paymentStatus}",
+                        tone = PillTone.SUCCESS,
+                        durationMs = 5000L
+                    )
+                }
                 .onFailure {
                     emitMessage("Order saved on device — tap Send Order on WhatsApp to confirm.")
                 }
@@ -560,6 +658,31 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 availableUpdateConfig = if (hasUpdate) cfg else null
             )
         }
+        val remotePill = cfg.livePill
+        if (remotePill != null && remotePill.enabled && remotePill.id.isNotBlank() && remotePill.title.isNotBlank()) {
+            val seenId = keyValueStore.loadLastSeenPillId()
+            if (seenId != remotePill.id) {
+                keyValueStore.saveLastSeenPillId(remotePill.id)
+                val pillTone = when (remotePill.tone.lowercase()) {
+                    "success" -> PillTone.SUCCESS
+                    "promo" -> PillTone.PROMO
+                    "wish" -> PillTone.WISH
+                    "info" -> PillTone.INFO
+                    "error" -> PillTone.ERROR
+                    else -> PillTone.DEAL
+                }
+                showDynamicPill(
+                    tag = remotePill.tag.ifBlank { "LIVE UPDATE" },
+                    title = remotePill.title,
+                    subtitle = remotePill.subtitle.ifBlank { "MKart Old Gajuwaka • Tap to open" },
+                    imageUrl = remotePill.imageUrl,
+                    tone = pillTone,
+                    ctaText = remotePill.ctaText.ifBlank { "View" },
+                    targetType = remotePill.targetType,
+                    durationMs = 5800L
+                )
+            }
+        }
     }
 
     fun downloadAndInstallUpdate(cfg: RemoteAppConfig = _uiState.value.appConfig) {
@@ -606,7 +729,106 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun showDynamicPill(
+        tag: String = "MKART STORE",
+        title: String,
+        subtitle: String = "",
+        imageUrl: String = "",
+        tone: PillTone = PillTone.SUCCESS,
+        ctaText: String = "",
+        targetType: String = "",
+        durationMs: Long = 3800L
+    ) {
+        if (title.isBlank()) return
+        val uid = ++pillUidCounter
+        _uiState.update {
+            it.copy(
+                activePill = DynamicPillState(
+                    uid = uid,
+                    tag = tag,
+                    title = title,
+                    subtitle = subtitle,
+                    imageUrl = imageUrl,
+                    tone = tone,
+                    ctaText = ctaText,
+                    targetType = targetType,
+                    durationMs = durationMs.coerceIn(2200L, 9000L)
+                )
+            )
+        }
+    }
+
+    fun dismissDynamicPill(uid: Long? = null) {
+        _uiState.update { state ->
+            val current = state.activePill
+            if (current == null || (uid != null && current.uid != uid)) state
+            else state.copy(activePill = null)
+        }
+    }
+
+    fun handleDynamicPillAction(targetType: String) {
+        val raw = targetType.trim()
+        dismissDynamicPill()
+        if (raw.isBlank()) return
+
+        _uiState.update {
+            it.copy(
+                activeDetailProduct = null,
+                checkoutItems = null,
+                checkoutWasFromCart = false,
+                isSearchSheetOpen = false
+            )
+        }
+
+        when {
+            raw == "orders" || raw == "wishlist" -> selectTab(MainTab.ACCOUNT)
+            raw.startsWith("tab:") -> {
+                val tab = when (raw.removePrefix("tab:").trim().lowercase()) {
+                    "categories" -> MainTab.CATEGORIES
+                    "trending" -> MainTab.TRENDING
+                    "bag", "cart" -> MainTab.CART
+                    "account" -> MainTab.ACCOUNT
+                    else -> MainTab.HOME
+                }
+                selectTab(tab)
+            }
+            raw.startsWith("category:") -> {
+                val cat = raw.removePrefix("category:").trim().ifBlank { "All" }
+                selectCategoryAndBrowse(cat, switchToHome = true)
+            }
+            raw.startsWith("coupon:") -> {
+                val code = raw.removePrefix("coupon:").trim().uppercase()
+                selectTab(MainTab.CART)
+                if (code.isNotBlank()) applyCoupon(code)
+            }
+            raw.startsWith("product:") -> {
+                val pid = raw.removePrefix("product:").trim()
+                val match = _uiState.value.products.firstOrNull { it.id == pid }
+                if (match != null) {
+                    openProductDetail(match)
+                } else {
+                    selectTab(MainTab.HOME)
+                }
+            }
+            else -> selectTab(MainTab.HOME)
+        }
+    }
+
     fun emitMessage(message: String) {
-        _messages.tryEmit(message)
+        val lower = message.lowercase()
+        val tone = when {
+            lower.contains("out of stock") || lower.contains("invalid") || lower.contains("could not") || lower.contains("enter a valid") || lower.contains("empty") -> PillTone.ERROR
+            lower.contains("wishlist") -> PillTone.WISH
+            lower.contains("coupon") || lower.contains("off") || lower.contains("save") -> PillTone.PROMO
+            else -> PillTone.INFO
+        }
+        val tag = when (tone) {
+            PillTone.ERROR -> "NOTICE"
+            PillTone.WISH -> "WISHLIST"
+            PillTone.PROMO -> "OFFER"
+            PillTone.INFO -> "MKART STORE"
+            else -> "MKART STORE"
+        }
+        showDynamicPill(tag = tag, title = message, tone = tone, durationMs = 3400L)
     }
 }

@@ -160,6 +160,19 @@ enum class PaymentMethod(val title: String, val subtitle: String) {
 }
 
 @Serializable
+data class LiveNotificationPill(
+    val enabled: Boolean = false,
+    val id: String = "",
+    val tag: String = "FLASH DROP",
+    val title: String = "",
+    val subtitle: String = "",
+    val tone: String = "deal",
+    val ctaText: String = "Shop Now",
+    val targetType: String = "tab:trending",
+    val imageUrl: String = ""
+)
+
+@Serializable
 data class RemoteAppConfig(
     val storeOpen: Boolean = true,
     val announcementBanner: String = "",
@@ -176,5 +189,6 @@ data class RemoteAppConfig(
     val iosUpdateUrl: String = StoreConfig.IOS_UPDATE_URL,
     val updateNotes: String = "",
     val coupons: List<CouponOffer> = StoreConfig.COUPONS,
-    val heroBanners: List<HeroBanner> = StoreConfig.HERO_BANNERS
+    val heroBanners: List<HeroBanner> = StoreConfig.HERO_BANNERS,
+    val livePill: LiveNotificationPill? = null
 )

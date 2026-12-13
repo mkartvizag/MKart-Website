@@ -239,6 +239,20 @@ object StoreJsonCodec {
             }.ifEmpty { StoreConfig.HERO_BANNERS }
         }.getOrDefault(StoreConfig.HERO_BANNERS)
 
+        val parsedLivePill = (cfg["live_pill"] as? JsonObject)?.let { obj ->
+            LiveNotificationPill(
+                enabled = bool(obj, "enabled", false),
+                id = str(obj, "id"),
+                tag = str(obj, "tag", "FLASH DROP"),
+                title = str(obj, "title"),
+                subtitle = str(obj, "subtitle"),
+                tone = str(obj, "tone", "deal"),
+                ctaText = str(obj, "ctaText", "Shop Now"),
+                targetType = str(obj, "targetType", "tab:trending"),
+                imageUrl = str(obj, "imageUrl")
+            )
+        }
+
         return RemoteAppConfig(
             storeOpen = bool(cfg, "store_open", true),
             announcementBanner = str(cfg, "announcement_banner"),
@@ -257,7 +271,8 @@ object StoreJsonCodec {
             iosUpdateUrl = str(cfg, "ios_update_url", StoreConfig.IOS_UPDATE_URL),
             updateNotes = str(cfg, "update_notes"),
             coupons = parsedCoupons,
-            heroBanners = parsedBanners
+            heroBanners = parsedBanners,
+            livePill = parsedLivePill
         )
     }
 

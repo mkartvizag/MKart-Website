@@ -308,6 +308,7 @@
 
             window.addEventListener('mkart:products-updated', () => this.renderAll());
             window.addEventListener('mkart:store-updated', () => this.renderAll());
+            window.addEventListener('mkart:pill-action', (e) => this.handlePillTarget(e.detail?.targetType));
 
             window.addEventListener('popstate', () => {
                 if (document.getElementById('mkMobDetailView')?.classList.contains('is-open')) {
@@ -316,6 +317,50 @@
                     this.closeSearchOverlay(false);
                 }
             });
+        }
+
+        handlePillTarget(targetType) {
+            const raw = String(targetType || '').trim();
+            if (!raw) return;
+            this.closeProductDetail(false);
+            this.closeSearchOverlay(false);
+
+            if (raw === 'orders') {
+                this.accountSubTab = 'orders';
+                this.switchTab('account');
+                return;
+            }
+            if (raw === 'wishlist') {
+                this.accountSubTab = 'wishlist';
+                this.switchTab('account');
+                return;
+            }
+            if (raw.startsWith('tab:')) {
+                const tab = raw.slice(4).trim();
+                this.switchTab(['home', 'categories', 'trending', 'bag', 'account'].includes(tab) ? tab : 'home');
+                return;
+            }
+            if (raw.startsWith('category:')) {
+                this.homeCategory = raw.slice(9).trim() || 'All';
+                this.switchTab('home');
+                return;
+            }
+            if (raw.startsWith('coupon:')) {
+                const code = raw.slice(7).trim().toUpperCase();
+                const ord = this.getOrder();
+                if (ord && code) {
+                    ord.appliedCoupon = code;
+                    try { localStorage.setItem('mkart_web_coupon_v1', code); } catch (_) {}
+                }
+                this.switchTab('bag');
+                return;
+            }
+            if (raw.startsWith('product:')) {
+                const pid = raw.slice(8).trim();
+                if (pid) this.openProductDetailById(pid);
+                return;
+            }
+            this.switchTab('home');
         }
 
         switchTab(tab) {
