@@ -5277,10 +5277,22 @@
                     if (alertBox) alertBox.style.display = 'none';
                     showToast('✅ Pushed live App Control updates to Android & iOS apps!');
                 } else {
-                    const alertBox = document.getElementById('appConfigSqlAlert');
-                    if (alertBox) alertBox.style.display = 'flex';
                     const err = await res.json().catch(() => ({}));
-                    alert(`Could not save App Control (HTTP ${res.status}): ${err.message || 'Run supabase-schema.sql in Supabase SQL Editor first.'}`);
+                    const alertBox = document.getElementById('appConfigSqlAlert');
+                    const email = (getSbSession()?.email || 'your-admin-email@example.com').trim();
+                    if (res.status === 401 || res.status === 403) {
+                        if (alertBox) {
+                            alertBox.style.display = 'flex';
+                            const msgDiv = alertBox.querySelector('div');
+                            if (msgDiv) {
+                                msgDiv.innerHTML = `<strong><i class="fa-solid fa-shield-halved"></i> Admin Whitelist Needed (HTTP ${res.status}):</strong> Your account (<code>${escapeHtml(email)}</code>) is signed in, but is not added to <code>public.admin_users</code> in Supabase yet. Click <strong>Copy Setup SQL</strong> and run it once in Supabase SQL Editor.`;
+                            }
+                        }
+                        alert(`Could not save App Control (HTTP ${res.status}): Your signed-in email "${email}" is not whitelisted in Supabase public.admin_users yet.\n\nRun this 1 line in Supabase Dashboard -> SQL Editor:\n\nINSERT INTO public.admin_users (email) VALUES ('${email}') ON CONFLICT DO NOTHING;`);
+                    } else {
+                        if (alertBox) alertBox.style.display = 'flex';
+                        alert(`Could not save App Control (HTTP ${res.status}): ${err.message || 'Run supabase-schema.sql in Supabase SQL Editor first.'}`);
+                    }
                 }
             } catch (e) {
                 alert(`Network error saving App Control: ${e.message}`);
@@ -5288,10 +5300,11 @@
         }
 
         function copyAppControlSql() {
-            const sqlSnippet = `-- Run the full supabase-schema.sql file in Supabase Dashboard -> SQL Editor.\n-- After creating your Admin user in Authentication -> Users, run:\nINSERT INTO public.admin_users (email) VALUES ('your-admin-email@example.com') ON CONFLICT DO NOTHING;`;
+            const email = (getSbSession()?.email || 'your-admin-email@example.com').trim();
+            const sqlSnippet = `-- Authorize your signed-in Admin email in Supabase SQL Editor:\nINSERT INTO public.admin_users (email) VALUES ('${email}') ON CONFLICT DO NOTHING;`;
             navigator.clipboard.writeText(sqlSnippet)
-                .then(() => showToast('Copied Admin SQL note! Open supabase-schema.sql to run the full locked schema.'))
-                .catch(() => alert('Open supabase-schema.sql in your repository and run it in Supabase SQL Editor.'));
+                .then(() => showToast(`Copied SQL to whitelist ${email} in public.admin_users!`))
+                .catch(() => alert(`Run in Supabase SQL Editor:\n${sqlSnippet}`));
         }
 
         // ====================================================================
