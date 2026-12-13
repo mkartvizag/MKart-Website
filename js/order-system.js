@@ -47,7 +47,8 @@
             this.checkoutWasFromCart = false;
             this.checkoutStep = 1;
             this.deliveryType = 'HOME_DELIVERY';
-            this.paymentMethod = 'CASH_ON_DELIVERY';
+            this.paymentMethod = 'UPI_DIRECT';
+            this.upiPaymentCompleted = false;
             this.pendingOrderId = '';
             this.confirmedOrder = null;
             this.isSubmitting = false;
@@ -706,7 +707,8 @@
             const firstAddr = this.addresses[0] || {};
             this.checkoutStep = 1;
             this.deliveryType = 'HOME_DELIVERY';
-            this.paymentMethod = 'CASH_ON_DELIVERY';
+            this.paymentMethod = 'UPI_DIRECT';
+            this.upiPaymentCompleted = false;
             this.pendingOrderId = this.generateOrderId();
             this.confirmedOrder = null;
             this.formData = {
@@ -874,7 +876,7 @@
                     radio.addEventListener('change', (e) => {
                         this.syncFormDraft();
                         this.deliveryType = e.target.value;
-                        this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'CASH_ON_DELIVERY';
+                        this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'UPI_DIRECT';
                         this.checkoutError = '';
                         this.renderCheckout();
                     });
@@ -947,6 +949,9 @@
             }
 
             if (this.checkoutStep === 2) {
+                if (this.paymentMethod === 'CASH_ON_DELIVERY') {
+                    this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'UPI_DIRECT';
+                }
                 const upiId = (this.storeConfig.merchant_upi_id || DEFAULT_STORE_CONFIG.merchant_upi_id || '').trim();
                 const merchantCode = (this.storeConfig.merchant_code || DEFAULT_STORE_CONFIG.merchant_code || '').trim();
                 const upiQuery = upiId
@@ -955,8 +960,7 @@
                 const upiUri = upiQuery ? `upi://pay?${upiQuery}` : '';
                 const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
                 const waHelpText = `Hi MKart, I need help with UPI payment for Order ${this.pendingOrderId} (Amount: ₹${Math.round(summary.finalPayable)}).`;
-                const fallbackMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'CASH_ON_DELIVERY';
-                const fallbackLabel = this.deliveryType === 'STORE_PICKUP' ? 'Pay at Gajuwaka Store' : 'Cash on Delivery';
+                const showUtrSection = Boolean(this.upiPaymentCompleted || (this.formData.utrRef && this.formData.utrRef.trim()));
 
                 let qrSvgHtml = '';
                 if (upiUri && typeof window.qrcode === 'function') {
@@ -971,9 +975,9 @@
                 }
 
                 const paymentOptions = [
-                    { id: 'CASH_ON_DELIVERY', title: 'Pay on Delivery / Cash', sub: 'Pay cash or UPI when your order arrives' },
-                    { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: 'Reserve now & pay during pickup' },
-                    { id: 'UPI_DIRECT', title: 'Pay via SmartHub Vyapar UPI / QR', sub: 'Scan dynamic QR or pay via GPay, PhonePe, Paytm' }
+                    { id: 'UPI_DIRECT', title: 'Pay via SmartHub Vyapar UPI / QR', sub: 'Scan dynamic QR or pay via GPay, PhonePe, Paytm', disabled: false },
+                    { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: 'Reserve now & pay during pickup', disabled: false },
+                    { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay via UPI / QR or Pay at Store', disabled: true, badge: 'Unavailable' }
                 ];
 
                 body.innerHTML = `
@@ -1004,10 +1008,13 @@
                     <div class="mk-panel-card">
                         <div class="mk-panel-heading"><i class="fa-solid fa-wallet"></i> Select Payment Method</div>
                         ${paymentOptions.map(opt => `
-                            <label class="mk-option-card ${this.paymentMethod === opt.id ? 'is-selected' : ''}">
-                                <input type="radio" name="mkPaymentMethod" value="${opt.id}" ${this.paymentMethod === opt.id ? 'checked' : ''}>
+                            <label class="mk-option-card ${this.paymentMethod === opt.id ? 'is-selected' : ''} ${opt.disabled ? 'is-disabled' : ''}">
+                                <input type="radio" name="mkPaymentMethod" value="${opt.id}" ${this.paymentMethod === opt.id ? 'checked' : ''} ${opt.disabled ? 'disabled' : ''}>
                                 <div>
-                                    <span class="mk-option-title">${opt.title}</span>
+                                    <span class="mk-option-title">
+                                        ${opt.title}
+                                        ${opt.badge ? `<span class="mk-unavailable-pill">${opt.badge}</span>` : ''}
+                                    </span>
                                     <span class="mk-option-sub">${opt.sub}</span>
                                 </div>
                             </label>
@@ -1030,12 +1037,12 @@
                                                 </button>
                                             </div>
                                             <div class="mk-upi-apps-row">
-                                                <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-btn is-primary">
+                                                <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-btn is-primary" data-upi-launch="1">
                                                     <i class="fa-solid fa-mobile-screen"></i> Open UPI App
                                                 </a>
-                                                <a href="tez://upi/pay?${upiQuery}" class="mk-upi-pay-btn">GPay</a>
-                                                <a href="phonepe://pay?${upiQuery}" class="mk-upi-pay-btn">PhonePe</a>
-                                                <a href="paytmmp://pay?${upiQuery}" class="mk-upi-pay-btn">Paytm</a>
+                                                <a href="tez://upi/pay?${upiQuery}" class="mk-upi-pay-btn" data-upi-launch="1">GPay</a>
+                                                <a href="phonepe://pay?${upiQuery}" class="mk-upi-pay-btn" data-upi-launch="1">PhonePe</a>
+                                                <a href="paytmmp://pay?${upiQuery}" class="mk-upi-pay-btn" data-upi-launch="1">Paytm</a>
                                             </div>
                                         </div>
                                     </div>
@@ -1044,16 +1051,29 @@
                                         Instant UPI QR / payment link will be shared on your WhatsApp right after order confirmation.
                                     </div>
                                 `}
-                                <div class="mk-field">
-                                    <label for="mkUtrInput">UPI Transaction Ref / UTR (Enter 12-digit UTR after paying)</label>
-                                    <input id="mkUtrInput" type="text" value="${this.escapeHtml(this.formData.utrRef)}" placeholder="12-digit UTR number (optional if paying on delivery)">
-                                </div>
+
+                                ${!showUtrSection ? `
+                                    <button type="button" class="mk-upi-complete-btn" id="mkMarkPaymentDoneBtn">
+                                        <i class="fa-solid fa-circle-check"></i> I Have Completed Payment &rarr; Enter UTR Number
+                                    </button>
+                                ` : `
+                                    <div class="mk-utr-panel" id="mkUtrSection">
+                                        <div style="font-size: 0.78rem; font-weight: 800; color: #166534; margin-bottom: 6px;">
+                                            <i class="fa-solid fa-check-double"></i> Payment Completed? Enter Your UTR Number Below
+                                        </div>
+                                        <div class="mk-field" style="margin: 0;">
+                                            <label for="mkUtrInput">12-Digit UPI Transaction Ref / UTR Number</label>
+                                            <input id="mkUtrInput" type="text" value="${this.escapeHtml(this.formData.utrRef)}" placeholder="e.g. 412345678901">
+                                        </div>
+                                    </div>
+                                `}
+
                                 <div class="mk-upi-recovery-box">
                                     <strong><i class="fa-solid fa-shield-halved"></i> Payment failed or UPI app didn&apos;t open?</strong>
-                                    <div style="margin-top: 3px;">No problem — switch to ${fallbackLabel} without losing your cart, or confirm your order and verify payment on WhatsApp.</div>
+                                    <div style="margin-top: 3px;">No problem — Cash on Delivery is unavailable, so you can switch to Pay at Gajuwaka Store pickup or contact us on WhatsApp.</div>
                                     <div class="mk-upi-recovery-actions">
-                                        <button type="button" class="mk-upi-recovery-btn" id="mkSwitchFallbackPayBtn" data-method="${fallbackMethod}">
-                                            <i class="fa-solid fa-rotate-left"></i> Switch to ${fallbackLabel}
+                                        <button type="button" class="mk-upi-recovery-btn" id="mkSwitchFallbackPayBtn">
+                                            <i class="fa-solid fa-store"></i> Switch to Pay at Gajuwaka Store
                                         </button>
                                         <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waHelpText)}" target="_blank" rel="noopener" class="mk-upi-recovery-btn">
                                             <i class="fa-brands fa-whatsapp"></i> Payment Help
@@ -1075,10 +1095,24 @@
 
                 body.querySelectorAll('input[name="mkPaymentMethod"]').forEach(radio => {
                     radio.addEventListener('change', (e) => {
-                        this.formData.utrRef = document.getElementById('mkUtrInput')?.value || '';
+                        if (e.target.disabled || e.target.value === 'CASH_ON_DELIVERY') return;
+                        this.formData.utrRef = document.getElementById('mkUtrInput')?.value || this.formData.utrRef || '';
                         this.paymentMethod = e.target.value;
                         this.renderCheckout();
                     });
+                });
+
+                body.querySelectorAll('[data-upi-launch]').forEach(link => {
+                    link.addEventListener('click', () => {
+                        this.upiPaymentCompleted = true;
+                        setTimeout(() => this.renderCheckout(), 350);
+                    });
+                });
+
+                document.getElementById('mkMarkPaymentDoneBtn')?.addEventListener('click', () => {
+                    this.upiPaymentCompleted = true;
+                    this.renderCheckout();
+                    setTimeout(() => document.getElementById('mkUtrInput')?.focus(), 50);
                 });
 
                 document.getElementById('mkCopyUpiIdBtn')?.addEventListener('click', async () => {
@@ -1088,13 +1122,18 @@
                     } catch (_) {
                         this.showToast(`UPI ID: ${upiId}`);
                     }
+                    if (!this.upiPaymentCompleted) {
+                        this.upiPaymentCompleted = true;
+                        this.renderCheckout();
+                    }
                 });
 
-                document.getElementById('mkSwitchFallbackPayBtn')?.addEventListener('click', (e) => {
-                    const nextMethod = e.currentTarget.getAttribute('data-method') || 'CASH_ON_DELIVERY';
-                    this.paymentMethod = nextMethod;
+                document.getElementById('mkSwitchFallbackPayBtn')?.addEventListener('click', () => {
+                    this.deliveryType = 'STORE_PICKUP';
+                    this.paymentMethod = 'PAY_AT_STORE';
+                    this.upiPaymentCompleted = false;
                     this.formData.utrRef = '';
-                    this.showToast(`Switched to ${nextMethod === 'PAY_AT_STORE' ? 'Pay at Gajuwaka Store' : 'Cash on Delivery'}`);
+                    this.showToast('Switched to Pay at Gajuwaka Store (Pickup)');
                     this.renderCheckout();
                 });
 
@@ -1123,6 +1162,7 @@
 
                     <div class="mk-confirmed-summary">
                         <strong>${placed.delivery_type === 'STORE_PICKUP' ? 'Store Pickup (15 Mins)' : 'Home Delivery'} &bull; ${this.escapeHtml(placed.payment_status)}</strong>
+                        ${placed.utr_ref ? `<div><span class="mk-utr-badge"><i class="fa-solid fa-receipt"></i> UTR: ${this.escapeHtml(placed.utr_ref)}</span></div>` : ''}
                         <span style="color: #64748b;">${this.escapeHtml(placed.address_text)}</span>
                         <strong style="color: #16a34a; font-size: 0.92rem; margin-top: 4px;">Payable: ${this.formatPrice(placed.total_amount)}</strong>
                     </div>
@@ -1403,6 +1443,7 @@
                                 <div>
                                     <strong style="color: #0f172a;">${this.formatPrice(o.total_amount)}</strong>
                                     <span style="color: #64748b;"> &bull; ${this.escapeHtml(o.payment_status)}</span>
+                                    ${o.utr_ref ? `<div><span class="mk-utr-badge"><i class="fa-solid fa-receipt"></i> UTR: ${this.escapeHtml(o.utr_ref)}</span></div>` : ''}
                                 </div>
                                 <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" class="mk-btn-outline" style="padding: 5px 10px; font-size: 0.74rem;">
                                     <i class="fa-brands fa-whatsapp" style="color: #16a34a;"></i> Support

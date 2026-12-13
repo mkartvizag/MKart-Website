@@ -7,7 +7,8 @@ struct CheckoutView: View {
 
     @State private var step = 1
     @State private var deliveryType: DeliveryType = .homeDelivery
-    @State private var paymentMethod: PaymentMethod = .cashOnDelivery
+    @State private var paymentMethod: PaymentMethod = .upiDirect
+    @State private var upiPaymentCompleted = false
     @State private var fullName = ""
     @State private var phone = ""
     @State private var addressLine = ""
@@ -219,44 +220,63 @@ struct CheckoutView: View {
                                 .font(.system(size: 16, weight: .heavy))
                                 .foregroundColor(.mkartDark)
 
-                            ForEach([PaymentMethod.cashOnDelivery, .payAtStore, .upiDirect], id: \.self) { method in
+                            ForEach([PaymentMethod.upiDirect, .payAtStore, .cashOnDelivery], id: \.self) { method in
+                                let isUnavailable = method == .cashOnDelivery
                                 Button {
-                                    paymentMethod = method
+                                    if !isUnavailable {
+                                        paymentMethod = method
+                                    }
                                 } label: {
                                     HStack {
-                                        Image(systemName: paymentMethod == method ? "largecircle.fill.circle" : "circle")
-                                            .foregroundColor(paymentMethod == method ? .mkartRed : .mkartMuted)
+                                        Image(systemName: (!isUnavailable && paymentMethod == method) ? "largecircle.fill.circle" : "circle")
+                                            .foregroundColor(isUnavailable ? .mkartMuted : (paymentMethod == method ? .mkartRed : .mkartMuted))
                                         VStack(alignment: .leading) {
-                                            Text(method.title)
+                                            Text(isUnavailable ? "\(method.title) (Unavailable)" : method.title)
                                                 .font(.system(size: 13, weight: .bold))
-                                                .foregroundColor(.mkartDark)
-                                            Text(method.subtitle)
+                                                .foregroundColor(isUnavailable ? .mkartMuted : .mkartDark)
+                                            Text(isUnavailable ? "Cash on Delivery is unavailable right now — use UPI or Pay at Store" : method.subtitle)
                                                 .font(.system(size: 11))
                                                 .foregroundColor(.mkartMuted)
                                         }
                                         Spacer()
                                     }
                                     .padding(10)
-                                    .background(paymentMethod == method ? Color.mkartRedBg : Color.mkartBg)
+                                    .background(isUnavailable ? Color.mkartBg.opacity(0.6) : (paymentMethod == method ? Color.mkartRedBg : Color.mkartBg))
                                     .cornerRadius(10)
+                                    .opacity(isUnavailable ? 0.65 : 1.0)
                                 }
+                                .disabled(isUnavailable)
                             }
 
                             if paymentMethod == .upiDirect {
                                 let upiId = viewModel.appConfig.merchantUpiId
                                 if upiId.isEmpty {
-                                    Text("Direct UPI app launch is disabled until merchant VPA is configured. Confirm order & pay via WhatsApp QR or Pay on Delivery.")
+                                    Text("Direct UPI app launch is disabled until merchant VPA is configured. Confirm order & pay via WhatsApp QR or Pay at Store.")
                                         .font(.system(size: 12))
                                         .foregroundColor(.mkartMuted)
                                 } else {
                                     Text("HDFC Vyapar UPI: \(upiId)")
                                         .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(.mkartDark)
-                                    TextField("UPI UTR / Transaction Ref (optional)", text: $utrRef)
-                                        .textFieldStyle(.roundedBorder)
+                                    if !upiPaymentCompleted && utrRef.isEmpty {
+                                        Button("I Have Completed Payment → Enter UTR") {
+                                            upiPaymentCompleted = true
+                                        }
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+                                        .background(Color.mkartGreen)
+                                        .cornerRadius(8)
+                                    } else {
+                                        TextField("12-digit UPI UTR / Transaction Ref", text: $utrRef)
+                                            .textFieldStyle(.roundedBorder)
+                                    }
                                 }
-                                Button("Payment failed? Switch to \(deliveryType == .storePickup ? "Pay at Store" : "Cash on Delivery")") {
-                                    paymentMethod = deliveryType == .storePickup ? .payAtStore : .cashOnDelivery
+                                Button("Payment failed? Switch to Pay at Store (Pickup)") {
+                                    deliveryType = .storePickup
+                                    paymentMethod = .payAtStore
+                                    upiPaymentCompleted = false
                                     utrRef = ""
                                 }
                                 .font(.system(size: 12, weight: .semibold))
@@ -329,6 +349,11 @@ struct CheckoutView: View {
                             Text("Order ID: \(order.orderId)")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.flipkartBlue)
+                            if !order.utrRef.isEmpty {
+                                Text("UTR / Ref: \(order.utrRef)")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(.mkartGreen)
+                            }
                             Text("Total Payable: \(StoreEngine.shared.formatPrice(amount: order.totalAmount))")
                                 .font(.system(size: 15, weight: .heavy))
 

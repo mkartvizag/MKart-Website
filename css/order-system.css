@@ -693,6 +693,73 @@ dialog.mk-order-dialog::backdrop {
     border-color: var(--color-primary, #d30000);
 }
 
+.mk-option-card.is-disabled {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+.mk-option-card.is-disabled input[type="radio"] {
+    cursor: not-allowed;
+    accent-color: #94a3b8;
+}
+
+.mk-unavailable-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 800;
+    background: #fee2e2;
+    color: #b91c1c;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.mk-upi-complete-btn {
+    width: 100%;
+    border: 1px solid #16a34a;
+    background: #16a34a;
+    color: #ffffff;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.mk-upi-complete-btn:hover {
+    background: #15803d;
+}
+
+.mk-utr-panel {
+    background: #f0fdf4;
+    border: 1px solid #86efac;
+    border-radius: 10px;
+    padding: 10px 12px;
+}
+
+.mk-utr-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    border-radius: 7px;
+    padding: 3px 9px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin-top: 4px;
+}
+
 .mk-option-card input[type="radio"] {
     accent-color: var(--color-primary, #d30000);
     width: 17px;

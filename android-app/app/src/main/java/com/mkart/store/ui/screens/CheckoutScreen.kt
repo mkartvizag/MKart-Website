@@ -110,7 +110,7 @@ fun CheckoutScreen(
     var paymentMethod by remember {
         mutableStateOf(
             if (deliveryType == DeliveryType.STORE_PICKUP) PaymentMethod.PAY_AT_STORE
-            else PaymentMethod.CASH_ON_DELIVERY
+            else PaymentMethod.UPI_DIRECT
         )
     }
 
@@ -124,6 +124,7 @@ fun CheckoutScreen(
     var pincode by remember { mutableStateOf(firstAddr?.pincode ?: StoreConfig.DEFAULT_PINCODE) }
     var saveThisAddress by remember { mutableStateOf(true) }
     var utrRef by remember { mutableStateOf("") }
+    var upiPaymentCompleted by remember { mutableStateOf(false) }
     var confirmedOrder by remember { mutableStateOf<StoreOrder?>(null) }
     val pendingOrderId = remember { StoreEngine.generateOrderId() }
 
@@ -202,9 +203,11 @@ fun CheckoutScreen(
                                             .clickable {
                                                 deliveryType = option
                                                 if (option == DeliveryType.STORE_PICKUP &&
-                                                    paymentMethod == PaymentMethod.CASH_ON_DELIVERY
+                                                    paymentMethod == PaymentMethod.UPI_DIRECT
                                                 ) {
                                                     paymentMethod = PaymentMethod.PAY_AT_STORE
+                                                } else if (paymentMethod == PaymentMethod.CASH_ON_DELIVERY) {
+                                                    paymentMethod = PaymentMethod.UPI_DIRECT
                                                 }
                                             },
                                         shape = RoundedCornerShape(10.dp),
@@ -581,14 +584,19 @@ fun CheckoutScreen(
                                 }
 
                                 PaymentMethod.entries.forEach { method ->
-                                    val selected = paymentMethod == method
+                                    val isUnavailable = method == PaymentMethod.CASH_ON_DELIVERY
+                                    val selected = !isUnavailable && paymentMethod == method
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable { paymentMethod = method },
+                                            .clickable(enabled = !isUnavailable) { paymentMethod = method },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) MKartRedBg else MKartBg,
+                                        color = when {
+                                            isUnavailable -> Color(0xFFF1F5F9)
+                                            selected -> MKartRedBg
+                                            else -> MKartBg
+                                        },
                                         border = BorderStroke(
                                             1.dp,
                                             if (selected) MKartRed else MKartBorder
@@ -600,18 +608,19 @@ fun CheckoutScreen(
                                         ) {
                                             RadioButton(
                                                 selected = selected,
-                                                onClick = { paymentMethod = method },
+                                                enabled = !isUnavailable,
+                                                onClick = { if (!isUnavailable) paymentMethod = method },
                                                 colors = RadioButtonDefaults.colors(selectedColor = MKartRed)
                                             )
                                             Column {
                                                 Text(
-                                                    text = method.title,
+                                                    text = if (isUnavailable) "${method.title} (Unavailable)" else method.title,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MKartDark
+                                                    color = if (isUnavailable) MKartMuted else MKartDark
                                                 )
                                                 Text(
-                                                    text = method.subtitle,
+                                                    text = if (isUnavailable) "Cash on Delivery is unavailable right now — use UPI or Pay at Store" else method.subtitle,
                                                     fontSize = 11.sp,
                                                     color = MKartMuted
                                                 )
@@ -625,6 +634,7 @@ fun CheckoutScreen(
                                     if (merchantUpiId.isNotBlank()) {
                                         OutlinedButton(
                                             onClick = {
+                                                upiPaymentCompleted = true
                                                 val uri = StoreEngine.buildUpiPayUri(
                                                     upiId = merchantUpiId,
                                                     merchantCode = merchantCode,
@@ -632,7 +642,7 @@ fun CheckoutScreen(
                                                     amount = summary.finalPayable
                                                 )
                                                 if (!onLaunchUpiApp(uri)) {
-                                                    onMessage("No UPI app detected. Pay to $merchantUpiId or switch to Cash on Delivery.")
+                                                    onMessage("No UPI app detected. Pay to $merchantUpiId or switch to Pay at Store.")
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
@@ -648,6 +658,7 @@ fun CheckoutScreen(
                                         OutlinedButton(
                                             onClick = {
                                                 clipboardManager.setText(AnnotatedString(merchantUpiId))
+                                                upiPaymentCompleted = true
                                                 onMessage("Copied UPI ID: $merchantUpiId")
                                             },
                                             modifier = Modifier.fillMaxWidth(),
@@ -677,41 +688,48 @@ fun CheckoutScreen(
                                         }
                                     }
 
-                                    OutlinedTextField(
-                                        value = utrRef,
-                                        onValueChange = { utrRef = it },
-                                        label = { Text("UPI Transaction Ref / UTR (After Paying)") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
+                                    if (!upiPaymentCompleted && utrRef.isBlank()) {
+                                        Button(
+                                            onClick = { upiPaymentCompleted = true },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
+                                        ) {
+                                            Text(
+                                                text = "I Have Completed Payment → Enter UTR",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Payment Completed? Enter 12-Digit UTR Number",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MKartGreen
+                                        )
+                                        OutlinedTextField(
+                                            value = utrRef,
+                                            onValueChange = { utrRef = it },
+                                            label = { Text("12-digit UPI Transaction Ref / UTR") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
 
-                                    val fallbackPay = if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                        PaymentMethod.PAY_AT_STORE
-                                    } else {
-                                        PaymentMethod.CASH_ON_DELIVERY
-                                    }
-                                    val fallbackText = if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                        "Payment failed? Switch to Pay at Store"
-                                    } else {
-                                        "Payment failed? Switch to Cash on Delivery"
-                                    }
                                     OutlinedButton(
                                         onClick = {
-                                            paymentMethod = fallbackPay
+                                            deliveryType = DeliveryType.STORE_PICKUP
+                                            paymentMethod = PaymentMethod.PAY_AT_STORE
+                                            upiPaymentCompleted = false
                                             utrRef = ""
-                                            onMessage(
-                                                if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                                    "Switched to Pay at Store"
-                                                } else {
-                                                    "Switched to Cash on Delivery"
-                                                }
-                                            )
+                                            onMessage("Switched to Pay at Gajuwaka Store (COD unavailable)")
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(10.dp)
                                     ) {
                                         Text(
-                                            text = fallbackText,
+                                            text = "Payment failed? Switch to Pay at Store (Pickup)",
                                             fontSize = 12.sp,
                                             color = MKartDark,
                                             fontWeight = FontWeight.SemiBold
@@ -838,6 +856,14 @@ fun CheckoutScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 color = MKartDark
                                             )
+                                            if (placed.utrRef.isNotBlank()) {
+                                                Text(
+                                                    text = "UTR / Ref: ${placed.utrRef}",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MKartGreen
+                                                )
+                                            }
                                             Text(
                                                 text = placed.formattedAddress,
                                                 fontSize = 12.sp,
