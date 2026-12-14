@@ -150,6 +150,23 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         )
     }
 
+    fun hasKnownCouponsSeeded(): Boolean = store.getString(KEY_KNOWN_COUPONS, "").isNotBlank()
+
+    fun loadKnownCouponCodes(): Set<String> {
+        val raw = store.getString(KEY_KNOWN_COUPONS, "")
+        if (raw.isBlank()) return emptySet()
+        return runCatching {
+            json.decodeFromString(ListSerializer(String.serializer()), raw).toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun saveKnownCouponCodes(codes: Set<String>) {
+        store.putString(
+            KEY_KNOWN_COUPONS,
+            json.encodeToString(ListSerializer(String.serializer()), codes.toList())
+        )
+    }
+
     fun clearAllUserData() {
         store.putString(KEY_CART, "[]")
         store.putString(KEY_WISHLIST, "[]")
@@ -172,5 +189,6 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         private const val KEY_APP_CONFIG = "cached_app_config"
         private const val KEY_LAST_SEEN_PILL_ID = "last_seen_pill_id"
         private const val KEY_ORDER_STATUS_MAP = "known_order_status_map"
+        private const val KEY_KNOWN_COUPONS = "known_coupon_codes"
     }
 }

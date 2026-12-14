@@ -3,6 +3,8 @@ package com.mkart.store
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mkart.store.notifications.MKartBackgroundSyncWorker
+import com.mkart.store.notifications.MKartNotificationHelper
 import com.mkart.store.shared.AndroidKeyValueStore
 import com.mkart.store.shared.AndroidPlatformActions
 import com.mkart.store.shared.AndroidStoreRepository
@@ -82,7 +84,8 @@ data class MKartUiState(
     val availableUpdateConfig: RemoteAppConfig? = null,
     val updatePromptDismissedVersion: Int = 0,
     val appConfig: RemoteAppConfig = RemoteAppConfig(),
-    val activePill: DynamicPillState? = null
+    val activePill: DynamicPillState? = null,
+    val systemNotificationsEnabled: Boolean = true
 )
 
 class MKartViewModel(application: Application) : AndroidViewModel(application) {
@@ -102,7 +105,8 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             recentlyViewedIds = keyValueStore.loadRecentlyViewedIds(),
             recentSearches = keyValueStore.loadRecentSearches(),
             selectedPincode = keyValueStore.loadSelectedPincode(),
-            appConfig = keyValueStore.loadCachedAppConfig()
+            appConfig = keyValueStore.loadCachedAppConfig(),
+            systemNotificationsEnabled = keyValueStore.isSystemNotificationsEnabled()
         )
     )
     val uiState: StateFlow<MKartUiState> = _uiState.asStateFlow()
@@ -115,6 +119,8 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     private var pillUidCounter: Long = 0L
 
     init {
+        MKartNotificationHelper.ensureChannels(application)
+        MKartBackgroundSyncWorker.schedulePeriodic(application)
         refreshStoreProducts(notify = false)
         viewModelScope.launch {
             while (isActive) {
@@ -211,8 +217,9 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun mergeCloudOrdersIntoState(fetched: List<StoreOrder>) {
         if (fetched.isEmpty()) return
+        val previousLocal = _uiState.value.localOrders
         val byId = fetched.associateBy { it.orderId }
-        val updatedLocal = _uiState.value.localOrders.map { local ->
+        val updatedLocal = previousLocal.map { local ->
             byId[local.orderId]?.let { cloud ->
                 local.copy(
                     orderStatus = cloud.orderStatus,
@@ -221,34 +228,23 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
             } ?: local
         }
         keyValueStore.saveLocalOrders(updatedLocal)
-        val knownStatuses = keyValueStore.loadKnownOrderStatuses().toMutableMap()
-        var changedOrder: StoreOrder? = null
-        var statusMapDirty = false
-        fetched.forEach { cloud ->
-            val sig = "${cloud.orderStatus}||${cloud.paymentStatus}"
-            val prev = knownStatuses[cloud.orderId]
-            if (prev != null && prev != sig) {
-                changedOrder = cloud
-            }
-            if (prev != sig) {
-                knownStatuses[cloud.orderId] = sig
-                statusMapDirty = true
-            }
-        }
-        if (statusMapDirty) {
-            keyValueStore.saveKnownOrderStatuses(knownStatuses)
-        }
+        val alerts = MKartNotificationHelper.evaluateOrderChanges(
+            store = keyValueStore,
+            fetchedOrders = fetched,
+            localOrdersSnapshot = previousLocal
+        )
         _uiState.update {
             it.copy(
                 cloudOrders = fetched,
                 localOrders = updatedLocal
             )
         }
-        changedOrder?.let { updated ->
+        alerts.lastOrNull()?.let { alert ->
+            val updated = alert.order
             showDynamicPill(
                 tag = "ORDER UPDATE",
-                title = "Order #${updated.orderId}: ${updated.orderStatus}",
-                subtitle = updated.paymentStatus,
+                title = alert.title,
+                subtitle = alert.body,
                 tone = if (updated.orderStatus.equals("Cancelled", ignoreCase = true)) PillTone.ERROR else PillTone.INFO,
                 ctaText = "Track",
                 targetType = "orders",
@@ -543,6 +539,10 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
     fun placeOrder(order: StoreOrder) {
         val orders = listOf(order) + _uiState.value.localOrders
         keyValueStore.saveLocalOrders(orders)
+        val knownStatuses = keyValueStore.loadKnownOrderStatuses().toMutableMap()
+        knownStatuses[order.orderId] = "${order.orderStatus}||${order.paymentStatus}"
+        keyValueStore.saveKnownOrderStatuses(knownStatuses)
+        MKartBackgroundSyncWorker.scheduleOrderFollowUp(getApplication(), delayMinutes = 2L)
 
         val wasFromCart = _uiState.value.checkoutWasFromCart
         if (wasFromCart) {
@@ -661,30 +661,46 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 availableUpdateConfig = if (hasUpdate) cfg else null
             )
         }
-        val remotePill = cfg.livePill
-        if (remotePill != null && remotePill.enabled && remotePill.id.isNotBlank() && remotePill.title.isNotBlank()) {
-            val seenId = keyValueStore.loadLastSeenPillId()
-            if (seenId != remotePill.id) {
-                keyValueStore.saveLastSeenPillId(remotePill.id)
-                val pillTone = when (remotePill.tone.lowercase()) {
-                    "success" -> PillTone.SUCCESS
-                    "promo" -> PillTone.PROMO
-                    "wish" -> PillTone.WISH
-                    "info" -> PillTone.INFO
-                    "error" -> PillTone.ERROR
-                    else -> PillTone.DEAL
-                }
-                showDynamicPill(
-                    tag = remotePill.tag.ifBlank { "LIVE UPDATE" },
-                    title = remotePill.title,
-                    subtitle = remotePill.subtitle.ifBlank { "MKart Old Gajuwaka • Tap to open" },
-                    imageUrl = remotePill.imageUrl,
-                    tone = pillTone,
-                    ctaText = remotePill.ctaText.ifBlank { "View" },
-                    targetType = remotePill.targetType,
-                    durationMs = 5800L
-                )
+        val offerAlerts = MKartNotificationHelper.evaluateOfferChanges(keyValueStore, cfg)
+        offerAlerts.firstOrNull()?.let { alert ->
+            val pillTone = when (alert.tone.lowercase()) {
+                "success" -> PillTone.SUCCESS
+                "promo" -> PillTone.PROMO
+                "wish" -> PillTone.WISH
+                "info" -> PillTone.INFO
+                "error" -> PillTone.ERROR
+                else -> PillTone.DEAL
             }
+            showDynamicPill(
+                tag = alert.tag,
+                title = alert.title,
+                subtitle = alert.body,
+                imageUrl = alert.imageUrl,
+                tone = pillTone,
+                ctaText = alert.ctaText,
+                targetType = alert.targetType,
+                durationMs = 5800L
+            )
+        }
+    }
+
+    fun toggleSystemNotifications(enabled: Boolean) {
+        keyValueStore.setSystemNotificationsEnabled(enabled)
+        _uiState.update { it.copy(systemNotificationsEnabled = enabled) }
+        if (enabled) {
+            MKartBackgroundSyncWorker.schedulePeriodic(getApplication())
+            emitMessage("Background order & offer alerts enabled")
+        } else {
+            emitMessage("Background offer & order notifications paused")
+        }
+    }
+
+    fun sendTestSystemNotification() {
+        val sent = MKartNotificationHelper.postSampleTestNotification(getApplication())
+        if (sent) {
+            emitMessage("Sent sample notification — check your status bar / notification shade!")
+        } else {
+            emitMessage("Enable Notification permission for MKart Store in Settings to receive background alerts.")
         }
     }
 

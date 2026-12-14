@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SupportAgent
@@ -52,6 +53,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,6 +118,11 @@ fun AccountScreen(
     isCheckingUpdate: Boolean = false,
     onCheckForUpdate: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
+    systemNotificationsEnabled: Boolean = true,
+    hasNotificationPermission: Boolean = true,
+    onToggleSystemNotifications: (Boolean) -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
     appConfig: RemoteAppConfig = RemoteAppConfig(),
     modifier: Modifier = Modifier
 ) {
@@ -666,6 +674,68 @@ fun AccountScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                     HorizontalDivider(color = MKartBorder)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (hasNotificationPermission && systemNotificationsEnabled) MKartGreen else MKartRed,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "System Background Notifications",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MKartDark
+                            )
+                            Text(
+                                text = when {
+                                    !hasNotificationPermission -> "OS permission blocked • Tap Switch or Test to allow alerts"
+                                    systemNotificationsEnabled -> "Order Confirmed, Ready for Pickup & New Offer Alerts Active"
+                                    else -> "Paused • Turn on for background status bar alerts"
+                                },
+                                fontSize = 11.sp,
+                                color = if (!hasNotificationPermission) MKartRed else MKartMuted
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onSendTestNotification,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text("Test Alert", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FlipkartBlue)
+                                }
+                                if (!hasNotificationPermission) {
+                                    OutlinedButton(
+                                        onClick = onOpenNotificationSettings,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("OS Settings", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MKartDark)
+                                    }
+                                }
+                            }
+                        }
+                        Switch(
+                            checked = hasNotificationPermission && systemNotificationsEnabled,
+                            onCheckedChange = onToggleSystemNotifications,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MKartGreen
+                            )
+                        )
+                    }
+                    HorizontalDivider(color = MKartBorder, modifier = Modifier.padding(horizontal = 14.dp))
 
                     LegalMenuRow(
                         icon = Icons.Outlined.SystemUpdate,

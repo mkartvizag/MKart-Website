@@ -218,9 +218,10 @@ final class MKartStoreViewModel: ObservableObject {
 
     private func mergeCloudOrders(_ found: [StoreOrder]) {
         guard !found.isEmpty else { return }
+        let previousLocal = self.localOrders
         self.cloudOrders = found
         let byId = Dictionary(uniqueKeysWithValues: found.map { ($0.orderId, $0) })
-        let updatedLocal = self.localOrders.map { local -> StoreOrder in
+        let updatedLocal = previousLocal.map { local -> StoreOrder in
             if let cloud = byId[local.orderId] {
                 return StoreOrder(
                     orderId: local.orderId,
@@ -241,6 +242,11 @@ final class MKartStoreViewModel: ObservableObject {
         }
         self.localOrders = updatedLocal
         self.bridge.preferences.saveLocalOrders(list: updatedLocal)
+        MKartNotificationService.shared.evaluateOrderAlerts(
+            found,
+            localSnapshot: previousLocal,
+            fireSystemNotification: UIApplication.shared.applicationState != .active
+        )
     }
 
     func selectTab(_ tab: IosMainTab) {
@@ -461,6 +467,7 @@ final class MKartStoreViewModel: ObservableObject {
         let nextOrders = [order] + localOrders
         localOrders = nextOrders
         bridge.preferences.saveLocalOrders(list: nextOrders)
+        MKartNotificationService.shared.recordPlacedOrderStatus(order)
 
         if checkoutWasFromCart {
             cartItems = []
@@ -529,6 +536,10 @@ final class MKartStoreViewModel: ObservableObject {
     private func applyFetchedAppConfig(_ cfg: RemoteAppConfig) {
         bridge.preferences.saveCachedAppConfig(config: cfg)
         appConfig = cfg
+        MKartNotificationService.shared.evaluateConfigAlerts(
+            cfg,
+            fireSystemNotification: UIApplication.shared.applicationState != .active
+        )
         let rawBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         let installedCode = Int32(rawBuild ?? "") ?? StoreConfig.shared.APP_VERSION_CODE
         let hasUpdate = StoreEngine.shared.isUpdateAvailable(
@@ -536,6 +547,38 @@ final class MKartStoreViewModel: ObservableObject {
             latestVersionCode: cfg.latestVersionCode
         )
         availableUpdateConfig = hasUpdate ? cfg : nil
+    }
+
+    func handleNotificationTarget(_ target: String) {
+        let raw = target.trimmingCharacters(in: .whitespacesAndNewlines)
+        activeDetailProduct = nil
+        checkoutItems = nil
+        isSearchSheetOpen = false
+        if raw == "orders" || raw == "wishlist" {
+            selectedTab = .account
+        } else if raw.hasPrefix("tab:") {
+            let name = String(raw.dropFirst(4)).lowercased()
+            switch name {
+            case "categories": selectedTab = .categories
+            case "trending": selectedTab = .trending
+            case "bag", "cart": selectedTab = .cart
+            case "account": selectedTab = .account
+            default: selectedTab = .home
+            }
+        } else if raw.hasPrefix("coupon:") {
+            let code = String(raw.dropFirst(7)).uppercased()
+            selectedTab = .cart
+            if !code.isEmpty { appliedCouponCode = code }
+        } else if raw.hasPrefix("product:") {
+            let pid = String(raw.dropFirst(8))
+            if let match = products.first(where: { $0.id == pid }) {
+                openProductDetail(match)
+            } else {
+                selectedTab = .home
+            }
+        } else {
+            selectedTab = .home
+        }
     }
 
     func dismissUpdatePrompt() {

@@ -18,7 +18,8 @@
         orders: 'mkart_web_orders_v1',
         coupon: 'mkart_web_coupon_v1',
         seenPill: 'mkart_web_seen_pill_id_v1',
-        orderStatusMap: 'mkart_web_order_status_map_v1'
+        orderStatusMap: 'mkart_web_order_status_map_v1',
+        knownCoupons: 'mkart_web_known_coupons_v1'
     };
 
     const DEFAULT_STORE_CONFIG = {
@@ -75,6 +76,90 @@
             this.updateWishlistBadges();
             this.fetchRemoteConfig();
             this.startBackgroundLiveSync();
+            this.handleInitialNotifyTarget();
+        }
+
+        handleInitialNotifyTarget() {
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                const target = params.get('notifyTarget');
+                if (target) {
+                    params.delete('notifyTarget');
+                    const nextUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + (window.location.hash || '');
+                    window.history.replaceState({}, '', nextUrl);
+                    setTimeout(() => this.executePillTarget(target), 650);
+                }
+            } catch (_) {}
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.addEventListener('message', (event) => {
+                    if (event.data && event.data.type === 'mkart:notify-target' && event.data.target) {
+                        this.executePillTarget(event.data.target);
+                    }
+                });
+            }
+        }
+
+        async showSystemBrowserNotification(title, body, target = 'orders', tag = 'mkart-alert') {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            try {
+                if ('serviceWorker' in navigator) {
+                    const reg = await navigator.serviceWorker.getRegistration();
+                    if (reg && typeof reg.showNotification === 'function') {
+                        await reg.showNotification(title, {
+                            body,
+                            icon: 'images/mkart-favicon-512.png',
+                            badge: 'images/mkart-favicon-512.png',
+                            tag,
+                            data: { target }
+                        });
+                        return;
+                    }
+                }
+                const n = new Notification(title, {
+                    body,
+                    icon: 'images/mkart-favicon-512.png',
+                    tag
+                });
+                n.onclick = () => {
+                    window.focus();
+                    this.executePillTarget(target);
+                    n.close();
+                };
+            } catch (_) {}
+        }
+
+        async requestBrowserNotifications() {
+            if (!('Notification' in window)) {
+                this.showToast('System notifications are supported in Chrome, Edge, or our Android App.');
+                return;
+            }
+            if (Notification.permission === 'granted') {
+                await this.showSystemBrowserNotification(
+                    'MKart System Alerts Active!',
+                    'You will receive live background notifications for Order Confirmed, Ready for Pickup & New Offer Sales.',
+                    'orders',
+                    'mkart-test-alert'
+                );
+                this.showToast('System notification sent! Check your notifications.');
+                return;
+            }
+            if (Notification.permission === 'denied') {
+                this.showToast('Notifications blocked in browser settings. Enable site notifications or install the MKart Android App.');
+                return;
+            }
+            const perm = await Notification.requestPermission();
+            if (perm === 'granted') {
+                this.showToast('System notifications enabled for Orders & Offer Sales!');
+                await this.showSystemBrowserNotification(
+                    'MKart Alerts Enabled',
+                    'We will alert you when your orders are Confirmed, Ready for Pickup, or New Sales drop!',
+                    'orders',
+                    'mkart-enabled'
+                );
+            } else {
+                this.showToast('Permission not granted — you will still see live in-page pills.');
+            }
+            this.renderOrdersTracker(false);
         }
 
         escapeHtml(str) {
@@ -158,6 +243,7 @@
                     this.storeConfig = merged;
                     this.renderStoreOpenBanner();
                     this.maybeTriggerRemotePill(merged.live_pill);
+                    this.maybeNotifyNewCoupons(merged.coupons);
                     window.dispatchEvent(new CustomEvent('mkart:store-updated'));
                 }
             } catch (e) {
@@ -168,7 +254,8 @@
         startBackgroundLiveSync() {
             this._lastBgSyncMs = Date.now();
             const runSync = async () => {
-                if (document.visibilityState !== 'visible') return;
+                const bgAllowed = ('Notification' in window && Notification.permission === 'granted');
+                if (document.visibilityState !== 'visible' && !bgAllowed) return;
                 const now = Date.now();
                 if (now - (this._lastBgSyncMs || 0) < 15000) return;
                 this._lastBgSyncMs = now;
@@ -192,6 +279,14 @@
             const seenId = localStorage.getItem(STORAGE_KEYS.seenPill) || '';
             if (seenId === String(pill.id)) return;
             localStorage.setItem(STORAGE_KEYS.seenPill, String(pill.id));
+            if (document.visibilityState !== 'visible') {
+                this.showSystemBrowserNotification(
+                    pill.title,
+                    pill.subtitle || 'MKart Old Gajuwaka • Tap to open',
+                    pill.targetType || 'tab:trending',
+                    `mkart-pill-${pill.id}`
+                );
+            }
             setTimeout(() => {
                 this.showDynamicPill({
                     tag: pill.tag || 'LIVE UPDATE',
@@ -205,6 +300,29 @@
                     onCta: () => this.executePillTarget(pill.targetType || 'tab:trending', pill)
                 });
             }, 650);
+        }
+
+        maybeNotifyNewCoupons(coupons) {
+            const active = (Array.isArray(coupons) ? coupons : []).filter(c => c && c.active !== false && c.code);
+            const activeCodes = active.map(c => String(c.code).trim().toUpperCase());
+            const existingRaw = localStorage.getItem(STORAGE_KEYS.knownCoupons);
+            if (!existingRaw) {
+                this.saveJson(STORAGE_KEYS.knownCoupons, activeCodes);
+                return;
+            }
+            const known = new Set(this.loadJson(STORAGE_KEYS.knownCoupons, []));
+            const newlyAdded = active.filter(c => !known.has(String(c.code).trim().toUpperCase()));
+            this.saveJson(STORAGE_KEYS.knownCoupons, activeCodes);
+            if (newlyAdded.length && document.visibilityState !== 'visible') {
+                const cp = newlyAdded[0];
+                const code = String(cp.code).trim().toUpperCase();
+                this.showSystemBrowserNotification(
+                    `New Offer: Use ${code} (${cp.title || 'Special Discount'})`,
+                    cp.description || 'Tap to apply coupon automatically in your Bag!',
+                    `coupon:${code}`,
+                    `mkart-coupon-${code}`
+                );
+            }
         }
 
         executePillTarget(targetType, pill = {}) {
@@ -1967,6 +2085,9 @@
             };
             this.localOrders = [storedOrder, ...this.localOrders.filter(o => o.order_id !== storedOrder.order_id)].slice(0, 20);
             this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+            const statusMap = this.loadJson(STORAGE_KEYS.orderStatusMap, {}) || {};
+            statusMap[storedOrder.order_id] = `${storedOrder.order_status}||${storedOrder.payment_status}`;
+            this.saveJson(STORAGE_KEYS.orderStatusMap, statusMap);
 
             if (this.checkoutWasFromCart) {
                 this.cart = [];
@@ -2068,11 +2189,26 @@
                 this.saveJson(STORAGE_KEYS.orderStatusMap, statusMap);
             }
             if (changedOrder) {
+                const st = changedOrder.order_status || 'Updated';
+                const notifTitle = st === 'Ready for Pickup'
+                    ? `Ready for Pickup! — Order #${changedOrder.order_id}`
+                    : (st === 'Confirmed' ? `Order #${changedOrder.order_id} Confirmed!` : `Order #${changedOrder.order_id}: ${st}`);
+                const notifBody = st === 'Ready for Pickup'
+                    ? 'Your items are packed & ready at MKart Old Gajuwaka counter. Come pick them up anytime!'
+                    : (changedOrder.payment_status || 'Updated by MKart Admin');
+                if (document.visibilityState !== 'visible') {
+                    this.showSystemBrowserNotification(
+                        notifTitle,
+                        notifBody,
+                        'orders',
+                        `mkart-order-${changedOrder.order_id}`
+                    );
+                }
                 this.showDynamicPill({
                     tag: 'ORDER UPDATE',
-                    title: `Order #${changedOrder.order_id}: ${changedOrder.order_status || 'Updated'}`,
-                    subtitle: changedOrder.payment_status || 'Updated by MKart Admin',
-                    tone: String(changedOrder.order_status || '').toLowerCase() === 'cancelled' ? 'error' : 'info',
+                    title: notifTitle,
+                    subtitle: notifBody,
+                    tone: String(st).toLowerCase() === 'cancelled' ? 'error' : 'info',
                     icon: 'fa-solid fa-box',
                     ctaText: 'Track',
                     duration: 6000,
@@ -2145,9 +2281,17 @@
                 new Date(b.created_at || 0) - new Date(a.created_at || 0)
             );
 
+            const notifPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
             body.innerHTML = `
                 <div class="mk-panel-card">
-                    <div class="mk-panel-heading"><i class="fa-solid fa-magnifying-glass"></i> Track Any App or Web Order by Phone</div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                        <div class="mk-panel-heading" style="margin-bottom: 0;"><i class="fa-solid fa-magnifying-glass"></i> Track Any App or Web Order by Phone</div>
+                        ${notifPerm !== 'unsupported' ? `
+                            <button type="button" class="mk-btn-outline" id="mkEnableWebAlertsBtn" style="padding: 5px 10px; font-size: 0.72rem; ${notifPerm === 'granted' ? 'border-color: #16a34a; color: #15803d; background: #f0fdf4;' : ''}">
+                                <i class="fa-solid fa-bell"></i> ${notifPerm === 'granted' ? 'System Alerts Active (Test)' : 'Enable System Alerts'}
+                            </button>
+                        ` : ''}
+                    </div>
                     <div class="mk-track-lookup-row">
                         <input type="tel" id="mkTrackPhoneInput" maxlength="10" value="${this.escapeHtml(this.trackPhoneQuery || '')}" placeholder="Enter 10-digit mobile number">
                         <button type="button" class="mk-btn-primary" id="mkTrackLookupBtn" style="padding: 9px 14px; font-size: 0.82rem;">
@@ -2227,6 +2371,9 @@
                 }).join('')}
             `;
 
+            document.getElementById('mkEnableWebAlertsBtn')?.addEventListener('click', () => {
+                this.requestBrowserNotifications();
+            });
             document.getElementById('mkTrackPhoneInput')?.addEventListener('input', (e) => {
                 e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
             });

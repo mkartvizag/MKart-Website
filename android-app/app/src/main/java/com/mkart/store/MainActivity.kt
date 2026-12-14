@@ -1,9 +1,16 @@
 package com.mkart.store
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -106,6 +113,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -119,6 +127,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.mkart.store.notifications.MKartNotificationHelper
 import com.mkart.store.shared.StoreConfig
 import com.mkart.store.shared.StoreEngine
 import com.mkart.store.shared.StoreProduct
@@ -142,27 +151,79 @@ import com.mkart.store.ui.theme.MyntraPink
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationTargetState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        extractNotificationTarget(intent)
         setContent {
             MKartStoreTheme {
-                MKartStoreRoot()
+                MKartStoreRoot(
+                    pendingNotificationTarget = pendingNotificationTargetState.value,
+                    onConsumeNotificationTarget = { pendingNotificationTargetState.value = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractNotificationTarget(intent)
+    }
+
+    private fun extractNotificationTarget(intent: Intent?) {
+        val target = intent?.getStringExtra(MKartNotificationHelper.EXTRA_NOTIFICATION_TARGET)
+        if (!target.isNullOrBlank()) {
+            pendingNotificationTargetState.value = target
+            intent.removeExtra(MKartNotificationHelper.EXTRA_NOTIFICATION_TARGET)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
+fun MKartStoreRoot(
+    viewModel: MKartViewModel = viewModel(),
+    pendingNotificationTarget: String? = null,
+    onConsumeNotificationTarget: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLaunchSplash by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    var hasNotificationPermission by remember {
+        mutableStateOf(MKartNotificationHelper.hasSystemPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || MKartNotificationHelper.hasSystemPermission(context)
+        if (granted) {
+            viewModel.toggleSystemNotifications(true)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !MKartNotificationHelper.hasSystemPermission(context)
+        ) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(pendingNotificationTarget) {
+        if (!pendingNotificationTarget.isNullOrBlank()) {
+            viewModel.handleDynamicPillAction(pendingNotificationTarget)
+            onConsumeNotificationTarget()
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = MKartNotificationHelper.hasSystemPermission(context)
                 viewModel.syncInBackground()
             }
         }
@@ -621,6 +682,39 @@ fun MKartStoreRoot(viewModel: MKartViewModel = viewModel()) {
                             isCheckingUpdate = state.isCheckingUpdate,
                             onCheckForUpdate = { viewModel.checkForAppUpdate() },
                             onDownloadUpdate = { viewModel.downloadAndInstallUpdate() },
+                            systemNotificationsEnabled = state.systemNotificationsEnabled,
+                            hasNotificationPermission = hasNotificationPermission,
+                            onToggleSystemNotifications = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !MKartNotificationHelper.hasSystemPermission(context)
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.toggleSystemNotifications(enabled)
+                                }
+                            },
+                            onOpenNotificationSettings = {
+                                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    val appSettings = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null)
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching { context.startActivity(appSettings) }
+                                }
+                            },
+                            onSendTestNotification = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !MKartNotificationHelper.hasSystemPermission(context)
+                                ) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.sendTestSystemNotification()
+                                }
+                            },
                             appConfig = state.appConfig,
                             modifier = contentModifier
                         )

@@ -1,16 +1,16 @@
 /**
  * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-store-v8';
+const CACHE_NAME = 'mkart-store-v9';
 const SHELL_ASSETS = [
     './',
     './index.html',
     './css/style.css',
-    './css/order-system.css?v=20261214c',
+    './css/order-system.css?v=20261214d',
     './css/mobile-app.css?v=20261214a',
     './js/main.js',
     './js/qrcode.min.js',
-    './js/order-system.js?v=20261214c',
+    './js/order-system.js?v=20261214e',
     './js/products.js',
     './js/mobile-app.js?v=20261214b'
 ];
@@ -72,5 +72,26 @@ self.addEventListener('fetch', (event) => {
                 }
                 return new Response('Offline', { status: 503, statusText: 'Offline' });
             })
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    const target = (event.notification && event.notification.data && event.notification.data.target) || 'orders';
+    event.notification.close();
+    const targetUrl = `./?notifyTarget=${encodeURIComponent(target)}`;
+
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+            for (const client of clientsList) {
+                if ('focus' in client) {
+                    client.postMessage({ type: 'mkart:notify-target', target });
+                    return client.focus();
+                }
+            }
+            if (self.clients.openWindow) {
+                return self.clients.openWindow(targetUrl);
+            }
+            return null;
+        })
     );
 });

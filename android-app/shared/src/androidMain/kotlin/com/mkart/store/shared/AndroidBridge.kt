@@ -58,6 +58,13 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
     fun saveLastSeenPillId(id: String) = helper.saveLastSeenPillId(id)
     fun loadKnownOrderStatuses(): Map<String, String> = helper.loadKnownOrderStatuses()
     fun saveKnownOrderStatuses(map: Map<String, String>) = helper.saveKnownOrderStatuses(map)
+    fun hasKnownCouponsSeeded(): Boolean = helper.hasKnownCouponsSeeded()
+    fun loadKnownCouponCodes(): Set<String> = helper.loadKnownCouponCodes()
+    fun saveKnownCouponCodes(codes: Set<String>) = helper.saveKnownCouponCodes(codes)
+    fun isSystemNotificationsEnabled(): Boolean = prefs.getBoolean("system_notifications_enabled", true)
+    fun setSystemNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("system_notifications_enabled", enabled).apply()
+    }
     fun loadLastAutoDownloadedVersionCode(): Int = prefs.getInt("last_auto_dl_ver", 0)
     fun saveLastAutoDownloadedVersionCode(versionCode: Int) {
         prefs.edit().putInt("last_auto_dl_ver", versionCode).apply()
