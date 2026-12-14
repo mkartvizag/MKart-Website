@@ -946,7 +946,140 @@ dialog.mk-order-dialog::backdrop {
     margin-top: 6px;
 }
 
-/* Swiggy / Blinkit Payment Verification Screen */
+/* Swiggy / Blinkit Dedicated Full-Screen Payment Verification Page */
+dialog.mk-upi-fullscreen-dialog {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: linear-gradient(165deg, #090d16 0%, #0f172a 48%, #172554 100%);
+    color: #ffffff;
+    overflow: hidden;
+}
+
+dialog.mk-upi-fullscreen-dialog::backdrop {
+    background: #090d16;
+}
+
+.mk-upi-fs-shell {
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.mk-upi-fs-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+    background: rgba(9, 13, 22, 0.72);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+}
+
+.mk-upi-fs-back {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.mk-upi-fs-amount-pill {
+    background: rgba(34, 197, 94, 0.16);
+    color: #86efac;
+    border: 1px solid rgba(134, 239, 172, 0.35);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.84rem;
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+.mk-upi-fs-body {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 18px;
+    gap: 16px;
+    text-align: center;
+}
+
+.mk-upi-fs-inner {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+}
+
+.mk-upi-fs-steps {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    text-align: left;
+}
+
+.mk-upi-fs-step-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #cbd5e1;
+}
+
+.mk-upi-fs-step-row.is-done {
+    color: #86efac;
+}
+
+.mk-upi-fs-step-row.is-active {
+    color: #ffffff;
+}
+
+.mk-upi-fs-footer {
+    width: 100%;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: rgba(9, 13, 22, 0.84);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.mk-upi-fs-footer-inner {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
 .mk-upi-verify-card {
     margin-top: 12px;
     background: linear-gradient(160deg, #0f172a 0%, #172554 100%);
@@ -991,29 +1124,29 @@ dialog.mk-order-dialog::backdrop {
 
 .mk-upi-ring-wrap {
     position: relative;
-    width: 112px;
-    height: 112px;
+    width: 140px;
+    height: 140px;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
 .mk-upi-ring-wrap svg {
-    width: 112px;
-    height: 112px;
+    width: 140px;
+    height: 140px;
     transform: rotate(-90deg);
 }
 
 .mk-upi-ring-bg {
     fill: none;
     stroke: rgba(255, 255, 255, 0.14);
-    stroke-width: 7;
+    stroke-width: 8;
 }
 
 .mk-upi-ring-fg {
     fill: none;
     stroke: #38bdf8;
-    stroke-width: 7;
+    stroke-width: 8;
     stroke-linecap: round;
     transition: stroke-dashoffset 0.8s linear, stroke 0.3s ease;
 }
@@ -1036,7 +1169,7 @@ dialog.mk-order-dialog::backdrop {
 }
 
 .mk-upi-clock-center strong {
-    font-size: 1.25rem;
+    font-size: 1.55rem;
     font-weight: 900;
     letter-spacing: 0.03em;
     color: #ffffff;
@@ -1044,24 +1177,25 @@ dialog.mk-order-dialog::backdrop {
 }
 
 .mk-upi-clock-center span {
-    font-size: 0.62rem;
+    font-size: 0.64rem;
     font-weight: 700;
     color: #94a3b8;
     text-transform: uppercase;
 }
 
 .mk-upi-verify-title {
-    font-size: 0.96rem;
-    font-weight: 800;
+    font-size: 1.08rem;
+    font-weight: 900;
     color: #ffffff;
     margin: 0;
 }
 
 .mk-upi-verify-sub {
-    font-size: 0.76rem;
+    font-size: 0.82rem;
     color: #cbd5e1;
-    line-height: 1.45;
-    max-width: 310px;
+    line-height: 1.48;
+    max-width: 340px;
+    margin: 0;
 }
 
 .mk-upi-wait-btn {

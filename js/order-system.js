@@ -531,6 +531,9 @@
                     </div>
                 </dialog>
 
+                <!-- Dedicated Full-Screen Swiggy/Blinkit UPI Verification Page -->
+                <dialog id="mkUpiVerifyScreen" class="mk-upi-fullscreen-dialog" closedby="none" aria-label="UPI Payment Verification"></dialog>
+
                 <!-- Live Order Tracking Dialog -->
                 <dialog id="mkOrdersDialog" class="mk-order-dialog" closedby="any" aria-labelledby="mkOrdersTitle">
                     <div class="mk-dialog-shell">
@@ -604,7 +607,10 @@
                 checkoutDlg.addEventListener('click', (e) => {
                     if (e.target === checkoutDlg) checkoutDlg.close();
                 });
-                checkoutDlg.addEventListener('close', () => this.stopUpiTicker());
+                checkoutDlg.addEventListener('close', () => {
+                    this.stopUpiTicker();
+                    this.closeUpiVerifyFullscreen();
+                });
             }
 
             const ordersDlg = document.getElementById('mkOrdersDialog');
@@ -1184,6 +1190,179 @@
             }
         }
 
+        closeUpiVerifyFullscreen() {
+            this.stopUpiTicker();
+            const fsDlg = document.getElementById('mkUpiVerifyScreen');
+            if (fsDlg && fsDlg.open) {
+                try { fsDlg.close(); } catch (_) { fsDlg.removeAttribute('open'); }
+            }
+        }
+
+        openUpiVerifyFullscreen(summary, contextData) {
+            const fsDlg = document.getElementById('mkUpiVerifyScreen');
+            if (!fsDlg) return;
+            this._lastVerifyContext = { summary, ...contextData };
+            this.renderUpiVerifyFullscreen();
+            if (!fsDlg.open) {
+                if (typeof fsDlg.showModal === 'function') fsDlg.showModal();
+                else fsDlg.setAttribute('open', 'open');
+            }
+            this.startUpiTicker(summary);
+        }
+
+        renderUpiVerifyFullscreen() {
+            const fsDlg = document.getElementById('mkUpiVerifyScreen');
+            const ctx = this._lastVerifyContext;
+            if (!fsDlg || !ctx) return;
+            const { summary, upiUri, qrSvgHtml, upiId, waNum, waHelpText } = ctx;
+            const timerState = this.getUpiTimerState();
+            const circumference = 289.0265;
+            const dashOffset = circumference * (1 - (timerState.totalRemain / 300));
+
+            fsDlg.innerHTML = `
+                <div class="mk-upi-fs-shell">
+                    <div class="mk-upi-fs-topbar">
+                        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                            <button type="button" class="mk-upi-fs-back" id="mkUpiFsBackBtn" aria-label="Back to payment options">
+                                <i class="fa-solid fa-arrow-left"></i>
+                            </button>
+                            <div style="text-align:left;min-width:0;">
+                                <div style="font-size:0.92rem;font-weight:800;color:#ffffff;">MKart Secure UPI</div>
+                                <div style="font-size:0.7rem;color:#94a3b8;">Order #${this.escapeHtml(this.pendingOrderId)}</div>
+                            </div>
+                        </div>
+                        <span class="mk-upi-fs-amount-pill">${this.formatPrice(summary.finalPayable)}</span>
+                    </div>
+
+                    <div class="mk-upi-fs-body">
+                        <div class="mk-upi-fs-inner">
+                            <span class="mk-upi-live-pill ${timerState.isExpired ? 'is-expired' : (timerState.isUnlocked ? 'is-ready' : '')}">
+                                <i class="fa-solid ${timerState.isExpired ? 'fa-triangle-exclamation' : (timerState.isUnlocked ? 'fa-circle-check' : 'fa-shield-halved')}"></i>
+                                ${timerState.isExpired ? 'Session Expired' : (timerState.isUnlocked ? 'Ready to Confirm' : 'Verifying Payment')}
+                            </span>
+
+                            <div class="mk-upi-ring-wrap">
+                                <svg viewBox="0 0 112 112" aria-hidden="true">
+                                    <circle class="mk-upi-ring-bg" cx="56" cy="56" r="46"></circle>
+                                    <circle id="mkUpiRingFg" class="mk-upi-ring-fg ${timerState.isExpired ? 'is-expired' : (timerState.isUnlocked ? 'is-ready' : '')}" cx="56" cy="56" r="46" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
+                                </svg>
+                                <div class="mk-upi-clock-center">
+                                    <strong id="mkUpiClockVal">${timerState.clockText}</strong>
+                                    <span>${timerState.isExpired ? 'Expired' : 'Remaining'}</span>
+                                </div>
+                            </div>
+
+                            ${timerState.isExpired ? `
+                                <h2 class="mk-upi-verify-title">Payment window timed out</h2>
+                                <p class="mk-upi-verify-sub">Your 5-minute UPI payment session ended. Tap Retry Pay Now to start a new payment.</p>
+                            ` : (timerState.waitRemain > 0 ? `
+                                <h2 class="mk-upi-verify-title">Verifying your payment... Please wait</h2>
+                                <p class="mk-upi-verify-sub">Complete ${this.formatPrice(summary.finalPayable)} in your UPI app and return here. Do not close or press back.</p>
+                            ` : `
+                                <h2 class="mk-upi-verify-title" style="color: #86efac;">Completed payment in your UPI app?</h2>
+                                <p class="mk-upi-verify-sub">Tap Payment Done below. We will verify your payment within 2 hours and process your order.</p>
+                            `)}
+
+                            <div class="mk-upi-fs-steps">
+                                <div class="mk-upi-fs-step-row is-done">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    <span>1. UPI Payment Session Started (${this.formatPrice(summary.finalPayable)})</span>
+                                </div>
+                                <div class="mk-upi-fs-step-row ${timerState.waitRemain === 0 ? 'is-done' : 'is-active'}">
+                                    <i class="fa-solid ${timerState.waitRemain === 0 ? 'fa-circle-check' : 'fa-hourglass-half'}"></i>
+                                    <span id="mkUpiFsStepWait">${timerState.waitRemain === 0 ? '2. Verification Wait Complete' : `2. Verifying payment (${timerState.waitRemain}s remaining)`}</span>
+                                </div>
+                                <div class="mk-upi-fs-step-row ${timerState.waitRemain === 0 ? 'is-active' : ''}">
+                                    <i class="fa-solid fa-bag-shopping"></i>
+                                    <span>3. Tap Payment Done &rarr; Processed within 2 hrs</span>
+                                </div>
+                            </div>
+
+                            ${qrSvgHtml ? `
+                                <div class="mk-upi-desktop-qr-card">
+                                    <div class="mk-upi-qr-box" style="width:104px;height:104px;" aria-label="Desktop UPI QR Code">
+                                        ${qrSvgHtml}
+                                    </div>
+                                    <div style="flex:1;min-width:140px;">
+                                        <div style="font-size:0.78rem;font-weight:800;">Scan on Phone (Desktop)</div>
+                                        <div style="font-size:0.71rem;color:#475569;margin-top:2px;">Scan with GPay, PhonePe or Paytm to pay <strong>${this.formatPrice(summary.finalPayable)}</strong></div>
+                                        <div class="mk-upi-id-row" style="margin-top:6px;">
+                                            <span class="mk-upi-id-chip">${this.escapeHtml(upiId)}</span>
+                                            <button type="button" class="mk-upi-copy-btn" id="mkCopyUpiIdBtn">Copy ID</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <div class="mk-upi-fs-footer">
+                        <div class="mk-upi-fs-footer-inner">
+                            ${timerState.isExpired ? `
+                                <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-now-main" data-upi-launch="1" style="margin-top:0;">
+                                    <i class="fa-solid fa-rotate-right"></i> Retry Pay Now &bull; ${this.formatPrice(summary.finalPayable)}
+                                </a>
+                            ` : (timerState.waitRemain > 0 ? `
+                                <button type="button" class="mk-upi-wait-btn" id="mkUpiWaitLockBtn" disabled>
+                                    <i class="fa-solid fa-hourglass-half"></i> Verifying payment... Wait ${timerState.waitRemain}s
+                                </button>
+                            ` : `
+                                <button type="button" class="mk-upi-done-btn" id="mkConfirmOrderBtn" ${this.isSubmitting ? 'disabled' : ''}>
+                                    ${this.isSubmitting
+                                        ? '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...'
+                                        : `<i class="fa-solid fa-check-double"></i> Payment Done &bull; ${this.formatPrice(summary.finalPayable)}`}
+                                </button>
+                            `)}
+
+                            <div class="mk-upi-recovery-links">
+                                <a href="${this.escapeHtml(upiUri)}" class="mk-upi-recovery-link" data-upi-launch="1">Retry UPI App</a>
+                                <button type="button" class="mk-upi-recovery-link" id="mkSwitchFallbackPayBtn">Pay at Store</button>
+                                <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waHelpText)}" target="_blank" rel="noopener" class="mk-upi-recovery-link">Need Help?</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('mkUpiFsBackBtn')?.addEventListener('click', () => {
+                this.upiPaymentCompleted = false;
+                this.upiStartedAtMs = 0;
+                this.closeUpiVerifyFullscreen();
+                this.renderCheckout();
+            });
+
+            fsDlg.querySelectorAll('[data-upi-launch]').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    const isDesktopViewport = window.innerWidth >= 769 && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+                    if (isDesktopViewport) e.preventDefault();
+                    this.upiStartedAtMs = Date.now();
+                    this.renderUpiVerifyFullscreen();
+                    this.startUpiTicker(summary);
+                });
+            });
+
+            document.getElementById('mkCopyUpiIdBtn')?.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(upiId);
+                    this.showToast(`Copied UPI ID: ${upiId}`);
+                } catch (_) {
+                    this.showToast(`UPI ID: ${upiId}`);
+                }
+            });
+
+            document.getElementById('mkSwitchFallbackPayBtn')?.addEventListener('click', () => {
+                this.deliveryType = 'STORE_PICKUP';
+                this.paymentMethod = 'PAY_AT_STORE';
+                this.upiPaymentCompleted = false;
+                this.upiStartedAtMs = 0;
+                this.closeUpiVerifyFullscreen();
+                this.showToast('Switched to Pay at Gajuwaka Store (Pickup)');
+                this.renderCheckout();
+            });
+
+            document.getElementById('mkConfirmOrderBtn')?.addEventListener('click', () => this.submitOrder(summary));
+        }
+
         getUpiTimerState() {
             const elapsed = this.upiStartedAtMs > 0
                 ? Math.max(0, Math.floor((Date.now() - this.upiStartedAtMs) / 1000))
@@ -1210,13 +1389,16 @@
             let lastExpired = this.getUpiTimerState().isExpired;
 
             const updateDomTick = () => {
-                if (this.checkoutStep !== 2 || !this.upiPaymentCompleted) {
+                const fsDlg = document.getElementById('mkUpiVerifyScreen');
+                if (this.checkoutStep !== 2 || !this.upiPaymentCompleted || !fsDlg?.open) {
                     this.stopUpiTicker();
                     return;
                 }
                 const st = this.getUpiTimerState();
                 if (st.isUnlocked !== lastUnlocked || st.isExpired !== lastExpired) {
-                    this.renderCheckout();
+                    this.renderUpiVerifyFullscreen();
+                    lastUnlocked = st.isUnlocked;
+                    lastExpired = st.isExpired;
                     return;
                 }
                 const clockEl = document.getElementById('mkUpiClockVal');
@@ -1225,6 +1407,10 @@
                 if (fgEl) {
                     const fraction = st.totalRemain / 300;
                     fgEl.style.strokeDashoffset = String(circumference * (1 - fraction));
+                }
+                const waitStep = document.getElementById('mkUpiFsStepWait');
+                if (waitStep && st.waitRemain > 0) {
+                    waitStep.textContent = `2. Verifying payment (${st.waitRemain}s remaining)`;
                 }
                 const waitBtn = document.getElementById('mkUpiWaitLockBtn');
                 if (waitBtn && st.waitRemain > 0) {
@@ -1553,7 +1739,7 @@
                             </label>
                         `).join('')}
 
-                        ${this.paymentMethod === 'UPI_DIRECT' ? (!paymentLaunched ? `
+                        ${this.paymentMethod === 'UPI_DIRECT' ? `
                             <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-now-main" data-upi-launch="1" id="mkPayNowBtn">
                                 <i class="fa-solid fa-lock"></i> Pay Now &bull; ${this.formatPrice(summary.finalPayable)}
                             </a>
@@ -1561,70 +1747,6 @@
                                 <i class="fa-solid fa-shield-check" style="color: #16a34a;"></i> Opens your UPI app securely for ${this.formatPrice(summary.finalPayable)}
                             </div>
                         ` : `
-                            <div class="mk-upi-verify-card">
-                                <span class="mk-upi-live-pill ${timerState.isExpired ? 'is-expired' : (timerState.isUnlocked ? 'is-ready' : '')}">
-                                    <i class="fa-solid ${timerState.isExpired ? 'fa-triangle-exclamation' : (timerState.isUnlocked ? 'fa-circle-check' : 'fa-shield-halved')}"></i>
-                                    ${timerState.isExpired ? 'Session Expired' : (timerState.isUnlocked ? 'Ready to Confirm' : 'Verifying Payment')}
-                                </span>
-
-                                <div class="mk-upi-ring-wrap">
-                                    <svg viewBox="0 0 112 112" aria-hidden="true">
-                                        <circle class="mk-upi-ring-bg" cx="56" cy="56" r="46"></circle>
-                                        <circle id="mkUpiRingFg" class="mk-upi-ring-fg ${timerState.isExpired ? 'is-expired' : (timerState.isUnlocked ? 'is-ready' : '')}" cx="56" cy="56" r="46" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
-                                    </svg>
-                                    <div class="mk-upi-clock-center">
-                                        <strong id="mkUpiClockVal">${timerState.clockText}</strong>
-                                        <span>${timerState.isExpired ? 'Expired' : 'Remaining'}</span>
-                                    </div>
-                                </div>
-
-                                ${timerState.isExpired ? `
-                                    <h4 class="mk-upi-verify-title">Payment window timed out</h4>
-                                    <p class="mk-upi-verify-sub">Your 5-minute UPI timer ended. Tap Retry Pay Now to start a fresh payment session.</p>
-                                    <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-now-main" data-upi-launch="1" style="margin-top:4px;">
-                                        <i class="fa-solid fa-rotate-right"></i> Retry Pay Now &bull; ${this.formatPrice(summary.finalPayable)}
-                                    </a>
-                                ` : (timerState.waitRemain > 0 ? `
-                                    <h4 class="mk-upi-verify-title">Verifying your payment... Please wait</h4>
-                                    <p class="mk-upi-verify-sub">Complete ${this.formatPrice(summary.finalPayable)} in your UPI app and return here. Confirmation unlocks after verification wait.</p>
-                                    <button type="button" class="mk-upi-wait-btn" id="mkUpiWaitLockBtn" disabled>
-                                        <i class="fa-solid fa-hourglass-half"></i> Verifying payment... Wait ${timerState.waitRemain}s
-                                    </button>
-                                ` : `
-                                    <h4 class="mk-upi-verify-title" style="color: #86efac;">Completed payment in your UPI app?</h4>
-                                    <p class="mk-upi-verify-sub">Tap below to place your order. We will verify your payment within 2 hours and process your order.</p>
-                                    <div class="mk-upi-done-panel">
-                                        <button type="button" class="mk-upi-done-btn" id="mkConfirmOrderBtn" ${this.isSubmitting ? 'disabled' : ''}>
-                                            ${this.isSubmitting
-                                                ? '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...'
-                                                : `<i class="fa-solid fa-check-double"></i> Payment Done &bull; ${this.formatPrice(summary.finalPayable)}`}
-                                        </button>
-                                    </div>
-                                `)}
-
-                                ${qrSvgHtml ? `
-                                    <div class="mk-upi-desktop-qr-card">
-                                        <div class="mk-upi-qr-box" style="width:104px;height:104px;" aria-label="Desktop UPI QR Code">
-                                            ${qrSvgHtml}
-                                        </div>
-                                        <div style="flex:1;min-width:140px;">
-                                            <div style="font-size:0.78rem;font-weight:800;">Scan on Phone (Desktop)</div>
-                                            <div style="font-size:0.71rem;color:#475569;margin-top:2px;">Scan with GPay, PhonePe or Paytm to pay <strong>${this.formatPrice(summary.finalPayable)}</strong></div>
-                                            <div class="mk-upi-id-row" style="margin-top:6px;">
-                                                <span class="mk-upi-id-chip">${this.escapeHtml(upiId)}</span>
-                                                <button type="button" class="mk-upi-copy-btn" id="mkCopyUpiIdBtn">Copy ID</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ` : ''}
-
-                                <div class="mk-upi-recovery-links">
-                                    <a href="${this.escapeHtml(upiUri)}" class="mk-upi-recovery-link" data-upi-launch="1">Retry UPI App</a>
-                                    <button type="button" class="mk-upi-recovery-link" id="mkSwitchFallbackPayBtn">Pay at Store</button>
-                                    <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waHelpText)}" target="_blank" rel="noopener" class="mk-upi-recovery-link">Need Help?</a>
-                                </div>
-                            </div>
-                        `) : `
                             <button type="button" class="mk-btn-primary mk-btn-green" id="mkConfirmOrderBtn" style="width: 100%; margin-top: 12px;" ${this.isSubmitting ? 'disabled' : ''}>
                                 ${this.isSubmitting
                                     ? '<i class="fa-solid fa-spinner fa-spin"></i> Placing Order...'
@@ -1642,7 +1764,7 @@
                         this.paymentMethod = e.target.value;
                         this.upiPaymentCompleted = false;
                         this.upiStartedAtMs = 0;
-                        this.stopUpiTicker();
+                        this.closeUpiVerifyFullscreen();
                         this.renderCheckout();
                     });
                 });
@@ -1655,32 +1777,15 @@
                         }
                         this.upiPaymentCompleted = true;
                         this.upiStartedAtMs = Date.now();
-                        setTimeout(() => this.renderCheckout(), isDesktopViewport ? 60 : 250);
+                        this.openUpiVerifyFullscreen(summary, { upiUri, qrSvgHtml, upiId, waNum, waHelpText });
                     });
                 });
 
-                if (paymentLaunched && !timerState.isExpired) {
-                    this.startUpiTicker(summary);
+                if (paymentLaunched && this.paymentMethod === 'UPI_DIRECT') {
+                    this.openUpiVerifyFullscreen(summary, { upiUri, qrSvgHtml, upiId, waNum, waHelpText });
+                } else {
+                    this.closeUpiVerifyFullscreen();
                 }
-
-                document.getElementById('mkCopyUpiIdBtn')?.addEventListener('click', async () => {
-                    try {
-                        await navigator.clipboard.writeText(upiId);
-                        this.showToast(`Copied UPI ID: ${upiId}`);
-                    } catch (_) {
-                        this.showToast(`UPI ID: ${upiId}`);
-                    }
-                });
-
-                document.getElementById('mkSwitchFallbackPayBtn')?.addEventListener('click', () => {
-                    this.deliveryType = 'STORE_PICKUP';
-                    this.paymentMethod = 'PAY_AT_STORE';
-                    this.upiPaymentCompleted = false;
-                    this.upiStartedAtMs = 0;
-                    this.stopUpiTicker();
-                    this.showToast('Switched to Pay at Gajuwaka Store (Pickup)');
-                    this.renderCheckout();
-                });
 
                 body.querySelectorAll('[data-checkout-coupon-chip]').forEach(btn => {
                     btn.addEventListener('click', () => {
@@ -1781,7 +1886,7 @@
 
         async submitOrder(summary) {
             if (this.isSubmitting) return;
-            this.stopUpiTicker();
+            this.closeUpiVerifyFullscreen();
             this.isSubmitting = true;
             this.checkoutError = '';
             this.renderCheckout();

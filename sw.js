@@ -1,7 +1,7 @@
 /**
  * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-store-v7';
+const CACHE_NAME = 'mkart-store-v8';
 const SHELL_ASSETS = [
     './',
     './index.html',
