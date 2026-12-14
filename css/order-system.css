@@ -919,8 +919,8 @@ dialog.mk-order-dialog::backdrop {
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     color: #ffffff;
     border-radius: 12px;
-    padding: 13px 16px;
-    font-size: 0.94rem;
+    padding: 14px 16px;
+    font-size: 0.95rem;
     font-weight: 800;
     cursor: pointer;
     text-decoration: none;
@@ -928,18 +928,160 @@ dialog.mk-order-dialog::backdrop {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25);
+    margin-top: 12px;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.25);
+    transition: transform 0.15s ease, filter 0.15s ease;
 }
 
 .mk-upi-pay-now-main:hover {
     filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.mk-upi-action-caption {
+    text-align: center;
+    font-size: 0.72rem;
+    color: #64748b;
+    font-weight: 600;
+    margin-top: 6px;
+}
+
+/* Swiggy / Blinkit Payment Verification Screen */
+.mk-upi-verify-card {
+    margin-top: 12px;
+    background: linear-gradient(160deg, #0f172a 0%, #172554 100%);
+    color: #ffffff;
+    border-radius: 16px;
+    padding: 18px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 16px 34px rgba(15, 23, 42, 0.28);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 11px;
+}
+
+.mk-upi-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(59, 130, 246, 0.18);
+    color: #93c5fd;
+    border: 1px solid rgba(147, 197, 253, 0.35);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.mk-upi-live-pill.is-ready {
+    background: rgba(34, 197, 94, 0.2);
+    color: #86efac;
+    border-color: rgba(134, 239, 172, 0.4);
+}
+
+.mk-upi-live-pill.is-expired {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border-color: rgba(252, 165, 165, 0.4);
+}
+
+.mk-upi-ring-wrap {
+    position: relative;
+    width: 112px;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mk-upi-ring-wrap svg {
+    width: 112px;
+    height: 112px;
+    transform: rotate(-90deg);
+}
+
+.mk-upi-ring-bg {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 7;
+}
+
+.mk-upi-ring-fg {
+    fill: none;
+    stroke: #38bdf8;
+    stroke-width: 7;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.8s linear, stroke 0.3s ease;
+}
+
+.mk-upi-ring-fg.is-ready {
+    stroke: #22c55e;
+}
+
+.mk-upi-ring-fg.is-expired {
+    stroke: #ef4444;
+}
+
+.mk-upi-clock-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.mk-upi-clock-center strong {
+    font-size: 1.25rem;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+}
+
+.mk-upi-clock-center span {
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase;
+}
+
+.mk-upi-verify-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0;
+}
+
+.mk-upi-verify-sub {
+    font-size: 0.76rem;
+    color: #cbd5e1;
+    line-height: 1.45;
+    max-width: 310px;
+}
+
+.mk-upi-wait-btn {
+    width: 100%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    color: #e2e8f0;
+    border-radius: 12px;
+    padding: 13px 14px;
+    font-size: 0.86rem;
+    font-weight: 800;
+    cursor: not-allowed;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 
 .mk-upi-done-panel {
-    background: #f0fdf4;
-    border: 1px solid #86efac;
-    border-radius: 12px;
-    padding: 12px;
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -950,8 +1092,8 @@ dialog.mk-order-dialog::backdrop {
     border: none;
     background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
     color: #ffffff;
-    border-radius: 11px;
-    padding: 13px 16px;
+    border-radius: 12px;
+    padding: 14px 16px;
     font-size: 0.94rem;
     font-weight: 800;
     cursor: pointer;
@@ -959,11 +1101,48 @@ dialog.mk-order-dialog::backdrop {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 6px 16px rgba(22, 163, 74, 0.24);
+    box-shadow: 0 8px 20px rgba(22, 163, 74, 0.36);
 }
 
 .mk-upi-done-btn:hover {
-    filter: brightness(1.05);
+    filter: brightness(1.06);
+}
+
+.mk-upi-desktop-qr-card {
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    text-align: left;
+}
+
+@media (max-width: 768px) {
+    .mk-upi-desktop-qr-card {
+        display: none !important;
+    }
+}
+
+.mk-upi-recovery-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 2px;
+}
+
+.mk-upi-recovery-link {
+    background: transparent;
+    border: none;
+    color: #93c5fd;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 2px 4px;
 }
 
 .mk-upi-verified-badge {

@@ -1,6 +1,7 @@
 package com.mkart.store.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
@@ -42,24 +45,30 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.mkart.store.shared.CartItem
 import com.mkart.store.shared.CouponOffer
 import com.mkart.store.shared.DeliveryType
@@ -137,8 +146,21 @@ fun CheckoutScreen(
     var pincode by remember { mutableStateOf(firstAddr?.pincode ?: StoreConfig.DEFAULT_PINCODE) }
     var saveThisAddress by remember { mutableStateOf(true) }
     var paymentLaunched by remember { mutableStateOf(false) }
+    var upiStartedAtMs by remember { mutableLongStateOf(0L) }
+    var upiNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmedOrder by remember { mutableStateOf<StoreOrder?>(null) }
     val pendingOrderId = remember { StoreEngine.generateOrderId() }
+
+    LaunchedEffect(step, paymentLaunched, paymentMethod, upiStartedAtMs) {
+        if (step == 2 && paymentLaunched && paymentMethod == PaymentMethod.UPI_DIRECT && upiStartedAtMs > 0L) {
+            while (true) {
+                upiNowMs = System.currentTimeMillis()
+                val elapsed = ((upiNowMs - upiStartedAtMs) / 1000L).coerceAtLeast(0L)
+                if (elapsed >= 300L) break
+                delay(1000L)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -160,7 +182,13 @@ fun CheckoutScreen(
                     if (step < 3) {
                         IconButton(
                             onClick = {
-                                if (step == 2) step = 1 else onBack()
+                                if (step == 2) {
+                                    paymentLaunched = false
+                                    upiStartedAtMs = 0L
+                                    step = 1
+                                } else {
+                                    onBack()
+                                }
                             }
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -733,7 +761,6 @@ fun CheckoutScreen(
                                 }
 
                                 if (paymentMethod == PaymentMethod.UPI_DIRECT) {
-                                    val clipboardManager = LocalClipboardManager.current
                                     val upiUri = StoreEngine.buildUpiPayUri(
                                         upiId = activeUpiId,
                                         merchantCode = activeMerchantCode,
@@ -741,146 +768,209 @@ fun CheckoutScreen(
                                         amount = summary.finalPayable
                                     )
 
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = BlueTintBg,
-                                        border = BorderStroke(1.dp, FlipkartBlue.copy(alpha = 0.25f)),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    if (!paymentLaunched) {
+                                        Button(
+                                            onClick = {
+                                                val startedNow = System.currentTimeMillis()
+                                                upiStartedAtMs = startedNow
+                                                upiNowMs = startedNow
+                                                paymentLaunched = true
+                                                if (!onLaunchUpiApp(upiUri)) {
+                                                    onMessage("No UPI app found on this device — try Pay at Store or install a UPI app.")
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(50.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
                                         ) {
-                                            Row(
+                                            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Pay Now • ${StoreEngine.formatPrice(summary.finalPayable)}",
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White
+                                            )
+                                        }
+                                        Text(
+                                            text = "Redirects securely to GPay, PhonePe, Paytm or Any UPI app",
+                                            fontSize = 11.sp,
+                                            color = MKartMuted,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    } else {
+                                        val elapsedSec = if (upiStartedAtMs > 0L) {
+                                            ((upiNowMs - upiStartedAtMs) / 1000L).toInt().coerceAtLeast(0)
+                                        } else 0
+                                        val totalRemain = (300 - elapsedSec).coerceAtLeast(0)
+                                        val waitRemain = (50 - elapsedSec).coerceAtLeast(0)
+                                        val isUnlocked = waitRemain == 0 && totalRemain > 0
+                                        val isExpired = totalRemain == 0
+                                        val mins = (totalRemain / 60).toString().padStart(2, '0')
+                                        val secs = (totalRemain % 60).toString().padStart(2, '0')
+                                        val clockText = "$mins:$secs"
+                                        val ringFraction = (totalRemain / 300f).coerceIn(0f, 1f)
+                                        val ringColor = when {
+                                            isExpired -> Color(0xFFEF4444)
+                                            isUnlocked -> MKartGreen
+                                            else -> Color(0xFF38BDF8)
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        colors = listOf(Color(0xFF0F172A), Color(0xFF172554))
+                                                    )
+                                                )
+                                                .padding(16.dp)
+                                        ) {
+                                            Column(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Text(
-                                                    text = "HDFC SmartHub Vyapar UPI",
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = MKartDark
-                                                )
                                                 Surface(
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    color = MKartGreenBg
+                                                    shape = RoundedCornerShape(99.dp),
+                                                    color = ringColor.copy(alpha = 0.18f),
+                                                    border = BorderStroke(1.dp, ringColor.copy(alpha = 0.45f))
                                                 ) {
                                                     Text(
-                                                        text = "VERIFIED MERCHANT",
-                                                        fontSize = 9.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = MKartGreen,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = Color.White,
-                                                border = BorderStroke(1.dp, MKartBorder),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween
-                                                ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = "Store UPI ID",
-                                                            fontSize = 10.sp,
-                                                            color = MKartMuted
-                                                        )
-                                                        Text(
-                                                            text = activeUpiId,
-                                                            fontSize = 12.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MKartDark,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            clipboardManager.setText(AnnotatedString(activeUpiId))
-                                                            onMessage("Copied UPI ID: $activeUpiId")
+                                                        text = when {
+                                                            isExpired -> "SESSION EXPIRED"
+                                                            isUnlocked -> "READY TO CONFIRM"
+                                                            else -> "VERIFYING PAYMENT"
                                                         },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                    ) {
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        letterSpacing = 0.8.sp,
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    )
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier.size(108.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                                        val strokeWidth = 8.dp.toPx()
+                                                        drawArc(
+                                                            color = Color.White.copy(alpha = 0.15f),
+                                                            startAngle = 0f,
+                                                            sweepAngle = 360f,
+                                                            useCenter = false,
+                                                            style = Stroke(width = strokeWidth)
+                                                        )
+                                                        drawArc(
+                                                            color = ringColor,
+                                                            startAngle = -90f,
+                                                            sweepAngle = 360f * ringFraction,
+                                                            useCenter = false,
+                                                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                                        )
+                                                    }
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                         Text(
-                                                            text = "Copy ID",
-                                                            fontSize = 11.sp,
+                                                            text = clockText,
+                                                            fontSize = 20.sp,
+                                                            fontWeight = FontWeight.Black,
+                                                            color = Color.White
+                                                        )
+                                                        Text(
+                                                            text = if (isExpired) "EXPIRED" else "REMAINING",
+                                                            fontSize = 9.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = FlipkartBlue
+                                                            color = Color(0xFF94A3B8)
                                                         )
                                                     }
                                                 }
-                                            }
 
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = Color.White.copy(alpha = 0.85f),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    text = if (deliveryType == DeliveryType.STORE_PICKUP) {
-                                                        "Store Pickup: Pay via UPI below, then show your payment screenshot at our Gajuwaka store counter to collect your order."
-                                                    } else {
-                                                        "Online Delivery: Complete UPI payment below. Our backend team will confirm your payment within 2 hours and place your order."
-                                                    },
-                                                    fontSize = 11.sp,
-                                                    color = MKartDark,
-                                                    lineHeight = 15.sp,
-                                                    modifier = Modifier.padding(10.dp)
-                                                )
-                                            }
-
-                                            if (!paymentLaunched) {
-                                                Button(
-                                                    onClick = {
-                                                        paymentLaunched = true
-                                                        if (!onLaunchUpiApp(upiUri)) {
-                                                            onMessage("Could not launch UPI app directly — Copy UPI ID ($activeUpiId), pay, then tap Payment Done.")
+                                                when {
+                                                    isExpired -> {
+                                                        Text(
+                                                            text = "Payment window timed out",
+                                                            fontSize = 15.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color.White
+                                                        )
+                                                        Text(
+                                                            text = "Your 5-minute payment timer expired. Tap below to try again.",
+                                                            fontSize = 12.sp,
+                                                            color = Color(0xFFCBD5E1),
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        Button(
+                                                            onClick = {
+                                                                val startedNow = System.currentTimeMillis()
+                                                                upiStartedAtMs = startedNow
+                                                                upiNowMs = startedNow
+                                                                onLaunchUpiApp(upiUri)
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
+                                                        ) {
+                                                            Text(
+                                                                text = "Retry Pay Now • ${StoreEngine.formatPrice(summary.finalPayable)}",
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = Color.White
+                                                            )
                                                         }
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(50.dp),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = FlipkartBlue)
-                                                ) {
-                                                    Text(
-                                                        text = "Pay Now • ${StoreEngine.formatPrice(summary.finalPayable)}",
-                                                        fontSize = 15.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = Color.White
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "Opens GPay, PhonePe, Paytm or BHIM with exact amount",
-                                                    fontSize = 11.sp,
-                                                    color = MKartMuted
-                                                )
-                                            } else {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = MKartGreenBg,
-                                                    border = BorderStroke(1.dp, MKartGreen.copy(alpha = 0.4f)),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier.padding(12.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
+                                                    }
+
+                                                    waitRemain > 0 -> {
+                                                        Text(
+                                                            text = "Verifying your payment... Please wait",
+                                                            fontSize = 15.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color.White,
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        Text(
+                                                            text = "Complete ${StoreEngine.formatPrice(summary.finalPayable)} in your UPI app & return here. Confirmation unlocks automatically.",
+                                                            fontSize = 12.sp,
+                                                            color = Color(0xFFCBD5E1),
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        Button(
+                                                            onClick = {},
+                                                            enabled = false,
+                                                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                disabledContainerColor = Color.White.copy(alpha = 0.14f),
+                                                                disabledContentColor = Color(0xFFE2E8F0)
+                                                            )
+                                                        ) {
+                                                            Icon(Icons.Filled.HourglassTop, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                            Spacer(modifier = Modifier.width(6.dp))
+                                                            Text(
+                                                                text = "Verifying payment... Wait ${waitRemain}s",
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.ExtraBold
+                                                            )
+                                                        }
+                                                    }
+
+                                                    else -> {
                                                         Text(
                                                             text = "Completed payment in your UPI app?",
-                                                            fontSize = 12.sp,
+                                                            fontSize = 15.sp,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            color = MKartGreen
+                                                            color = Color(0xFF86EFAC),
+                                                            textAlign = TextAlign.Center
+                                                        )
+                                                        Text(
+                                                            text = "Tap Payment Done below. We will verify your payment within 2 hours and process your order.",
+                                                            fontSize = 12.sp,
+                                                            color = Color(0xFFCBD5E1),
+                                                            textAlign = TextAlign.Center
                                                         )
                                                         Button(
                                                             onClick = {
@@ -932,7 +1022,7 @@ fun CheckoutScreen(
                                                             colors = ButtonDefaults.buttonColors(containerColor = MKartGreen)
                                                         ) {
                                                             Text(
-                                                                text = "✓ Payment Done",
+                                                                text = "✓ Payment Done • ${StoreEngine.formatPrice(summary.finalPayable)}",
                                                                 fontSize = 15.sp,
                                                                 fontWeight = FontWeight.ExtraBold,
                                                                 color = Color.White
@@ -943,40 +1033,31 @@ fun CheckoutScreen(
 
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    horizontalArrangement = Arrangement.Center
                                                 ) {
-                                                    OutlinedButton(
+                                                    TextButton(
                                                         onClick = {
+                                                            val startedNow = System.currentTimeMillis()
+                                                            upiStartedAtMs = startedNow
+                                                            upiNowMs = startedNow
                                                             if (!onLaunchUpiApp(upiUri)) {
-                                                                onMessage("Could not launch UPI app. Pay to $activeUpiId.")
+                                                                onMessage("No UPI app detected on this phone.")
                                                             }
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(10.dp)
+                                                        }
                                                     ) {
-                                                        Text(
-                                                            text = "Retry Pay Now",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = FlipkartBlue
-                                                        )
+                                                        Text("Retry UPI App", fontSize = 11.sp, color = Color(0xFF93C5FD), fontWeight = FontWeight.Bold)
                                                     }
-                                                    OutlinedButton(
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    TextButton(
                                                         onClick = {
                                                             deliveryType = DeliveryType.STORE_PICKUP
                                                             paymentMethod = PaymentMethod.PAY_AT_STORE
                                                             paymentLaunched = false
+                                                            upiStartedAtMs = 0L
                                                             onMessage("Switched to Pay at Gajuwaka Store (Pickup)")
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(10.dp)
+                                                        }
                                                     ) {
-                                                        Text(
-                                                            text = "Pay at Store",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MKartDark
-                                                        )
+                                                        Text("Pay at Store", fontSize = 11.sp, color = Color(0xFFCBD5E1), fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
@@ -1117,11 +1198,11 @@ fun CheckoutScreen(
                                                 text = when {
                                                     placed.deliveryType == DeliveryType.STORE_PICKUP &&
                                                         placed.paymentMethod == PaymentMethod.UPI_DIRECT ->
-                                                        "Please show your UPI payment screenshot at our Old Gajuwaka store counter and collect your order."
+                                                        "We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI screenshot at our Old Gajuwaka store counter."
                                                     placed.deliveryType == DeliveryType.STORE_PICKUP ->
                                                         "Visit our Old Gajuwaka store counter, complete payment, and collect your order."
                                                     else ->
-                                                        "Your payment will be confirmed by our backend team within 2 hours and your order will be placed."
+                                                        "We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order."
                                                 },
                                                 fontSize = 12.sp,
                                                 color = MKartDark,

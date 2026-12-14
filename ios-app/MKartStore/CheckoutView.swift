@@ -23,6 +23,9 @@ struct CheckoutView: View {
     @State private var placedOrder: StoreOrder? = nil
     @State private var checkoutCoupon = ""
     @State private var checkoutCouponInput = ""
+    @State private var upiStartedAt: Date? = nil
+    @State private var nowDate = Date()
+    private let upiTicker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var summary: CartSummary {
         return StoreEngine.shared.calculateCartSummary(
@@ -372,72 +375,168 @@ struct CheckoutView: View {
                                     orderId: pendingOrderId,
                                     amount: summary.finalPayable
                                 )
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text("HDFC SmartHub Vyapar • Verified")
-                                        .font(.system(size: 12, weight: .heavy))
-                                        .foregroundColor(.mkartGreen)
-                                    HStack {
-                                        Text("UPI ID: \(liveUpi)")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundColor(.mkartDark)
-                                        Spacer()
-                                        Button("Copy ID") {
-                                            UIPasteboard.general.string = liveUpi
-                                            viewModel.showToast("Copied UPI ID: \(liveUpi)")
+                                if !paymentLaunched {
+                                    Button {
+                                        upiStartedAt = Date()
+                                        nowDate = Date()
+                                        paymentLaunched = true
+                                        if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
+                                            viewModel.showToast("Could not launch UPI app — try Pay at Store.")
                                         }
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundColor(.flipkartBlue)
-                                    }
-                                    Text(deliveryType == .storePickup
-                                        ? "Store Pickup: Complete UPI payment, then show your payment screenshot at our Gajuwaka store counter to collect your order."
-                                        : "Online Delivery: Complete UPI payment below. Our backend team will confirm your payment within 2 hours and place your order.")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(.mkartMuted)
-
-                                    if !paymentLaunched {
-                                        Button("Pay Now • \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))") {
-                                            paymentLaunched = true
-                                            if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
-                                                viewModel.showToast("No UPI app detected — Copy UPI ID (\(liveUpi)), pay, then tap Payment Done.")
-                                            }
+                                    } label: {
+                                        HStack {
+                                            Image(systemName: "lock.fill")
+                                            Text("Pay Now • \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))")
                                         }
                                         .font(.system(size: 14, weight: .heavy))
                                         .foregroundColor(.white)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 46)
+                                        .frame(height: 48)
                                         .background(Color.flipkartBlue)
                                         .cornerRadius(12)
-                                    } else {
-                                        Text("Returned from UPI app? Tap Payment Done below:")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .foregroundColor(.mkartGreen)
-                                        Button("Retry Pay Now") {
-                                            if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
-                                                viewModel.showToast("No UPI app detected — Copy UPI ID (\(liveUpi)).")
+                                    }
+                                    Text("Redirects securely to GPay, PhonePe, Paytm or Any UPI app")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.mkartMuted)
+                                        .frame(maxWidth: .infinity, alignment: .center)
+                                } else {
+                                    let elapsed = max(0, Int(nowDate.timeIntervalSince(upiStartedAt ?? nowDate)))
+                                    let totalRemain = max(0, 300 - elapsed)
+                                    let waitRemain = max(0, 50 - elapsed)
+                                    let mins = String(format: "%02d", totalRemain / 60)
+                                    let secs = String(format: "%02d", totalRemain % 60)
+                                    let isExpired = totalRemain == 0
+                                    let isUnlocked = waitRemain == 0 && !isExpired
+                                    let ringColor: Color = isExpired ? .red : (isUnlocked ? .mkartGreen : .cyan)
+
+                                    VStack(spacing: 10) {
+                                        Text(isExpired ? "SESSION EXPIRED" : (isUnlocked ? "READY TO CONFIRM" : "VERIFYING PAYMENT"))
+                                            .font(.system(size: 10, weight: .heavy))
+                                            .foregroundColor(ringColor)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4)
+                                            .background(ringColor.opacity(0.18))
+                                            .cornerRadius(99)
+
+                                        ZStack {
+                                            Circle()
+                                                .stroke(Color.white.opacity(0.15), lineWidth: 7)
+                                            Circle()
+                                                .trim(from: 0, to: CGFloat(Double(totalRemain) / 300.0))
+                                                .stroke(ringColor, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                                                .rotationEffect(.degrees(-90))
+                                            VStack(spacing: 1) {
+                                                Text("\(mins):\(secs)")
+                                                    .font(.system(size: 20, weight: .black))
+                                                    .foregroundColor(.white)
+                                                Text(isExpired ? "EXPIRED" : "REMAINING")
+                                                    .font(.system(size: 8, weight: .bold))
+                                                    .foregroundColor(.gray)
                                             }
                                         }
-                                        .font(.system(size: 12, weight: .bold))
-                                        .foregroundColor(.flipkartBlue)
+                                        .frame(width: 96, height: 96)
+
+                                        if isExpired {
+                                            Text("Payment window timed out")
+                                                .font(.system(size: 14, weight: .heavy))
+                                                .foregroundColor(.white)
+                                            Button("Retry Pay Now • \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))") {
+                                                upiStartedAt = Date()
+                                                nowDate = Date()
+                                                _ = viewModel.bridge.actions.openUpiApp(upiUri: upiUri)
+                                            }
+                                            .font(.system(size: 14, weight: .heavy))
+                                            .foregroundColor(.white)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 46)
+                                            .background(Color.flipkartBlue)
+                                            .cornerRadius(12)
+                                        } else if waitRemain > 0 {
+                                            Text("Verifying your payment... Please wait")
+                                                .font(.system(size: 14, weight: .heavy))
+                                                .foregroundColor(.white)
+                                            Text("Complete payment in your UPI app and return here.")
+                                                .font(.system(size: 11))
+                                                .foregroundColor(.white.opacity(0.75))
+                                                .multilineTextAlignment(.center)
+                                            Text("Verifying payment... Wait \(waitRemain)s")
+                                                .font(.system(size: 13, weight: .heavy))
+                                                .foregroundColor(.white.opacity(0.85))
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 46)
+                                                .background(Color.white.opacity(0.14))
+                                                .cornerRadius(12)
+                                        } else {
+                                            Text("Completed payment in your UPI app?")
+                                                .font(.system(size: 14, weight: .heavy))
+                                                .foregroundColor(.mkartGreen)
+                                            Button("✓ Payment Done • \(StoreEngine.shared.formatPrice(amount: summary.finalPayable))") {
+                                                let storeAddr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
+                                                let cleanPin = pincode.filter { $0.isNumber }
+                                                let formattedAddr = deliveryType == .storePickup
+                                                    ? "Store Pickup — \(storeAddr)"
+                                                    : "\(addressLine), \(landmark.isEmpty ? "" : "Near \(landmark), ")\(area), \(city) - \(cleanPin)"
+                                                let snapshots = items.map {
+                                                    OrderItemSnapshot(productId: $0.productId, title: $0.title, image: $0.image, unitPrice: $0.sellingPrice, quantity: $0.quantity)
+                                                }
+                                                let pStatus = deliveryType == .storePickup ? "UPI Paid (Show Screenshot at Store)" : "UPI Paid (Verification Within 2 Hrs)"
+                                                let order = StoreOrder(
+                                                    orderId: pendingOrderId,
+                                                    createdAtDisplay: "Just now",
+                                                    items: snapshots,
+                                                    totalAmount: summary.finalPayable,
+                                                    deliveryType: deliveryType,
+                                                    paymentMethod: .upiDirect,
+                                                    paymentStatus: pStatus,
+                                                    utrRef: "",
+                                                    orderStatus: "Order Placed",
+                                                    customerName: fullName,
+                                                    customerPhone: phone.filter { $0.isNumber },
+                                                    formattedAddress: formattedAddr,
+                                                    couponCode: summary.couponCode
+                                                )
+                                                viewModel.placeOrder(order)
+                                                placedOrder = order
+                                                step = 3
+                                            }
+                                            .font(.system(size: 14, weight: .heavy))
+                                            .foregroundColor(.white)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 48)
+                                            .background(Color.mkartGreen)
+                                            .cornerRadius(12)
+                                        }
+
+                                        HStack(spacing: 16) {
+                                            Button("Retry UPI App") {
+                                                upiStartedAt = Date()
+                                                nowDate = Date()
+                                                _ = viewModel.bridge.actions.openUpiApp(upiUri: upiUri)
+                                            }
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(.cyan)
+                                            Button("Pay at Store") {
+                                                deliveryType = .storePickup
+                                                paymentMethod = .payAtStore
+                                                paymentLaunched = false
+                                                upiStartedAt = nil
+                                            }
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(.white.opacity(0.8))
+                                        }
                                     }
-                                    Button("Payment failed? Switch to Pay at Store (Pickup)") {
-                                        deliveryType = .storePickup
-                                        paymentMethod = .payAtStore
-                                        paymentLaunched = false
-                                    }
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.mkartRed)
+                                    .padding(14)
+                                    .background(Color.mkartDark)
+                                    .cornerRadius(16)
                                 }
-                                .padding(10)
-                                .background(Color.mkartBg)
-                                .cornerRadius(10)
                             }
                         }
                         .padding(14)
                         .background(Color.white)
                         .cornerRadius(14)
 
-                        if paymentMethod != .upiDirect || paymentLaunched {
-                            Button(paymentMethod == .upiDirect ? "✓ Payment Done" : "Reserve Order — Pay at Store") {
+                        if paymentMethod != .upiDirect {
+                            Button("Reserve Order — Pay at Store") {
                                 let storeAddr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
                                 let cleanPin = pincode.filter { $0.isNumber }
                                 let formattedAddr = deliveryType == .storePickup
@@ -495,9 +594,9 @@ struct CheckoutView: View {
                                 .foregroundColor(.flipkartBlue)
                             Text(order.deliveryType == .storePickup
                                 ? (order.paymentMethod == .upiDirect
-                                    ? "Please show your UPI payment screenshot at our Old Gajuwaka store counter and collect your order."
+                                    ? "We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI screenshot at our Old Gajuwaka store counter."
                                     : "Your order is reserved — pay at our Old Gajuwaka store counter & collect your order.")
-                                : "Your payment will be confirmed by our backend team within 2 hours and your order will be placed.")
+                                : "We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order.")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.mkartDark)
                                 .multilineTextAlignment(.center)
@@ -540,6 +639,11 @@ struct CheckoutView: View {
                 .padding(14)
             }
             .background(Color.mkartBg)
+        }
+        .onReceive(upiTicker) { _ in
+            if step == 2 && paymentLaunched && paymentMethod == .upiDirect {
+                nowDate = Date()
+            }
         }
         .onAppear {
             if viewModel.checkoutWasFromCart && checkoutCoupon.isEmpty {

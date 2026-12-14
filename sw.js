@@ -1,16 +1,16 @@
 /**
  * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-store-v6';
+const CACHE_NAME = 'mkart-store-v7';
 const SHELL_ASSETS = [
     './',
     './index.html',
     './css/style.css',
-    './css/order-system.css?v=20261214a',
+    './css/order-system.css?v=20261214c',
     './css/mobile-app.css?v=20261214a',
     './js/main.js',
     './js/qrcode.min.js',
-    './js/order-system.js?v=20261214b',
+    './js/order-system.js?v=20261214c',
     './js/products.js',
     './js/mobile-app.js?v=20261214b'
 ];
