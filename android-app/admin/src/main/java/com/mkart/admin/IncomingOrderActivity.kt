@@ -20,6 +20,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,13 +39,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,9 +110,15 @@ class IncomingOrderActivity : ComponentActivity() {
                 } else {
                     IncomingOrderFullScreenUi(
                         order = activeOrder,
+                        allQueueOrders = if (isTestMode && queueOrders.isEmpty()) listOf(activeOrder) else queueOrders,
                         queuePosition = if (isTestMode && queueOrders.isEmpty()) 1 else currentIndex + 1,
                         queueSize = if (isTestMode && queueOrders.isEmpty()) 1 else queueOrders.size,
                         isTest = isTestMode && queueOrders.isEmpty(),
+                        onSelectQueueIndex = { idx ->
+                            if (idx in queueOrders.indices) {
+                                currentIndex = idx
+                            }
+                        },
                         onCallCustomer = { phone ->
                             val clean = phone.filter { it.isDigit() || it == '+' }
                             if (clean.isNotBlank()) {
@@ -260,7 +270,8 @@ class IncomingOrderActivity : ComponentActivity() {
                 context = this,
                 order = remaining.first(),
                 queueCount = remaining.size,
-                isTest = false
+                isTest = false,
+                allQueueOrders = remaining
             )
             Toast.makeText(
                 this,
@@ -279,9 +290,11 @@ class IncomingOrderActivity : ComponentActivity() {
 @Composable
 private fun IncomingOrderActivity.IncomingOrderFullScreenUi(
     order: StoreOrder,
+    allQueueOrders: List<StoreOrder>,
     queuePosition: Int,
     queueSize: Int,
     isTest: Boolean,
+    onSelectQueueIndex: (Int) -> Unit,
     onCallCustomer: (String) -> Unit,
     onAcceptAndConfirm: (StoreOrder) -> Unit,
     onNotPaidCancel: (StoreOrder) -> Unit,
@@ -292,6 +305,21 @@ private fun IncomingOrderActivity.IncomingOrderFullScreenUi(
     val scope = rememberCoroutineScope()
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    var tickNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000L)
+            tickNowMs = System.currentTimeMillis()
+        }
+    }
+    val orderStartMs = remember(order.orderId, order.createdAtEpochMs) {
+        if (order.createdAtEpochMs > 0L) order.createdAtEpochMs else System.currentTimeMillis()
+    }
+    val elapsedSec = ((tickNowMs - orderStartMs) / 1000L).coerceAtLeast(0L)
+    val remainSec = (300L - elapsedSec).coerceAtLeast(0L)
+    val timerClock = "${(remainSec / 60L).toString().padStart(2, '0')}:${(remainSec % 60L).toString().padStart(2, '0')}"
+    val timerProgress = (remainSec / 300f).coerceIn(0f, 1f)
 
     val pulseTransition = rememberInfiniteTransition(label = "ringPulse")
     val pulseScale by pulseTransition.animateFloat(
@@ -368,6 +396,51 @@ private fun IncomingOrderActivity.IncomingOrderFullScreenUi(
                 }
             }
 
+            if (allQueueOrders.size > 1) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "${allQueueOrders.size} SIMULTANEOUS ORDERS WAITING (TAP TO SWITCH):",
+                        color = Color(0xFFFDE047),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        allQueueOrders.forEachIndexed { idx, qOrder ->
+                            val isSelected = qOrder.orderId == order.orderId
+                            val qStart = if (qOrder.createdAtEpochMs > 0L) qOrder.createdAtEpochMs else tickNowMs
+                            val qRem = (300L - ((tickNowMs - qStart) / 1000L).coerceAtLeast(0L)).coerceAtLeast(0L)
+                            val qClock = "${(qRem / 60L).toString().padStart(2, '0')}:${(qRem % 60L).toString().padStart(2, '0')}"
+                            Surface(
+                                color = if (isSelected) Color(0xFFEA580C) else Color(0xFF1E293B),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) Color(0xFFFDE047) else Color(0x44FFFFFF),
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { onSelectQueueIndex(idx) }
+                            ) {
+                                Text(
+                                    text = "#${qOrder.orderId.takeLast(6)} • ${StoreEngine.formatPrice(qOrder.totalAmount)} • $qClock",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
             Box(
@@ -409,7 +482,66 @@ private fun IncomingOrderActivity.IncomingOrderFullScreenUi(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Live Customer 5-Minute Verification Timer Card
+            val timerBg = when {
+                remainSec == 0L -> Color(0xFF7F1D1D)
+                remainSec <= 60L -> Color(0xFF991B1B)
+                else -> Color(0xFF0F294E)
+            }
+            val timerAccent = when {
+                remainSec == 0L -> Color(0xFFFCA5A5)
+                remainSec <= 60L -> Color(0xFFFDE047)
+                else -> Color(0xFF38BDF8)
+            }
+            Surface(
+                color = timerBg,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, timerAccent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (remainSec > 0L) "⏱ CUSTOMER 5-MIN LIVE TIMER" else "⏱ 5-MIN CUSTOMER TIMER EXPIRED",
+                            color = timerAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = timerClock,
+                            color = Color.White,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { timerProgress },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                        color = timerAccent,
+                        trackColor = Color(0x33FFFFFF)
+                    )
+                    Text(
+                        text = if (remainSec > 0L) {
+                            "Synced with customer checkout screen • Accept & Confirm stops their timer instantly"
+                        } else {
+                            "Customer's 5:00 window ended — verify UTR or tap Not Paid to cancel"
+                        },
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Surface(
                 color = Color(0xFF1E293B),

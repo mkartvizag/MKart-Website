@@ -221,7 +221,8 @@ class AdminOrderMonitorService : Service() {
                         context = context,
                         order = stillWaiting.first(),
                         queueCount = stillWaiting.size,
-                        isTest = false
+                        isTest = false,
+                        allQueueOrders = stillWaiting
                     )
                 }
                 context.sendBroadcast(
@@ -262,7 +263,8 @@ class AdminOrderMonitorService : Service() {
                 context = context,
                 order = targetOrder,
                 queueCount = queueCount,
-                isTest = isTest
+                isTest = isTest,
+                allQueueOrders = if (isTest) listOf(targetOrder) else queue
             )
 
             AdminRingtonePlayer.startRinging(context)
@@ -315,7 +317,8 @@ class AdminOrderMonitorService : Service() {
                 customerName = "Test Customer (Swiggy Alert Demo)",
                 customerPhone = "9000000000",
                 formattedAddress = "Old Gajuwaka Junction, Visakhapatnam - 530026",
-                couponCode = "MKART50"
+                couponCode = "MKART50",
+                createdAtEpochMs = System.currentTimeMillis()
             )
         }
     }

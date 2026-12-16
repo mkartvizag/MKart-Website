@@ -4898,10 +4898,65 @@
             } catch (_) {}
         }
 
+        let incomingOrderTimerInterval = null;
+
+        function getIncomingOrderTimerInfo(orderObj) {
+            const parsedStart = orderObj && orderObj._testStartedAtMs
+                ? Number(orderObj._testStartedAtMs)
+                : (orderObj && orderObj.created_at ? Date.parse(orderObj.created_at) : NaN);
+            const startMs = Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : Date.now();
+            const elapsedSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+            const remainSec = Math.max(0, 300 - elapsedSec);
+            const mins = String(Math.floor(remainSec / 60)).padStart(2, '0');
+            const secs = String(remainSec % 60).padStart(2, '0');
+            return {
+                remainSec,
+                clockText: `${mins}:${secs}`,
+                pct: Math.max(0, Math.min(100, (remainSec / 300) * 100))
+            };
+        }
+
+        function updateIncomingOverlayTimerDom() {
+            const o = incomingOrderQueue[0];
+            if (!o) return;
+            const info = getIncomingOrderTimerInfo(o);
+            const box = document.getElementById('incomingOrderTimerBox');
+            const clockEl = document.getElementById('incomingOrderTimerClock');
+            const labelEl = document.getElementById('incomingOrderTimerLabel');
+            const fillEl = document.getElementById('incomingOrderTimerFill');
+            if (clockEl) clockEl.textContent = info.clockText;
+            if (fillEl) fillEl.style.width = `${info.pct}%`;
+            if (labelEl) {
+                labelEl.textContent = info.remainSec > 0
+                    ? '⏱ CUSTOMER 5-MIN LIVE TIMER'
+                    : '⏱ 5-MIN CUSTOMER WINDOW EXPIRED';
+            }
+            if (box) {
+                box.style.background = info.remainSec <= 60 ? '#fef2f2' : '#eff6ff';
+                box.style.borderColor = info.remainSec <= 60 ? '#fca5a5' : '#93c5fd';
+            }
+            document.querySelectorAll('[data-q-order-timer]').forEach((el) => {
+                const idx = Number(el.getAttribute('data-q-order-timer'));
+                const qo = incomingOrderQueue[idx];
+                if (qo) el.textContent = getIncomingOrderTimerInfo(qo).clockText;
+            });
+        }
+
+        function selectIncomingQueueIndex(idx) {
+            if (idx <= 0 || idx >= incomingOrderQueue.length) return;
+            const chosen = incomingOrderQueue.splice(idx, 1)[0];
+            incomingOrderQueue.unshift(chosen);
+            renderIncomingOrderOverlay();
+        }
+
         function renderIncomingOrderOverlay() {
             const overlay = document.getElementById('incomingOrderOverlay');
             const card = document.getElementById('incomingOrderCard');
             if (!overlay || !card) return;
+            if (incomingOrderTimerInterval) {
+                clearInterval(incomingOrderTimerInterval);
+                incomingOrderTimerInterval = null;
+            }
             if (!incomingOrderQueue.length) {
                 overlay.classList.remove('is-open');
                 stopOrderRingLoop();
@@ -4912,6 +4967,22 @@
             const items = Array.isArray(o.items_json) ? o.items_json : [];
             const cleanPhone = String(o.phone || '').replace(/\D/g, '').slice(-10);
             const delLabel = o.delivery_type === 'STORE_PICKUP' ? '🏪 15-Min Store Pickup' : '🚚 Home Delivery';
+            const tInfo = getIncomingOrderTimerInfo(o);
+
+            const queueSwitcherHtml = incomingOrderQueue.length > 1 ? `
+                <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 8px 14px;">
+                    <div style="font-size: 0.7rem; font-weight: 800; color: #92400e; text-transform: uppercase; margin-bottom: 6px;">
+                        ${incomingOrderQueue.length} Simultaneous Orders Waiting — Click to switch or confirm one by one:
+                    </div>
+                    <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;">
+                        ${incomingOrderQueue.map((qo, idx) => {
+                            const qt = getIncomingOrderTimerInfo(qo);
+                            const isSel = idx === 0;
+                            return `<button type="button" onclick="selectIncomingQueueIndex(${idx})" style="flex-shrink: 0; border: 1px solid ${isSel ? '#ea580c' : '#cbd5e1'}; background: ${isSel ? '#ea580c' : '#ffffff'}; color: ${isSel ? '#ffffff' : '#0f172a'}; border-radius: 8px; padding: 4px 10px; font-size: 0.75rem; font-weight: 800; cursor: pointer;">#${escapeHtml(String(qo.order_id || '').slice(-6))} • ₹${Number(qo.total_amount || 0).toLocaleString('en-IN')} • <span data-q-order-timer="${idx}">${qt.clockText}</span></button>`;
+                        }).join('')}
+                    </div>
+                </div>
+            ` : '';
 
             card.innerHTML = `
                 <div class="incoming-order-banner">
@@ -4933,7 +5004,22 @@
                     </button>
                 </div>
 
+                ${queueSwitcherHtml}
+
                 <div class="incoming-order-body">
+                    <div id="incomingOrderTimerBox" style="background: ${tInfo.remainSec <= 60 ? '#fef2f2' : '#eff6ff'}; border: 1px solid ${tInfo.remainSec <= 60 ? '#fca5a5' : '#93c5fd'}; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                            <span id="incomingOrderTimerLabel" style="font-size: 0.72rem; font-weight: 800; color: #1e3a8a;">${tInfo.remainSec > 0 ? '⏱ CUSTOMER 5-MIN LIVE TIMER' : '⏱ 5-MIN CUSTOMER WINDOW EXPIRED'}</span>
+                            <strong id="incomingOrderTimerClock" style="font-size: 1.25rem; font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums;">${tInfo.clockText}</strong>
+                        </div>
+                        <div style="height: 6px; border-radius: 999px; background: rgba(15,23,42,0.12); overflow: hidden; margin-top: 6px;">
+                            <div id="incomingOrderTimerFill" style="height: 100%; width: ${tInfo.pct}%; background: #ea580c; transition: width 0.4s linear;"></div>
+                        </div>
+                        <div style="font-size: 0.72rem; color: #475569; margin-top: 4px;">
+                            Synced with customer screen • Tapping Accept &amp; Confirm stops their 5-min timer immediately.
+                        </div>
+                    </div>
+
                     <div class="incoming-amount-row">
                         <div>
                             <div style="font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Order Total</div>
@@ -4983,6 +5069,7 @@
                 </div>
             `;
             overlay.classList.add('is-open');
+            incomingOrderTimerInterval = setInterval(updateIncomingOverlayTimerDom, 1000);
         }
 
         function isInsideNativeAdminApp() {
@@ -5061,6 +5148,10 @@
 
         function closeIncomingOrderOverlay() {
             stopOrderRingLoop();
+            if (incomingOrderTimerInterval) {
+                clearInterval(incomingOrderTimerInterval);
+                incomingOrderTimerInterval = null;
+            }
             try {
                 if (window.MKartAdminNative && typeof window.MKartAdminNative.stopRingtone === 'function') {
                     window.MKartAdminNative.stopRingtone();
@@ -5079,7 +5170,7 @@
             if ('Notification' in window && Notification.permission === 'default') {
                 Notification.requestPermission().then(() => updateAdminAlertStatusUi()).catch(() => {});
             }
-            const sample = ordersList[0] ? { ...ordersList[0], _isTestPreview: true } : {
+            const sample = ordersList[0] ? { ...ordersList[0], _isTestPreview: true, _testStartedAtMs: Date.now() } : {
                 order_id: 'MK-TEST01',
                 customer_name: 'Demo Customer (Gajuwaka)',
                 phone: '9966258855',
@@ -5089,7 +5180,8 @@
                 total_amount: 899,
                 address_text: 'Pickup at MKart Old Gajuwaka',
                 items_json: [{ title: 'Mini Pocket Bluetooth Thermal Printer', unitPrice: 899, quantity: 1 }],
-                _isTestPreview: true
+                _isTestPreview: true,
+                _testStartedAtMs: Date.now()
             };
             incomingOrderQueue = [sample];
             renderIncomingOrderOverlay();

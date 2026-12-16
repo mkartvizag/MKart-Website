@@ -103,9 +103,10 @@ object StoreJsonCodec {
                 PaymentMethod.valueOf(str(obj, "payment_method", PaymentMethod.CASH_ON_DELIVERY.name))
             }.getOrDefault(PaymentMethod.CASH_ON_DELIVERY)
 
+            val rawCreatedAt = str(obj, "created_at")
             orders += StoreOrder(
                 orderId = str(obj, "order_id"),
-                createdAtDisplay = str(obj, "created_at").take(16).replace("T", " "),
+                createdAtDisplay = rawCreatedAt.take(16).replace("T", " "),
                 items = parsedItems,
                 totalAmount = dbl(obj, "total_amount"),
                 deliveryType = deliveryType,
@@ -115,7 +116,8 @@ object StoreJsonCodec {
                 orderStatus = str(obj, "order_status", "Placed"),
                 customerName = str(obj, "customer_name"),
                 customerPhone = str(obj, "phone"),
-                formattedAddress = str(obj, "address_text")
+                formattedAddress = str(obj, "address_text"),
+                createdAtEpochMs = parseIsoTimestampMillis(rawCreatedAt)
             )
         }
         return orders
@@ -324,5 +326,45 @@ object StoreJsonCodec {
         return arr.mapNotNull { el ->
             (el as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
         }
+    }
+
+    /**
+     * Pure-Kotlin ISO-8601 timestamp parser (supports Z and +HH:MM / -HH:MM offsets)
+     * so both Android and iOS can calculate the exact live customer 5-minute countdown.
+     */
+    private fun parseIsoTimestampMillis(raw: String): Long {
+        val trimmed = raw.trim()
+        val match = Regex(
+            """^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$"""
+        ).find(trimmed) ?: return 0L
+
+        return runCatching {
+            val year = match.groupValues[1].toLong()
+            val month = match.groupValues[2].toLong()
+            val day = match.groupValues[3].toLong()
+            val hour = match.groupValues[4].toLong()
+            val minute = match.groupValues[5].toLong()
+            val second = match.groupValues[6].toLong()
+            val frac = match.groupValues[7].take(3).padEnd(3, '0').toLongOrNull() ?: 0L
+            val tz = match.groupValues[8]
+
+            // Howard Hinnant civil-from-days algorithm (days since 1970-01-01)
+            val yAdj = year - if (month <= 2) 1L else 0L
+            val era = (if (yAdj >= 0) yAdj else yAdj - 399L) / 400L
+            val yoe = yAdj - era * 400L
+            val doy = (153L * (month + if (month > 2) -3L else 9L) + 2L) / 5L + day - 1L
+            val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+            val daysSinceEpoch = era * 146097L + doe - 719468L
+
+            var utcSeconds = daysSinceEpoch * 86400L + hour * 3600L + minute * 60L + second
+            if (tz.startsWith("+") || tz.startsWith("-")) {
+                val sign = if (tz.startsWith("-")) -1L else 1L
+                val cleanTz = tz.substring(1).replace(":", "")
+                val tzH = cleanTz.take(2).toLongOrNull() ?: 0L
+                val tzM = cleanTz.drop(2).take(2).toLongOrNull() ?: 0L
+                utcSeconds -= sign * (tzH * 3600L + tzM * 60L)
+            }
+            utcSeconds * 1000L + frac
+        }.getOrDefault(0L)
     }
 }

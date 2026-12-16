@@ -72,7 +72,8 @@ class AdminOrderActionReceiver : BroadcastReceiver() {
                                     context = context,
                                     order = remaining.first(),
                                     queueCount = remaining.size,
-                                    isTest = false
+                                    isTest = false,
+                                    allQueueOrders = remaining
                                 )
                             }
                             context.sendBroadcast(

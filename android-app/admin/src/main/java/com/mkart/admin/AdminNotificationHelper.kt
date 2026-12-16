@@ -117,7 +117,8 @@ object AdminNotificationHelper {
         context: Context,
         order: StoreOrder,
         queueCount: Int,
-        isTest: Boolean = false
+        isTest: Boolean = false,
+        allQueueOrders: List<StoreOrder> = listOf(order)
     ) {
         ensureChannels(context)
         if (!hasNotificationPermission(context)) return
@@ -172,13 +173,28 @@ object AdminNotificationHelper {
         val itemsSummary = order.items.joinToString(", ") { "${it.title} x${it.quantity}" }
         val titlePrefix = if (isTest) "TEST ORDER ALERT" else "NEW ORDER #${order.orderId}"
         val queueNote = if (queueCount > 1) " ($queueCount waiting)" else ""
-        val bigText = "${order.customerName} (${order.customerPhone}) • $delLabel • ${order.paymentStatus}\n$itemsSummary\n${order.formattedAddress}"
 
-        val notif = NotificationCompat.Builder(context, CHANNEL_INCOMING_ORDER)
+        val nowMs = System.currentTimeMillis()
+        val startMs = if (order.createdAtEpochMs > 0L) order.createdAtEpochMs else nowMs
+        val expiryMs = startMs + 300_000L
+        val remainSec = ((expiryMs - nowMs) / 1000L).coerceAtLeast(0L)
+        val timerBadge = if (remainSec > 0L) {
+            val m = remainSec / 60L
+            val s = remainSec % 60L
+            "5m Timer ${m}:${s.toString().padStart(2, '0')}"
+        } else {
+            "5m Timer Expired"
+        }
+
+        val bigText = "${order.customerName} (${order.customerPhone}) • $delLabel • ${order.paymentStatus} • $timerBadge\n$itemsSummary\n${order.formattedAddress}"
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_INCOMING_ORDER)
             .setSmallIcon(R.drawable.ic_stat_mkart_admin)
-            .setContentTitle("$titlePrefix • $priceText$queueNote")
-            .setContentText("${order.customerName} • $delLabel • $itemsSummary")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setContentTitle(
+                if (queueCount > 1) "$queueCount NEW ORDERS WAITING • Top: $priceText"
+                else "$titlePrefix • $priceText$queueNote"
+            )
+            .setContentText("${order.customerName} • $delLabel • $timerBadge")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -189,7 +205,36 @@ object AdminNotificationHelper {
             .addAction(0, "Accept & Confirm", acceptPi)
             .addAction(0, "Not Paid", notPaidPi)
             .addAction(0, "Silence", silencePi)
-            .build()
+
+        if (remainSec > 0L) {
+            builder
+                .setWhen(expiryMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+        } else {
+            builder.setSubText("5:00 Timer Expired")
+        }
+
+        if (allQueueOrders.size > 1) {
+            val inbox = NotificationCompat.InboxStyle()
+                .setBigContentTitle("${allQueueOrders.size} Orders Arrived — Handle Each One")
+                .setSummaryText("Accept & Confirm handles #${order.orderId} first")
+            allQueueOrders.take(5).forEach { qOrder ->
+                val qStart = if (qOrder.createdAtEpochMs > 0L) qOrder.createdAtEpochMs else nowMs
+                val qRem = (((qStart + 300_000L) - nowMs) / 1000L).coerceAtLeast(0L)
+                val qTimer = "${qRem / 60L}:${(qRem % 60L).toString().padStart(2, '0')}"
+                inbox.addLine("#${qOrder.orderId} • ${StoreEngine.formatPrice(qOrder.totalAmount)} • ${qOrder.customerName} ($qTimer)")
+            }
+            if (allQueueOrders.size > 5) {
+                inbox.addLine("+${allQueueOrders.size - 5} more waiting...")
+            }
+            builder.setStyle(inbox)
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+        }
+
+        val notif = builder.build()
 
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIF_ID_INCOMING, notif)

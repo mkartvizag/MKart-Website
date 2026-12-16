@@ -110,7 +110,8 @@ data class StoreOrder(
     val customerName: String,
     val customerPhone: String,
     val formattedAddress: String,
-    val couponCode: String = ""
+    val couponCode: String = "",
+    val createdAtEpochMs: Long = 0L
 )
 
 data class PincodeEstimate(
