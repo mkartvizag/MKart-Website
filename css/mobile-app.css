@@ -423,6 +423,22 @@
         box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
     }
 
+    .mka-hero-card--image-only {
+        padding: 0;
+        overflow: hidden;
+        background: #0F172A;
+        min-height: 0;
+        aspect-ratio: 16 / 7;
+    }
+
+    .mka-hero-banner-full {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        border-radius: 16px;
+    }
+
     .mka-hero-tag {
         display: inline-block;
         background: rgba(255, 255, 255, 0.18);

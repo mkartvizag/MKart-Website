@@ -99,6 +99,13 @@
             this.trackPhoneInput = '';
 
             this.handleViewportChange();
+            window.addEventListener('mkart:store-updated', () => {
+                if (!this.mql.matches || !this.mounted) return;
+                const activeTag = document.activeElement ? document.activeElement.tagName : '';
+                if (this.activeTab === 'home' && !this.searchQuery && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+                    this.renderViewport();
+                }
+            });
             if (typeof this.mql.addEventListener === 'function') {
                 this.mql.addEventListener('change', () => this.handleViewportChange());
             } else if (typeof this.mql.addListener === 'function') {
@@ -117,6 +124,14 @@
 
         fmtPrice(val) {
             return `₹${Math.round(Number(val || 0)).toLocaleString('en-IN')}`;
+        }
+
+        getHeroBanners() {
+            const remote = window.MKartOrder?.storeConfig?.hero_banners;
+            if (Array.isArray(remote) && remote.length > 0) {
+                return remote.filter(b => b && (String(b.imagePath || '').trim() || String(b.title || '').trim()));
+            }
+            return DEFAULT_BANNERS;
         }
 
         getImg(p) {
@@ -544,6 +559,9 @@
             const sortLabel = SORT_OPTIONS.find(s => s.id === this.sortBy)?.label || 'Featured';
             const hasFilters = Boolean(this.searchQuery || this.homeCategory !== 'All' || this.maxPrice !== null || this.minDiscount !== null || this.inStockOnly || this.sortBy !== 'featured');
 
+            const heroBanners = this.getHeroBanners();
+            if (this.heroIndex >= heroBanners.length) this.heroIndex = 0;
+
             vp.innerHTML = `
                 <div class="mka-stack">
                     <!-- Pincode Bar -->
@@ -567,21 +585,40 @@
                         <!-- Hero Deal Carousel -->
                         <div class="mka-hero-wrap">
                             <div class="mka-hero-track" id="mkaHeroTrack">
-                                ${DEFAULT_BANNERS.map(b => `
-                                    <div class="mka-hero-card" style="background: ${b.gradient};" data-mka-hero-cat="${this.esc(b.targetCategory)}">
-                                        <div style="flex:1; min-width:0;">
-                                            <span class="mka-hero-tag">${this.esc(b.tag)}</span>
-                                            <div class="mka-hero-title">${this.esc(b.title)}</div>
-                                            <div class="mka-hero-sub">${this.esc(b.subtitle)}</div>
-                                            <span class="mka-hero-cta">${this.esc(b.ctaText)} <i class="fa-solid fa-arrow-right" style="font-size:0.65rem;"></i></span>
+                                ${heroBanners.map(b => {
+                                    const hasTitle = String(b.title || '').trim().length > 0;
+                                    const hasSub = String(b.subtitle || '').trim().length > 0;
+                                    const isImageOnly = Boolean(b.imageOnly) || (!hasTitle && !hasSub);
+                                    const bgStyle = b.gradient
+                                        ? b.gradient
+                                        : (b.gradientStartHex && b.gradientEndHex
+                                            ? `linear-gradient(125deg, #${Number(b.gradientStartHex).toString(16).slice(-6).padStart(6, '0')} 0%, #${Number(b.gradientEndHex).toString(16).slice(-6).padStart(6, '0')} 100%)`
+                                            : 'linear-gradient(125deg, #0F172A 0%, #1E293B 100%)');
+                                    if (isImageOnly) {
+                                        return `
+                                            <div class="mka-hero-card mka-hero-card--image-only" data-mka-hero-cat="${this.esc(b.targetCategory || 'All')}">
+                                                <img src="${this.esc(b.imagePath || 'images/category-cases-v2.png')}" alt="Offer Banner" class="mka-hero-banner-full">
+                                            </div>
+                                        `;
+                                    }
+                                    return `
+                                        <div class="mka-hero-card" style="background: ${bgStyle};" data-mka-hero-cat="${this.esc(b.targetCategory || 'All')}">
+                                            <div style="flex:1; min-width:0;">
+                                                ${b.tag ? `<span class="mka-hero-tag">${this.esc(b.tag)}</span>` : ''}
+                                                <div class="mka-hero-title">${this.esc(b.title)}</div>
+                                                <div class="mka-hero-sub">${this.esc(b.subtitle)}</div>
+                                                <span class="mka-hero-cta">${this.esc(b.ctaText || 'Shop Now')} <i class="fa-solid fa-arrow-right" style="font-size:0.65rem;"></i></span>
+                                            </div>
+                                            <img src="${this.esc(b.imagePath || 'images/category-cases-v2.png')}" alt="${this.esc(b.title)}" class="mka-hero-img">
                                         </div>
-                                        <img src="${this.esc(b.imagePath)}" alt="${this.esc(b.title)}" class="mka-hero-img">
-                                    </div>
-                                `).join('')}
+                                    `;
+                                }).join('')}
                             </div>
-                            <div class="mka-hero-dots" id="mkaHeroDots">
-                                ${DEFAULT_BANNERS.map((_, i) => `<span class="mka-hero-dot ${i === 0 ? 'is-active' : ''}"></span>`).join('')}
-                            </div>
+                            ${heroBanners.length > 1 ? `
+                                <div class="mka-hero-dots" id="mkaHeroDots">
+                                    ${heroBanners.map((_, i) => `<span class="mka-hero-dot ${i === 0 ? 'is-active' : ''}"></span>`).join('')}
+                                </div>
+                            ` : ''}
                         </div>
                     ` : ''}
 
@@ -712,14 +749,14 @@
 
             const track = document.getElementById('mkaHeroTrack');
             const dots = document.querySelectorAll('#mkaHeroDots .mka-hero-dot');
-            if (track && dots.length) {
+            if (track && heroBanners.length > 1) {
                 track.addEventListener('scroll', () => {
                     const idx = Math.round(track.scrollLeft / (track.clientWidth || 1));
                     this.heroIndex = idx;
                     dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
                 }, { passive: true });
                 this.heroTimer = setInterval(() => {
-                    this.heroIndex = (this.heroIndex + 1) % DEFAULT_BANNERS.length;
+                    this.heroIndex = (this.heroIndex + 1) % heroBanners.length;
                     track.scrollTo({ left: this.heroIndex * track.clientWidth, behavior: 'smooth' });
                 }, 4000);
             }

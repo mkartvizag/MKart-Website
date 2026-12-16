@@ -246,19 +246,23 @@ object StoreJsonCodec {
             arr.mapIndexedNotNull { idx, el ->
                 val obj = el as? JsonObject ?: return@mapIndexedNotNull null
                 val title = str(obj, "title")
-                if (title.isBlank()) return@mapIndexedNotNull null
+                val imagePath = str(obj, "imagePath", "")
+                val subtitle = str(obj, "subtitle")
+                val imageOnly = bool(obj, "imageOnly", title.isBlank() && imagePath.isNotBlank())
+                if (title.isBlank() && imagePath.isBlank()) return@mapIndexedNotNull null
                 val startHex = (obj["gradientStartHex"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0xFF0F172A
                 val endHex = (obj["gradientEndHex"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0xFF1E293B
                 HeroBanner(
                     id = str(obj, "id", "banner_$idx"),
                     tag = str(obj, "tag", "MKART OFFER"),
                     title = title,
-                    subtitle = str(obj, "subtitle"),
+                    subtitle = subtitle,
                     ctaText = str(obj, "ctaText", "Shop Now"),
                     targetCategory = str(obj, "targetCategory", "All"),
-                    imagePath = str(obj, "imagePath", "images/category-cases-v2.png"),
+                    imagePath = imagePath.ifBlank { "images/category-cases-v2.png" },
                     gradientStartHex = startHex,
-                    gradientEndHex = endHex
+                    gradientEndHex = endHex,
+                    imageOnly = imageOnly
                 )
             }.ifEmpty { StoreConfig.HERO_BANNERS }
         }.getOrDefault(StoreConfig.HERO_BANNERS)

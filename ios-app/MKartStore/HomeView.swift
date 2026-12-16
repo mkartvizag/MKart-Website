@@ -329,44 +329,54 @@ struct HomeView: View {
         return VStack(spacing: 8) {
             TabView(selection: $bannerIndex) {
                 ForEach(Array(banners.enumerated()), id: \.offset) { idx, banner in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(banner.tag)
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(Color.white.opacity(0.18))
-                                .cornerRadius(6)
+                    let isImageOnlyBanner = banner.imageOnly || (banner.title.isEmpty && banner.subtitle.isEmpty)
+                    Group {
+                        if isImageOnlyBanner {
+                            RemoteProductImage(rawUrl: banner.imagePath)
+                                .aspectRatio(contentMode: .fill)
+                                .frame(maxWidth: .infinity, height: 156)
+                                .clipped()
+                        } else {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(banner.tag)
+                                        .font(.system(size: 10, weight: .heavy))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.white.opacity(0.18))
+                                        .cornerRadius(6)
 
-                            Text(banner.title)
-                                .font(.system(size: 18, weight: .heavy))
-                                .foregroundColor(.white)
-                                .lineLimit(2)
+                                    Text(banner.title)
+                                        .font(.system(size: 18, weight: .heavy))
+                                        .foregroundColor(.white)
+                                        .lineLimit(2)
 
-                            Text(banner.subtitle)
-                                .font(.system(size: 11))
-                                .foregroundColor(.white.opacity(0.88))
-                                .lineLimit(2)
+                                    Text(banner.subtitle)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.white.opacity(0.88))
+                                        .lineLimit(2)
 
-                            Text("\(banner.ctaText) →")
-                                .font(.system(size: 11, weight: .heavy))
-                                .foregroundColor(.mkartDark)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(Color.white)
-                                .cornerRadius(8)
-                                .padding(.top, 2)
+                                    Text("\(banner.ctaText) →")
+                                        .font(.system(size: 11, weight: .heavy))
+                                        .foregroundColor(.mkartDark)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Color.white)
+                                        .cornerRadius(8)
+                                        .padding(.top, 2)
+                                }
+                                Spacer()
+                                RemoteProductImage(rawUrl: banner.imagePath)
+                                    .frame(width: 98, height: 98)
+                                    .padding(8)
+                                    .background(Color.white.opacity(0.12))
+                                    .cornerRadius(12)
+                            }
+                            .padding(16)
+                            .frame(height: 156)
                         }
-                        Spacer()
-                        RemoteProductImage(rawUrl: banner.imagePath)
-                            .frame(width: 98, height: 98)
-                            .padding(8)
-                            .background(Color.white.opacity(0.12))
-                            .cornerRadius(12)
                     }
-                    .padding(16)
-                    .frame(height: 152)
                     .background(
                         LinearGradient(
                             colors: [colorFromHex(banner.gradientStartHex), colorFromHex(banner.gradientEndHex)],

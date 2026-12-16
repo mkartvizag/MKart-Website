@@ -254,6 +254,7 @@
                         }
                     });
                     merged.coupons = Array.isArray(cfg.coupons) && cfg.coupons.length ? cfg.coupons : DEFAULT_STORE_CONFIG.coupons;
+                    merged.hero_banners = Array.isArray(cfg.hero_banners) && cfg.hero_banners.length ? cfg.hero_banners : [];
                     merged.live_pill = (cfg.live_pill && typeof cfg.live_pill === 'object')
                         ? { ...DEFAULT_STORE_CONFIG.live_pill, ...cfg.live_pill }
                         : { ...DEFAULT_STORE_CONFIG.live_pill };

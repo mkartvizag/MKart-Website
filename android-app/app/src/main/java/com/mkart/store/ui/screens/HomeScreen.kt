@@ -651,10 +651,11 @@ private fun HeroDealCarousel(
             modifier = Modifier.fillMaxWidth()
         ) { page ->
             val banner = banners[page]
+            val isImageOnlyBanner = banner.imageOnly || (banner.title.isBlank() && banner.subtitle.isBlank())
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(152.dp)
+                    .height(156.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.horizontalGradient(
@@ -665,12 +666,21 @@ private fun HeroDealCarousel(
                         )
                     )
                     .clickable { onBannerClick(banner) }
-                    .padding(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (isImageOnlyBanner) {
+                    AsyncImage(
+                        model = StoreEngine.resolveImageUrl(banner.imagePath),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.Center
@@ -730,6 +740,7 @@ private fun HeroDealCarousel(
                             .padding(8.dp),
                         contentScale = ContentScale.Fit
                     )
+                    }
                 }
             }
         }

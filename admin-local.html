@@ -2005,6 +2005,32 @@
                     </div>
                 </div>
 
+                <!-- 0. Top Mobile & App Image Banners Manager (Moved to Top of App Control) -->
+                <div class="settings-card" style="margin-bottom: 16px; border-left: 5px solid #e60000; background: #fffafa;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                        <div>
+                            <h3 style="margin-bottom: 2px;"><i class="fa-solid fa-images text-red"></i> Top Promotional Image Banners (Mobile Web + Android + iOS)</h3>
+                            <p style="font-size: 0.84rem; color: var(--text-muted);">Upload pure image banners (no text overlay) or custom cards — displayed right at the top of Mobile Web and Android/iOS Home screens.</p>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <input type="file" id="bannerDirectUploadInput" accept="image/*" style="display: none;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="addAndUploadImageBanner()">
+                                <i class="fa-solid fa-cloud-arrow-up"></i> Upload Image Banner
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="addAppBannerRow()">
+                                <i class="fa-solid fa-plus"></i> Add Text Banner
+                            </button>
+                        </div>
+                    </div>
+                    <div id="acBannersList"></div>
+                    <div style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="resetAppConfigDefaults()">Reset Defaults</button>
+                        <button type="button" class="btn btn-primary" onclick="saveAppConfig()">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Save &amp; Push Banners to Apps
+                        </button>
+                    </div>
+                </div>
+
                 <!-- 1. Store Open/Closed & Banner -->
                 <div class="toggle-switch-row" style="margin-bottom: 16px;">
                     <div>
@@ -2184,30 +2210,11 @@
                 <div id="acCouponsList"></div>
             </div>
 
-            <!-- 4. Home Hero Banners Manager -->
-            <div class="settings-card">
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
-                    <div>
-                        <h3 style="margin-bottom: 2px;"><i class="fa-solid fa-images text-red"></i> Home Hero Deal Banners</h3>
-                        <p style="font-size: 0.84rem; color: var(--text-muted);">Customize the top auto-scrolling deal cards displayed on the Home tab of Android &amp; iOS apps.</p>
-                    </div>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="addAppBannerRow()">
-                        <i class="fa-solid fa-plus"></i> Add Banner
-                    </button>
-                </div>
-                <div id="acBannersList"></div>
-
-                <div style="margin-top: 14px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;">
-                    <button type="button" class="btn btn-outline" onclick="resetAppConfigDefaults()">Reset to Defaults</button>
-                    <button type="button" class="btn btn-primary" onclick="saveAppConfig()">
-                        <i class="fa-solid fa-cloud-arrow-up"></i> Save &amp; Push to Android &amp; iOS Apps
-                    </button>
-                </div>
-            </div>
         </div>
+    </div>
 
-        <!-- ========================================== -->
-        <!-- TAB 4: SETTINGS, SUPABASE & PIN SECURITY  -->
+    <!-- ========================================== -->
+    <!-- TAB 4: SETTINGS, SUPABASE & PIN SECURITY  -->
         <!-- ========================================== -->
         <div id="tab-settings" class="admin-tab-section">
             <!-- Native Android App Settings & Permissions Card (Shown ONLY inside Settings tab of MKart Admin APK) -->
@@ -3396,7 +3403,7 @@
                         cropperInstance = null;
                     }
                     cropperInstance = new Cropper(img, {
-                        aspectRatio: 1, // Default 1:1 Square for product cards
+                        aspectRatio: String(cropPrefix || '').startsWith('banner_') ? NaN : 1, // Free ratio for wide banners, 1:1 for product cards
                         viewMode: 1,
                         dragMode: 'move',
                         autoCropArea: 0.9,
@@ -3572,6 +3579,12 @@
                 renderNewProdPhotos();
             } else if (cropPrefix === 'editProd') {
                 renderPhotosGrid('editProdPhotosGrid', editProdPhotos, 'edit');
+            } else if (String(cropPrefix || '').startsWith('banner_')) {
+                const idx = Number(String(cropPrefix).slice(7));
+                if (Number.isInteger(idx) && cropTargetArray && cropTargetArray[0] && currentAppConfig.hero_banners && currentAppConfig.hero_banners[idx]) {
+                    currentAppConfig.hero_banners[idx].imagePath = cropTargetArray[0];
+                    renderAppBanners();
+                }
             }
         }
 
@@ -6057,30 +6070,129 @@
             renderAppCoupons();
         }
 
+        let pendingBannerUploadIdx = -1;
+        let pendingBannerUploadUseCrop = true;
+
+        function bindBannerUploadInput() {
+            const inp = document.getElementById('bannerUploadInputBound') || document.getElementById('bannerDirectUploadInput');
+            if (!inp || inp.dataset.bound) return;
+            inp.dataset.bound = '1';
+            inp.addEventListener('change', async (e) => {
+                const file = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (!file) return;
+                let idx = pendingBannerUploadIdx;
+                currentAppConfig.hero_banners = currentAppConfig.hero_banners || [];
+                if (idx < 0 || !currentAppConfig.hero_banners[idx]) {
+                    currentAppConfig.hero_banners.unshift({
+                        id: 'banner-' + Date.now().toString(36),
+                        imageOnly: true,
+                        tag: '',
+                        title: '',
+                        subtitle: '',
+                        ctaText: '',
+                        targetCategory: 'All',
+                        imagePath: '',
+                        gradientStartHex: BANNER_GRADIENT_THEMES[0].start,
+                        gradientEndHex: BANNER_GRADIENT_THEMES[0].end
+                    });
+                    idx = 0;
+                    renderAppBanners();
+                }
+                if (pendingBannerUploadUseCrop) {
+                    const targetHolder = [];
+                    processAndQueue([file], targetHolder, `banner_${idx}`);
+                } else {
+                    const targetHolder = [];
+                    cropTargetArray = targetHolder;
+                    cropPrefix = `banner_${idx}`;
+                    const compressed = await compressImage(file, 1400, 0.88);
+                    if (!compressed) {
+                        alert(`Could not process "${file.name}".`);
+                        return;
+                    }
+                    await uploadBufferToSupabase(compressed.buffer, compressed.contentType, compressed.ext, file.name, false);
+                }
+            });
+        }
+
+        function addAndUploadImageBanner() {
+            bindBannerUploadInput();
+            pendingBannerUploadIdx = -1;
+            pendingBannerUploadUseCrop = true;
+            document.getElementById('bannerDirectUploadInput')?.click();
+        }
+
+        function triggerBannerImagePick(idx, useCrop = true) {
+            bindBannerUploadInput();
+            pendingBannerUploadIdx = idx;
+            pendingBannerUploadUseCrop = useCrop;
+            document.getElementById('bannerDirectUploadInput')?.click();
+        }
+
+        function toggleBannerImageOnly(idx, checked) {
+            if (!currentAppConfig.hero_banners[idx]) return;
+            currentAppConfig.hero_banners[idx].imageOnly = Boolean(checked);
+            renderAppBanners();
+        }
+
         function renderAppBanners() {
+            bindBannerUploadInput();
             const listEl = document.getElementById('acBannersList');
             if (!listEl) return;
             const banners = Array.isArray(currentAppConfig.hero_banners) ? currentAppConfig.hero_banners : [];
             const categories = ['All', 'Cases & Covers', 'Fast Chargers', 'Screen Protectors', 'Audio & Speakers', 'Smart Gadgets', 'Holders & Stands'];
             if (!banners.length) {
-                listEl.innerHTML = `<div style="color: #94a3b8; font-size: 0.85rem; padding: 10px 0;">No hero banners configured. Click "Add Banner" above.</div>`;
+                listEl.innerHTML = `<div style="color: #94a3b8; font-size: 0.85rem; padding: 10px 0;">No banners configured. Click "Upload Image Banner" above.</div>`;
                 return;
             }
             listEl.innerHTML = banners.map((b, idx) => {
                 const matchedTheme = BANNER_GRADIENT_THEMES.findIndex(t => t.start === Number(b.gradientStartHex));
+                const isImgOnly = Boolean(b.imageOnly) || (!String(b.title || '').trim() && !String(b.subtitle || '').trim());
+                const rawImg = String(b.imagePath || '').trim();
+                const previewImg = rawImg || 'images/category-cases-v2.png';
                 return `
                 <div class="banner-editor-card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <strong style="font-size: 0.9rem;">Hero Banner #${idx + 1}</strong>
-                        <button type="button" class="btn btn-danger btn-sm" onclick="removeAppBanner(${idx})"><i class="fa-solid fa-trash"></i></button>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                        <strong style="font-size: 0.92rem;">Banner #${idx + 1} ${isImgOnly ? '• 🖼️ Image Only' : '• 📝 Text + Card'}</strong>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: #0f172a; cursor: pointer;">
+                                <input type="checkbox" ${isImgOnly ? 'checked' : ''} onchange="toggleBannerImageOnly(${idx}, this.checked)" style="width: 16px; height: 16px; accent-color: #e60000;">
+                                Image Only (No Text)
+                            </label>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="removeAppBanner(${idx})"><i class="fa-solid fa-trash"></i></button>
+                        </div>
                     </div>
+
+                    <!-- Live Top Banner Preview -->
+                    <div style="margin-bottom: 10px; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; background: #0f172a;">
+                        ${rawImg ? `
+                            <img src="${escapeHtml(previewImg)}" alt="Banner ${idx + 1}" style="width: 100%; aspect-ratio: 16 / 7; max-height: 170px; object-fit: cover; display: block;">
+                        ` : `
+                            <div style="height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.82rem; gap: 6px;">
+                                <i class="fa-solid fa-image" style="font-size: 1.5rem;"></i>
+                                <span>No image uploaded yet — click Edit &amp; Upload Banner Image below</span>
+                            </div>
+                        `}
+                    </div>
+
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="triggerBannerImagePick(${idx}, true)">
+                            <i class="fa-solid fa-crop-simple"></i> Edit / Crop &amp; Upload Image
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="triggerBannerImagePick(${idx}, false)">
+                            <i class="fa-solid fa-upload"></i> Quick Upload Image
+                        </button>
+                    </div>
+
                     <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px;">
+                        ${isImgOnly ? '' : `
                         <div class="form-group">
                             <label>Badge Tag</label>
                             <input type="text" class="form-control" value="${escapeHtml(b.tag)}" oninput="updateAppBanner(${idx}, 'tag', this.value)">
                         </div>
                         <div class="form-group">
-                            <label>Headline *</label>
+                            <label>Headline</label>
                             <input type="text" class="form-control" value="${escapeHtml(b.title)}" oninput="updateAppBanner(${idx}, 'title', this.value)">
                         </div>
                         <div class="form-group">
@@ -6092,20 +6204,21 @@
                             <input type="text" class="form-control" value="${escapeHtml(b.ctaText)}" oninput="updateAppBanner(${idx}, 'ctaText', this.value)">
                         </div>
                         <div class="form-group">
-                            <label>Target Category</label>
-                            <select class="form-control" onchange="updateAppBanner(${idx}, 'targetCategory', this.value)">
-                                ${categories.map(cat => `<option value="${cat}" ${cat === b.targetCategory ? 'selected' : ''}>${cat}</option>`).join('')}
-                            </select>
-                        </div>
-                        <div class="form-group">
                             <label>Card Color Theme</label>
                             <select class="form-control" onchange="applyBannerTheme(${idx}, this.value)">
                                 ${BANNER_GRADIENT_THEMES.map((t, ti) => `<option value="${ti}" ${ti === (matchedTheme >= 0 ? matchedTheme : 0) ? 'selected' : ''}>${t.label}</option>`).join('')}
                             </select>
                         </div>
-                        <div class="form-group" style="grid-column: 1 / -1;">
-                            <label>Image Path or Supabase URL</label>
-                            <input type="text" class="form-control" value="${escapeHtml(b.imagePath)}" oninput="updateAppBanner(${idx}, 'imagePath', this.value)">
+                        `}
+                        <div class="form-group">
+                            <label>Open Category When Tapped</label>
+                            <select class="form-control" onchange="updateAppBanner(${idx}, 'targetCategory', this.value)">
+                                ${categories.map(cat => `<option value="${cat}" ${cat === b.targetCategory ? 'selected' : ''}>${cat}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="form-group" style="${isImgOnly ? 'grid-column: 1 / -1;' : 'grid-column: 1 / -1;'}">
+                            <label>Banner Image URL (Auto-filled when uploaded)</label>
+                            <input type="text" class="form-control" value="${escapeHtml(b.imagePath)}" oninput="updateAppBanner(${idx}, 'imagePath', this.value)" placeholder="https://.../products/banner.jpg or images/...">
                         </div>
                     </div>
                 </div>
@@ -6129,6 +6242,7 @@
             currentAppConfig.hero_banners = currentAppConfig.hero_banners || [];
             currentAppConfig.hero_banners.push({
                 id: 'banner-' + Date.now().toString(36),
+                imageOnly: false,
                 tag: 'NEW OFFER • VIZAG',
                 title: 'Latest Mobile Accessories',
                 subtitle: 'Check out fresh arrivals at Old Gajuwaka',

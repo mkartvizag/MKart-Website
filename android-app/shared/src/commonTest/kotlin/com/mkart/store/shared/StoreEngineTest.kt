@@ -235,7 +235,8 @@ class StoreEngineTest {
                     {"code": "VIZAG75", "title": "₹75 OFF", "description": "Orders 700+", "minOrderAmount": 700, "flatDiscount": 75, "percentDiscount": 0, "maxDiscount": 75, "active": true}
                   ],
                   "hero_banners": [
-                    {"id": "b1", "tag": "HOT", "title": "Admin Hero", "subtitle": "Live from Admin", "ctaText": "Buy", "targetCategory": "Fast Chargers", "imagePath": "images/chargers.png", "gradientStartHex": 4279179050, "gradientEndHex": 4280166715}
+                    {"id": "b1", "tag": "HOT", "title": "Admin Hero", "subtitle": "Live from Admin", "ctaText": "Buy", "targetCategory": "Fast Chargers", "imagePath": "images/chargers.png", "gradientStartHex": 4279179050, "gradientEndHex": 4280166715},
+                    {"id": "b2", "imageOnly": true, "tag": "", "title": "", "subtitle": "", "ctaText": "", "targetCategory": "All", "imagePath": "https://cdn.example.com/banner-top.jpg"}
                   ]
                 }
               }
@@ -253,8 +254,11 @@ class StoreEngineTest {
         assertFalse(StoreEngine.isUpdateAvailable(3, parsed.latestVersionCode))
         assertEquals(1, parsed.coupons.size)
         assertEquals("VIZAG75", parsed.coupons.first().code)
-        assertEquals(1, parsed.heroBanners.size)
+        assertEquals(2, parsed.heroBanners.size)
         assertEquals("Admin Hero", parsed.heroBanners.first().title)
+        assertFalse(parsed.heroBanners.first().imageOnly)
+        assertTrue(parsed.heroBanners[1].imageOnly)
+        assertEquals("https://cdn.example.com/banner-top.jpg", parsed.heroBanners[1].imagePath)
     }
 
     @Test
