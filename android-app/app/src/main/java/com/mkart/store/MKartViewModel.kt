@@ -558,6 +558,56 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun preSubmitPendingUpiOrder(order: StoreOrder) {
+        viewModelScope.launch {
+            repository.submitOrderToCloud(order)
+                .onSuccess {
+                    keyValueStore.markOrderCloudSynced(order.orderId)
+                }
+        }
+    }
+
+    fun pollCloudOrdersForCheckout(phone: String) {
+        val clean = phone.filter { it.isDigit() }.takeLast(10)
+        if (clean.length != 10) return
+        viewModelScope.launch {
+            repository.fetchOrdersByPhone(clean).onSuccess { fetched ->
+                fetched.forEach { keyValueStore.markOrderCloudSynced(it.orderId) }
+                if (fetched.isNotEmpty()) {
+                    _uiState.update { it.copy(cloudOrders = fetched) }
+                }
+            }
+        }
+    }
+
+    fun completeVerifiedCheckoutOrder(cloudOrder: StoreOrder) {
+        val orders = listOf(cloudOrder) + _uiState.value.localOrders.filterNot { it.orderId == cloudOrder.orderId }
+        keyValueStore.saveLocalOrders(orders)
+        keyValueStore.markOrderCloudSynced(cloudOrder.orderId)
+        val knownStatuses = keyValueStore.loadKnownOrderStatuses().toMutableMap()
+        knownStatuses[cloudOrder.orderId] = "${cloudOrder.orderStatus}||${cloudOrder.paymentStatus}"
+        keyValueStore.saveKnownOrderStatuses(knownStatuses)
+
+        val wasFromCart = _uiState.value.checkoutWasFromCart
+        if (wasFromCart) {
+            keyValueStore.saveCart(emptyList())
+        }
+        _uiState.update { state ->
+            state.copy(
+                localOrders = orders,
+                cartItems = if (wasFromCart) emptyList() else state.cartItems,
+                appliedCouponCode = if (wasFromCart) "" else state.appliedCouponCode
+            )
+        }
+        showDynamicPill(
+            tag = "PAYMENT SUCCESSFUL",
+            title = "Payment Verified — Order #${cloudOrder.orderId}",
+            subtitle = "We are preparing your order!",
+            tone = PillTone.SUCCESS,
+            durationMs = 6000L
+        )
+    }
+
     fun placeOrder(order: StoreOrder) {
         val orders = listOf(order) + _uiState.value.localOrders
         keyValueStore.saveLocalOrders(orders)

@@ -4926,12 +4926,15 @@
                     <button type="button" class="incoming-accept-btn" onclick="acceptIncomingOrderAlert()">
                         <i class="fa-solid fa-circle-check"></i> ${isTest ? 'Got It (Close Test Alert)' : 'Accept & Confirm Order'}
                     </button>
-                    <div class="incoming-secondary-row">
+                    <div class="incoming-secondary-row" style="grid-template-columns: repeat(3, 1fr);">
                         <button type="button" class="btn btn-outline btn-sm" onclick="stopOrderRingLoop(); showToast('Ringtone silenced.');">
-                            <i class="fa-solid fa-volume-xmark"></i> Silence Ring
+                            <i class="fa-solid fa-volume-xmark"></i> Silence
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" style="border-color: #fecaca; color: #b91c1c;" onclick="rejectIncomingOrderNotReceived()">
+                            <i class="fa-solid fa-ban"></i> Not Paid
                         </button>
                         <button type="button" class="btn btn-outline btn-sm" onclick="dismissIncomingOrderAlert(true)">
-                            <i class="fa-solid fa-list-check"></i> View in Orders
+                            <i class="fa-solid fa-list-check"></i> Orders
                         </button>
                     </div>
                 </div>
@@ -4969,6 +4972,26 @@
             }
             stopOrderRingLoop();
             await updateOrderField(current.order_id, 'order_status', 'Confirmed');
+            incomingOrderQueue.shift();
+            renderIncomingOrderOverlay();
+            if (incomingOrderQueue.length) {
+                startOrderRingLoop();
+            }
+        }
+
+        async function rejectIncomingOrderNotReceived() {
+            const current = incomingOrderQueue[0];
+            if (!current) {
+                closeIncomingOrderOverlay();
+                return;
+            }
+            if (current._isTestPreview) {
+                incomingOrderQueue.shift();
+                renderIncomingOrderOverlay();
+                return;
+            }
+            stopOrderRingLoop();
+            await updateOrderField(current.order_id, 'order_status', 'Cancelled - Payment Not Received');
             incomingOrderQueue.shift();
             renderIncomingOrderOverlay();
             if (incomingOrderQueue.length) {
@@ -5355,6 +5378,14 @@
                     patchBody.payment_status = 'Payment Not Received';
                 } else if (value === 'Cancelled - Payment Declined') {
                     patchBody.payment_status = 'Payment Declined / Failed';
+                } else if (
+                    value === 'Confirmed' &&
+                    current &&
+                    current.payment_method === 'UPI_DIRECT' &&
+                    !isPaymentFailedStatus(current.payment_status) &&
+                    current.payment_status !== 'Paid / Verified'
+                ) {
+                    patchBody.payment_status = 'Paid / Verified';
                 }
             } else if (field === 'payment_status' && current && !isCancelledStatus(current.order_status)) {
                 if (value === 'Payment Not Received') {

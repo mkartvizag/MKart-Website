@@ -302,9 +302,13 @@ fun MKartStoreRoot(
                 availableCoupons = state.appConfig.coupons,
                 merchantCode = state.appConfig.merchantCode.ifBlank { StoreConfig.DEFAULT_MERCHANT_CODE },
                 storeAddress = state.appConfig.storeAddress,
+                cloudOrders = state.cloudOrders,
                 onBack = { viewModel.closeCheckout() },
                 onSaveAddress = { viewModel.saveAddress(it) },
                 onLaunchUpiApp = { uri -> viewModel.actions.openUpiApp(uri) },
+                onPreSubmitUpiOrder = { viewModel.preSubmitPendingUpiOrder(it) },
+                onPollCloudOrders = { phone -> viewModel.pollCloudOrdersForCheckout(phone) },
+                onCompleteVerifiedOrder = { viewModel.completeVerifiedCheckoutOrder(it) },
                 onPlaceOrder = { viewModel.placeOrder(it) },
                 onSendWhatsApp = { order ->
                     val rawWa = state.appConfig.whatsappNumber.ifBlank { StoreConfig.WHATSAPP_NUMBER }

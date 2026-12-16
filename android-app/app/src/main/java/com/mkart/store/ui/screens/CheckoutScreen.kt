@@ -114,6 +114,10 @@ fun CheckoutScreen(
     availableCoupons: List<CouponOffer> = StoreConfig.COUPONS,
     merchantCode: String = StoreConfig.DEFAULT_MERCHANT_CODE,
     storeAddress: String = StoreConfig.STORE_ADDRESS,
+    cloudOrders: List<StoreOrder> = emptyList(),
+    onPreSubmitUpiOrder: (StoreOrder) -> Unit = {},
+    onPollCloudOrders: (String) -> Unit = {},
+    onCompleteVerifiedOrder: (StoreOrder) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var step by remember { mutableIntStateOf(1) }
@@ -153,9 +157,10 @@ fun CheckoutScreen(
     var upiStartedAtMs by remember { mutableLongStateOf(0L) }
     var upiNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmedOrder by remember { mutableStateOf<StoreOrder?>(null) }
-    val pendingOrderId = remember { StoreEngine.generateOrderId() }
+    var pendingOrderId by remember { mutableStateOf(StoreEngine.generateOrderId()) }
+    var preSubmittedOrderId by remember { mutableStateOf("") }
 
-    fun placeConfirmedOrder(method: PaymentMethod) {
+    fun buildOrderRecord(method: PaymentMethod): StoreOrder {
         val formattedAddr = if (deliveryType == DeliveryType.STORE_PICKUP) {
             "Pickup at ${storeAddress.ifBlank { StoreConfig.STORE_ADDRESS }}"
         } else {
@@ -171,7 +176,7 @@ fun CheckoutScreen(
             else -> "Pay at Store (Reserved)"
         }
         val timestamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
-        val newOrder = StoreOrder(
+        return StoreOrder(
             orderId = pendingOrderId,
             createdAtDisplay = timestamp,
             items = items.map {
@@ -194,17 +199,63 @@ fun CheckoutScreen(
             formattedAddress = formattedAddr,
             couponCode = summary.couponCode
         )
+    }
+
+    fun isOrderVerifiedByAdmin(order: StoreOrder): Boolean {
+        val s = order.orderStatus.trim().lowercase()
+        val p = order.paymentStatus.trim().lowercase()
+        return s in setOf("confirmed", "ready for pickup", "out for delivery", "delivered") ||
+            p == "paid / verified"
+    }
+
+    fun isOrderCancelledOrDeclined(order: StoreOrder): Boolean {
+        val s = order.orderStatus.trim().lowercase()
+        val p = order.paymentStatus.trim().lowercase()
+        return s.contains("cancel") || s.contains("declined") || p.contains("declined") || p.contains("not received")
+    }
+
+    fun placeConfirmedOrder(method: PaymentMethod) {
+        val newOrder = buildOrderRecord(method)
         onPlaceOrder(newOrder)
         confirmedOrder = newOrder
         paymentLaunched = false
         step = 3
     }
 
+    val matchingCloudOrder = cloudOrders.firstOrNull { it.orderId == pendingOrderId }
+    LaunchedEffect(
+        step,
+        paymentLaunched,
+        matchingCloudOrder?.orderStatus,
+        matchingCloudOrder?.paymentStatus
+    ) {
+        if (step == 2 && paymentLaunched && matchingCloudOrder != null) {
+            if (isOrderVerifiedByAdmin(matchingCloudOrder)) {
+                paymentLaunched = false
+                upiStartedAtMs = 0L
+                confirmedOrder = matchingCloudOrder
+                step = 3
+                onCompleteVerifiedOrder(matchingCloudOrder)
+            } else if (isOrderCancelledOrDeclined(matchingCloudOrder)) {
+                paymentLaunched = false
+                upiStartedAtMs = 0L
+                pendingOrderId = StoreEngine.generateOrderId()
+                preSubmittedOrderId = ""
+                onMessage("Order cancelled (${matchingCloudOrder.paymentStatus}). You can retry or Pay at Store.")
+            }
+        }
+    }
+
     LaunchedEffect(step, paymentLaunched, paymentMethod, upiStartedAtMs) {
         if (step == 2 && paymentLaunched && paymentMethod == PaymentMethod.UPI_DIRECT && upiStartedAtMs > 0L) {
+            var pollTick = 0
             while (true) {
                 upiNowMs = System.currentTimeMillis()
                 val elapsed = ((upiNowMs - upiStartedAtMs) / 1000L).coerceAtLeast(0L)
+                if (pollTick == 2 || (pollTick > 2 && pollTick % 4 == 0)) {
+                    onPollCloudOrders(phone.trim())
+                }
+                pollTick++
                 if (elapsed >= 300L) break
                 delay(1000L)
             }
@@ -541,6 +592,10 @@ fun CheckoutScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     TextButton(
                         onClick = {
+                            if (preSubmittedOrderId == pendingOrderId) {
+                                pendingOrderId = StoreEngine.generateOrderId()
+                                preSubmittedOrderId = ""
+                            }
                             deliveryType = DeliveryType.STORE_PICKUP
                             paymentMethod = PaymentMethod.PAY_AT_STORE
                             paymentLaunched = false
@@ -1166,6 +1221,10 @@ fun CheckoutScreen(
                                             upiStartedAtMs = startedNow
                                             upiNowMs = startedNow
                                             paymentLaunched = true
+                                            if (preSubmittedOrderId != pendingOrderId) {
+                                                preSubmittedOrderId = pendingOrderId
+                                                onPreSubmitUpiOrder(buildOrderRecord(PaymentMethod.UPI_DIRECT))
+                                            }
                                             if (!onLaunchUpiApp(upiUri)) {
                                                 onMessage("No UPI app found on this device — try Pay at Store or install a UPI app.")
                                             }
@@ -1213,8 +1272,12 @@ fun CheckoutScreen(
                 }
 
                 else -> {
-                    val placed = confirmedOrder
+                    val rawPlaced = confirmedOrder
+                    val placed = if (rawPlaced != null) {
+                        cloudOrders.firstOrNull { it.orderId == rawPlaced.orderId } ?: rawPlaced
+                    } else null
                     if (placed != null) {
+                        val isVerified = isOrderVerifiedByAdmin(placed)
                         item {
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -1242,10 +1305,10 @@ fun CheckoutScreen(
                                     }
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = "Thank You for Your Purchase!",
+                                        text = if (isVerified) "Payment Successful!" else "Thank You for Your Purchase!",
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = MKartDark
+                                        color = if (isVerified) MKartGreen else MKartDark
                                     )
                                     Text(
                                         text = "Your Order ID is ${placed.orderId}",
@@ -1257,10 +1320,10 @@ fun CheckoutScreen(
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreenBg else BlueTintBg,
+                                        color = if (isVerified || placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreenBg else BlueTintBg,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (placed.deliveryType == DeliveryType.STORE_PICKUP) {
+                                            if (isVerified || placed.deliveryType == DeliveryType.STORE_PICKUP) {
                                                 MKartGreen.copy(alpha = 0.35f)
                                             } else {
                                                 FlipkartBlue.copy(alpha = 0.3f)
@@ -1273,21 +1336,26 @@ fun CheckoutScreen(
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
-                                                text = if (placed.deliveryType == DeliveryType.STORE_PICKUP) {
-                                                    if (placed.paymentMethod == PaymentMethod.UPI_DIRECT) {
-                                                        "Store Pickup Instructions"
-                                                    } else {
-                                                        "Store Pickup Reserved"
-                                                    }
-                                                } else {
-                                                    "Payment Confirmation Within 2 Hours"
+                                                text = when {
+                                                    isVerified -> "We are preparing your order!"
+                                                    placed.deliveryType == DeliveryType.STORE_PICKUP ->
+                                                        if (placed.paymentMethod == PaymentMethod.UPI_DIRECT) {
+                                                            "Store Pickup Instructions"
+                                                        } else {
+                                                            "Store Pickup Reserved"
+                                                        }
+                                                    else -> "Payment Confirmation Within 2 Hours"
                                                 },
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = if (placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreen else FlipkartBlue
+                                                color = if (isVerified || placed.deliveryType == DeliveryType.STORE_PICKUP) MKartGreen else FlipkartBlue
                                             )
                                             Text(
                                                 text = when {
+                                                    isVerified && placed.deliveryType == DeliveryType.STORE_PICKUP ->
+                                                        "Your payment is verified & your order is confirmed! We are packing your items at our Old Gajuwaka store counter."
+                                                    isVerified ->
+                                                        "Your payment is verified & your order is confirmed! We are preparing your order for dispatch."
                                                     placed.deliveryType == DeliveryType.STORE_PICKUP &&
                                                         placed.paymentMethod == PaymentMethod.UPI_DIRECT ->
                                                         "We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI screenshot at our Old Gajuwaka store counter."

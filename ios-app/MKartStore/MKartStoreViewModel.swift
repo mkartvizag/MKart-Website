@@ -481,6 +481,46 @@ final class MKartStoreViewModel: ObservableObject {
         showToast("Address removed")
     }
 
+    func preSubmitPendingUpiOrder(_ order: StoreOrder) {
+        bridge.submitOrderToCloud(order: order) { [weak self] ok, _ in
+            if ok {
+                self?.bridge.preferences.markOrderCloudSynced(orderId: order.orderId)
+            }
+        }
+    }
+
+    func pollCloudOrdersForCheckout(_ phoneInput: String) {
+        let digits = phoneInput.filter { $0.isNumber }
+        guard digits.count >= 10 else { return }
+        let clean = String(digits.suffix(10))
+        bridge.fetchOrdersByPhone(
+            phone: clean,
+            onSuccess: { [weak self] found in
+                guard let self else { return }
+                found.forEach { self.bridge.preferences.markOrderCloudSynced(orderId: $0.orderId) }
+                if !found.isEmpty {
+                    self.cloudOrders = found
+                }
+            },
+            onError: { _ in }
+        )
+    }
+
+    func completeVerifiedCheckoutOrder(_ cloudOrder: StoreOrder) {
+        let nextOrders = [cloudOrder] + localOrders.filter { $0.orderId != cloudOrder.orderId }
+        localOrders = nextOrders
+        bridge.preferences.saveLocalOrders(list: nextOrders)
+        bridge.preferences.markOrderCloudSynced(orderId: cloudOrder.orderId)
+        MKartNotificationService.shared.recordPlacedOrderStatus(cloudOrder)
+
+        if checkoutWasFromCart {
+            cartItems = []
+            appliedCouponCode = ""
+            bridge.preferences.saveCart(items: [])
+        }
+        showToast("Payment Successful! We are preparing your order #\(cloudOrder.orderId).")
+    }
+
     func placeOrder(_ order: StoreOrder) {
         let nextOrders = [order] + localOrders
         localOrders = nextOrders

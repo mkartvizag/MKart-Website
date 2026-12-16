@@ -20,11 +20,13 @@ struct CheckoutView: View {
     @State private var pendingOrderId = StoreEngine.shared.generateOrderId(
         nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
     )
+    @State private var preSubmittedOrderId = ""
     @State private var placedOrder: StoreOrder? = nil
     @State private var checkoutCoupon = ""
     @State private var checkoutCouponInput = ""
     @State private var upiStartedAt: Date? = nil
     @State private var nowDate = Date()
+    @State private var upiPollTick = 0
     private let upiTicker = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     private var summary: CartSummary {
@@ -382,7 +384,12 @@ struct CheckoutView: View {
                                 Button {
                                     upiStartedAt = Date()
                                     nowDate = Date()
+                                    upiPollTick = 0
                                     paymentLaunched = true
+                                    if preSubmittedOrderId != pendingOrderId {
+                                        preSubmittedOrderId = pendingOrderId
+                                        viewModel.preSubmitPendingUpiOrder(buildOrderRecord(.upiDirect))
+                                    }
                                     if !viewModel.bridge.actions.openUpiApp(upiUri: upiUri) {
                                         viewModel.showToast("Could not launch UPI app — try Pay at Store.")
                                     }
@@ -419,27 +426,33 @@ struct CheckoutView: View {
                             .background(Color.mkartGreen)
                             .cornerRadius(12)
                         }
-                    } else if let order = placedOrder {
+                    } else if let rawOrder = placedOrder {
+                        let order = viewModel.cloudOrders.first(where: { $0.orderId == rawOrder.orderId }) ?? rawOrder
+                        let isVerified = isOrderVerifiedByAdmin(order)
                         VStack(spacing: 12) {
                             Image(systemName: "checkmark.seal.fill")
                                 .font(.system(size: 52))
                                 .foregroundColor(.mkartGreen)
-                            Text("Thank You for Your Purchase!")
+                            Text(isVerified ? "Payment Successful!" : "Thank You for Your Purchase!")
                                 .font(.system(size: 20, weight: .heavy))
-                                .foregroundColor(.mkartDark)
+                                .foregroundColor(isVerified ? .mkartGreen : .mkartDark)
                             Text("Your Order ID is \(order.orderId)")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundColor(.flipkartBlue)
-                            Text(order.deliveryType == .storePickup
-                                ? (order.paymentMethod == .upiDirect
-                                    ? "We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI screenshot at our Old Gajuwaka store counter."
-                                    : "Your order is reserved — pay at our Old Gajuwaka store counter & collect your order.")
-                                : "We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order.")
+                            Text(isVerified
+                                ? (order.deliveryType == .storePickup
+                                    ? "We are preparing your order! Your payment is verified & confirmed — we are packing your items at our Old Gajuwaka store counter."
+                                    : "We are preparing your order! Your payment is verified & confirmed for dispatch.")
+                                : (order.deliveryType == .storePickup
+                                    ? (order.paymentMethod == .upiDirect
+                                        ? "We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI screenshot at our Old Gajuwaka store counter."
+                                        : "Your order is reserved — pay at our Old Gajuwaka store counter & collect your order.")
+                                    : "We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order."))
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.mkartDark)
+                                .foregroundColor(isVerified ? .mkartGreen : .mkartDark)
                                 .multilineTextAlignment(.center)
                                 .padding(10)
-                                .background(Color.mkartBg)
+                                .background(isVerified ? Color.mkartGreenBg : Color.mkartBg)
                                 .cornerRadius(10)
                             Text("Total Payable: \(StoreEngine.shared.formatPrice(amount: order.totalAmount))")
                                 .font(.system(size: 15, weight: .heavy))
@@ -482,6 +495,27 @@ struct CheckoutView: View {
         .onReceive(upiTicker) { _ in
             if step == 2 && paymentLaunched && paymentMethod == .upiDirect {
                 nowDate = Date()
+                upiPollTick += 1
+                if upiPollTick == 2 || (upiPollTick > 2 && upiPollTick % 4 == 0) {
+                    viewModel.pollCloudOrdersForCheckout(phone)
+                }
+                if let match = viewModel.cloudOrders.first(where: { $0.orderId == pendingOrderId }) {
+                    if isOrderVerifiedByAdmin(match) {
+                        paymentLaunched = false
+                        upiStartedAt = nil
+                        placedOrder = match
+                        step = 3
+                        viewModel.completeVerifiedCheckoutOrder(match)
+                    } else if isOrderCancelledOrDeclined(match) {
+                        paymentLaunched = false
+                        upiStartedAt = nil
+                        pendingOrderId = StoreEngine.shared.generateOrderId(
+                            nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
+                        )
+                        preSubmittedOrderId = ""
+                        viewModel.showToast("Order cancelled (\(match.paymentStatus)). You can retry or Pay at Store.")
+                    }
+                }
             }
         }
         .onAppear {
@@ -501,7 +535,7 @@ struct CheckoutView: View {
         }
     }
 
-    private func placeConfirmedOrder(_ method: PaymentMethod) {
+    private func buildOrderRecord(_ method: PaymentMethod) -> StoreOrder {
         let storeAddr = viewModel.appConfig.storeAddress.isEmpty ? StoreConfig.shared.STORE_ADDRESS : viewModel.appConfig.storeAddress
         let cleanPin = pincode.filter { $0.isNumber }
         let formattedAddr = deliveryType == .storePickup
@@ -513,7 +547,7 @@ struct CheckoutView: View {
         let pStatus = method == .upiDirect
             ? (deliveryType == .storePickup ? "UPI Paid (Show Screenshot at Store)" : "UPI Paid (Verification Within 2 Hrs)")
             : "Pay at Store (Reserved)"
-        let order = StoreOrder(
+        return StoreOrder(
             orderId: pendingOrderId,
             createdAtDisplay: "Just now",
             items: snapshots,
@@ -528,6 +562,22 @@ struct CheckoutView: View {
             formattedAddress: formattedAddr,
             couponCode: summary.couponCode
         )
+    }
+
+    private func isOrderVerifiedByAdmin(_ order: StoreOrder) -> Bool {
+        let s = order.orderStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let p = order.paymentStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["confirmed", "ready for pickup", "out for delivery", "delivered"].contains(s) || p == "paid / verified"
+    }
+
+    private func isOrderCancelledOrDeclined(_ order: StoreOrder) -> Bool {
+        let s = order.orderStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let p = order.paymentStatus.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return s.contains("cancel") || s.contains("declined") || p.contains("declined") || p.contains("not received")
+    }
+
+    private func placeConfirmedOrder(_ method: PaymentMethod) {
+        let order = buildOrderRecord(method)
         viewModel.placeOrder(order)
         placedOrder = order
         paymentLaunched = false
@@ -702,6 +752,12 @@ struct CheckoutView: View {
                         .foregroundColor(.cyan)
 
                         Button("Pay at Store") {
+                            if preSubmittedOrderId == pendingOrderId {
+                                pendingOrderId = StoreEngine.shared.generateOrderId(
+                                    nowMillis: Int64(Date().timeIntervalSince1970 * 1000)
+                                )
+                                preSubmittedOrderId = ""
+                            }
                             deliveryType = .storePickup
                             paymentMethod = .payAtStore
                             paymentLaunched = false
