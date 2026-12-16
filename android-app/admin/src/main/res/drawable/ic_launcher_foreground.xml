@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top signature red bar -->
+    <path
+        android:fillColor="#FFE60000"
+        android:pathData="M24,23h60a2.5,2.5 0 0,1 2.5,2.5v2a2.5,2.5 0 0,1 -2.5,2.5H24a2.5,2.5 0 0,1 -2.5,-2.5v-2A2.5,2.5 0 0,1 24,23z" />
+    <!-- Bold white M -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M28,72V36h9l11,19l11,-19h9v36h-8V49.5L49.8,66.5h-3.6L36,49.5V72z" />
+    <!-- Admin Emerald Shield / Dot -->
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M78,59a7.2,7.2 0 1,0 0,14.4a7.2,7.2 0 1,0 0,-14.4z" />
+</vector>

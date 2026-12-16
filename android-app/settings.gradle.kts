@@ -23,3 +23,4 @@ dependencyResolutionManagement {
 rootProject.name = "MKartStore"
 include(":shared")
 include(":app")
+include(":admin")

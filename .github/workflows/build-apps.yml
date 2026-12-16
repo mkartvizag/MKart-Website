@@ -39,9 +39,9 @@ jobs:
             export MKART_KEYSTORE_PASSWORD="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"
             export MKART_KEY_ALIAS="${{ secrets.ANDROID_KEY_ALIAS }}"
             export MKART_KEY_PASSWORD="${{ secrets.ANDROID_KEY_PASSWORD }}"
-            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease --no-daemon
+            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease :admin:assembleRelease --no-daemon
           else
-            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug --no-daemon
+            ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :admin:assembleDebug --no-daemon
           fi
 
       - name: Prepare Android artifact
@@ -51,6 +51,11 @@ jobs:
             cp android-app/app/build/outputs/apk/release/app-release.apk dist-android/MKartStore.apk
           else
             cp android-app/app/build/outputs/apk/debug/app-debug.apk dist-android/MKartStore.apk
+          fi
+          if [ -f android-app/admin/build/outputs/apk/release/admin-release.apk ]; then
+            cp android-app/admin/build/outputs/apk/release/admin-release.apk dist-android/MKartAdmin.apk
+          else
+            cp android-app/admin/build/outputs/apk/debug/admin-debug.apk dist-android/MKartAdmin.apk
           fi
 
       - name: Upload Android APK artifact
@@ -132,4 +137,5 @@ jobs:
             - **iOS**: `MKartStore-ios.ipa` (Unsigned package for Sideloadly / AltStore / Xcode signing, or install via Safari "Add to Home Screen" from https://mkartvizag.in/)
           files: |
             release-assets/MKartStore.apk
+            release-assets/MKartAdmin.apk
             release-assets/MKartStore-ios.ipa

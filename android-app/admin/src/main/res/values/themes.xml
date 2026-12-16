@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MKartAdmin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/mkart_admin_bg</item>
+        <item name="android:statusBarColor">@color/mkart_admin_bg</item>
+        <item name="android:navigationBarColor">@color/mkart_admin_bg</item>
+    </style>
+
+    <style name="Theme.MKartAdmin.FullScreenAlert" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mkart_admin_bg</item>
+        <item name="android:statusBarColor">#FFB91C1C</item>
+        <item name="android:navigationBarColor">@color/mkart_admin_bg</item>
+    </style>
+</resources>

@@ -1398,6 +1398,9 @@
             <button id="adminAlertStatusBtn" type="button" class="alert-status-pill" onclick="toggleOrEnableAdminAlerts()" title="Enable Desktop & Sound Ring Alerts for New Orders">
                 <i class="fa-solid fa-bell"></i> <span>Enable Alerts</span>
             </button>
+            <a id="adminApkDownloadLink" href="downloads/MKartAdmin.apk" download="MKartAdmin.apk" class="btn btn-outline" style="display: inline-flex; align-items: center; gap: 6px; border-color: #16a34a; color: #15803d; background: #f0fdf4;" title="Download Native Android Admin App (24/7 Swiggy-Style Alerts)">
+                <i class="fa-brands fa-android"></i> Admin APK
+            </a>
             <button id="mobileInstallAppBtn" type="button" class="btn btn-outline" onclick="installAdminApp()" style="display: inline-flex; align-items: center; gap: 6px; border-color: #e60000; color: #e60000; background: #fff5f5;" title="Install MKart Admin App">
                 <i class="fa-solid fa-mobile-screen-button"></i> Install App
             </button>
@@ -4349,6 +4352,9 @@
             if (sessionObj) {
                 store.setItem('mkart_sb_session', JSON.stringify(sessionObj));
             }
+            if (window.MKartAdminNative && typeof window.MKartAdminNative.syncSession === 'function') {
+                try { window.MKartAdminNative.syncSession(sessionObj ? JSON.stringify(sessionObj) : ''); } catch (_) {}
+            }
         }
 
         function stopAdminPolling() {
@@ -4942,7 +4948,16 @@
             overlay.classList.add('is-open');
         }
 
+        function isInsideNativeAdminApp() {
+            try {
+                return Boolean(window.MKartAdminNative && typeof window.MKartAdminNative.isNativeAdmin === 'function' && window.MKartAdminNative.isNativeAdmin());
+            } catch (_) {
+                return false;
+            }
+        }
+
         function triggerIncomingOrdersAlert(newOrders) {
+            if (isInsideNativeAdminApp()) return;
             if (!Array.isArray(newOrders) || !newOrders.length) return;
             const existingIds = new Set(incomingOrderQueue.map(x => x.order_id));
             let added = false;
@@ -5009,11 +5024,20 @@
 
         function closeIncomingOrderOverlay() {
             stopOrderRingLoop();
+            try {
+                if (window.MKartAdminNative && typeof window.MKartAdminNative.stopRingtone === 'function') {
+                    window.MKartAdminNative.stopRingtone();
+                }
+            } catch (_) {}
             const overlay = document.getElementById('incomingOrderOverlay');
             if (overlay) overlay.classList.remove('is-open');
         }
 
         function testIncomingOrderAlert() {
+            if (isInsideNativeAdminApp() && window.MKartAdminNative && typeof window.MKartAdminNative.triggerTestAlert === 'function') {
+                try { window.MKartAdminNative.triggerTestAlert(); } catch (_) {}
+                return;
+            }
             unlockAdminAudio();
             if ('Notification' in window && Notification.permission === 'default') {
                 Notification.requestPermission().then(() => updateAdminAlertStatusUi()).catch(() => {});
@@ -6213,6 +6237,18 @@
         updateNewProdDiscount();
         updateBadgePreview('np');
         updateAdminAlertStatusUi();
+        if (isInsideNativeAdminApp()) {
+            const installBtn = document.getElementById('mobileInstallAppBtn');
+            const apkBtn = document.getElementById('adminApkDownloadLink');
+            if (installBtn) installBtn.style.display = 'none';
+            if (apkBtn) apkBtn.style.display = 'none';
+            try {
+                const existingRaw = localStorage.getItem('mkart_sb_session') || sessionStorage.getItem('mkart_sb_session') || '';
+                if (existingRaw && window.MKartAdminNative && typeof window.MKartAdminNative.syncSession === 'function') {
+                    window.MKartAdminNative.syncSession(existingRaw);
+                }
+            } catch (_) {}
+        }
         checkPinAuth();
     </script>
 
@@ -6225,7 +6261,17 @@
             </button>
         </div>
         <div class="modal-body" style="font-size: 0.9rem; line-height: 1.6; color: #334155;">
-            <p style="margin-bottom: 12px;">Install MKart Admin on your phone's home screen for quick 1-tap access with full camera and offline support!</p>
+            <p style="margin-bottom: 12px;">Install the native <strong>MKart Admin Android APK</strong> for true 24/7 background monitoring and Swiggy/Zomato-style full-screen ring alerts even when closed or locked!</p>
+
+            <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
+                <strong style="color: #166534; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+                    <i class="fa-brands fa-android" style="font-size: 1.1rem;"></i> MKart Admin Android App (Recommended)
+                </strong>
+                <p style="margin: 0 0 8px; font-size: 0.85rem; color: #14532d;">Runs in the background 24/7, wakes lockscreen with ringing full-screen order popup, and includes all web admin controls.</p>
+                <a href="downloads/MKartAdmin.apk" download="MKartAdmin.apk" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 6px; background: #16a34a; border-color: #16a34a;">
+                    <i class="fa-solid fa-download"></i> Download MKartAdmin.apk
+                </a>
+            </div>
             
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
                 <strong style="color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
