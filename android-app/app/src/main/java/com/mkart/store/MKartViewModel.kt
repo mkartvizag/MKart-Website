@@ -247,7 +247,12 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                 tag = "ORDER UPDATE",
                 title = alert.title,
                 subtitle = alert.body,
-                tone = if (updated.orderStatus.equals("Cancelled", ignoreCase = true)) PillTone.ERROR else PillTone.INFO,
+                tone = if (
+                    updated.orderStatus.contains("cancel", ignoreCase = true) ||
+                    updated.orderStatus.contains("declined", ignoreCase = true) ||
+                    updated.paymentStatus.contains("declined", ignoreCase = true) ||
+                    updated.paymentStatus.contains("not received", ignoreCase = true)
+                ) PillTone.ERROR else PillTone.INFO,
                 ctaText = "Track",
                 targetType = "orders",
                 durationMs = 5800L

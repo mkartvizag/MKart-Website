@@ -2258,12 +2258,17 @@
             }
             if (changedOrder) {
                 const st = changedOrder.order_status || 'Updated';
-                const notifTitle = st === 'Ready for Pickup'
-                    ? `Ready for Pickup! — Order #${changedOrder.order_id}`
-                    : (st === 'Confirmed' ? `Order #${changedOrder.order_id} Confirmed!` : `Order #${changedOrder.order_id}: ${st}`);
-                const notifBody = st === 'Ready for Pickup'
-                    ? 'Your items are packed & ready at MKart Old Gajuwaka counter. Come pick them up anytime!'
-                    : (changedOrder.payment_status || 'Updated by MKart Admin');
+                const alertMeta = this.getOrderAlertMeta(changedOrder);
+                const notifTitle = alertMeta
+                    ? alertMeta.title
+                    : (st === 'Ready for Pickup'
+                        ? `Ready for Pickup! — Order #${changedOrder.order_id}`
+                        : (st === 'Confirmed' ? `Order #${changedOrder.order_id} Confirmed!` : `Order #${changedOrder.order_id}: ${st}`));
+                const notifBody = alertMeta
+                    ? alertMeta.subtitle
+                    : (st === 'Ready for Pickup'
+                        ? 'Your items are packed & ready at MKart Old Gajuwaka counter. Come pick them up anytime!'
+                        : (changedOrder.payment_status || 'Updated by MKart Admin'));
                 if (document.visibilityState !== 'visible') {
                     this.showSystemBrowserNotification(
                         notifTitle,
@@ -2273,11 +2278,11 @@
                     );
                 }
                 this.showDynamicPill({
-                    tag: 'ORDER UPDATE',
+                    tag: alertMeta ? 'ORDER ALERT' : 'ORDER UPDATE',
                     title: notifTitle,
                     subtitle: notifBody,
-                    tone: String(st).toLowerCase() === 'cancelled' ? 'error' : 'info',
-                    icon: 'fa-solid fa-box',
+                    tone: alertMeta ? 'error' : 'info',
+                    icon: alertMeta ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-box',
                     ctaText: 'Track',
                     duration: 6000,
                     onCta: () => this.executePillTarget('orders')
@@ -2335,11 +2340,47 @@
 
         getStepProgressIndex(status, deliveryType) {
             const s = String(status || '').toLowerCase();
-            if (s === 'cancelled') return -1;
+            if (s.includes('cancel') || s.includes('declined')) return -1;
             if (s === 'delivered') return 3;
             if (s === 'out for delivery' || s === 'ready for pickup') return 2;
             if (s === 'confirmed') return 1;
             return 0;
+        }
+
+        getOrderAlertMeta(o) {
+            const s = String(o?.order_status || '').toLowerCase();
+            const p = String(o?.payment_status || '').toLowerCase();
+            const isCancelled = s.includes('cancel') || s.includes('declined');
+            const isNotReceived = s.includes('not received') || p.includes('not received');
+            const isDeclined = s.includes('declined') || p.includes('declined') || p.includes('failed');
+
+            if (!isCancelled && !isNotReceived && !isDeclined) return null;
+
+            if (isNotReceived) {
+                return {
+                    isCancelled: true,
+                    isPayIssue: true,
+                    title: `Order #${o.order_id} Cancelled — Payment Not Received`,
+                    heading: 'Order Cancelled: Payment Not Received',
+                    subtitle: 'Payment was not received or verified for this order. If money was debited, share your UPI screenshot on WhatsApp Support.'
+                };
+            }
+            if (isDeclined) {
+                return {
+                    isCancelled: true,
+                    isPayIssue: true,
+                    title: `Order #${o.order_id} Cancelled — Payment Declined`,
+                    heading: 'Order Cancelled: Payment Declined',
+                    subtitle: 'Your payment was declined or failed verification. You can place a new order or contact WhatsApp Support if debited.'
+                };
+            }
+            return {
+                isCancelled: true,
+                isPayIssue: false,
+                title: `Order #${o.order_id} Cancelled`,
+                heading: 'Order Cancelled',
+                subtitle: `${o.payment_status || 'Cancelled by MKart Store Admin'}. Contact WhatsApp Support if you need help.`
+            };
         }
 
         renderOrdersTracker(isLoading = false) {
@@ -2385,16 +2426,19 @@
                     </div>
                 ` : orders.map(o => {
                     const stepIdx = this.getStepProgressIndex(o.order_status, o.delivery_type);
-                    const isCancelled = stepIdx === -1;
+                    const alertMeta = this.getOrderAlertMeta(o);
+                    const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
                     const step3Label = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
                     const steps = ['Placed', 'Confirmed', step3Label, 'Delivered'];
                     const items = Array.isArray(o.items_json) ? o.items_json : [];
                     const dateStr = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent';
                     const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
-                    const helpMsg = `Hi MKart, checking update for Order #${o.order_id} (${o.customer_name}, ₹${Math.round(o.total_amount || 0)}).`;
+                    const helpMsg = alertMeta
+                        ? `Hi MKart, checking ${o.order_status} / payment (${o.payment_status}) for Order #${o.order_id} (${o.customer_name}, ₹${Math.round(o.total_amount || 0)}).`
+                        : `Hi MKart, checking update for Order #${o.order_id} (${o.customer_name}, ₹${Math.round(o.total_amount || 0)}).`;
 
                     return `
-                        <div class="mk-track-card">
+                        <div class="mk-track-card ${isCancelled ? 'is-cancelled-card' : ''}">
                             <div class="mk-track-head">
                                 <div>
                                     <strong style="font-size: 0.94rem; color: #0f172a;">#${this.escapeHtml(o.order_id)}</strong>
@@ -2405,7 +2449,15 @@
                                 </span>
                             </div>
 
-                            ${!isCancelled ? `
+                            ${alertMeta ? `
+                                <div class="mk-payment-alert-box">
+                                    <i class="fa-solid fa-circle-exclamation"></i>
+                                    <div>
+                                        <div style="font-weight: 800; color: #991b1b;">${this.escapeHtml(alertMeta.heading)}</div>
+                                        <div style="margin-top: 2px;">${this.escapeHtml(alertMeta.subtitle)}</div>
+                                    </div>
+                                </div>
+                            ` : `
                                 <div class="mk-track-progress">
                                     ${steps.map((lbl, idx) => {
                                         const cls = idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '');
@@ -2417,7 +2469,7 @@
                                         `;
                                     }).join('')}
                                 </div>
-                            ` : ''}
+                            `}
 
                             <div class="mk-track-items">
                                 ${items.map(it => `
@@ -2431,7 +2483,7 @@
                             <div class="mk-track-foot">
                                 <div>
                                     <strong style="color: #0f172a;">${this.formatPrice(o.total_amount)}</strong>
-                                    <span style="color: #64748b;"> &bull; ${this.escapeHtml(o.payment_status)}</span>
+                                    <span class="${alertMeta?.isPayIssue ? 'mk-pay-badge-bad' : ''}" style="color: #64748b;"> &bull; ${this.escapeHtml(o.payment_status)}</span>
                                     ${o.utr_ref ? `<div><span class="mk-utr-badge"><i class="fa-solid fa-receipt"></i> UTR: ${this.escapeHtml(o.utr_ref)}</span></div>` : ''}
                                 </div>
                                 <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" class="mk-btn-outline" style="padding: 5px 10px; font-size: 0.74rem;">

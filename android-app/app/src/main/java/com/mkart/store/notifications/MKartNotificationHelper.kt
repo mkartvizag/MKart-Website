@@ -105,7 +105,18 @@ object MKartNotificationHelper {
                 "Delivered! — Order #${order.orderId}" to
                     "Your order ($priceText) has been delivered. Thank you for shopping at MKart Store!"
             }
-            status.equals("Cancelled", ignoreCase = true) -> {
+            status.contains("not received", ignoreCase = true) ||
+                order.paymentStatus.contains("not received", ignoreCase = true) -> {
+                "Order #${order.orderId} Cancelled — Payment Not Received" to
+                    "Payment was not received for your order ($priceText). Share your UPI screenshot on WhatsApp if debited."
+            }
+            status.contains("declined", ignoreCase = true) ||
+                order.paymentStatus.contains("declined", ignoreCase = true) ||
+                order.paymentStatus.contains("failed", ignoreCase = true) -> {
+                "Order #${order.orderId} Cancelled — Payment Declined" to
+                    "Payment was declined/failed for your order ($priceText). Place a new order or contact MKart support."
+            }
+            status.contains("cancel", ignoreCase = true) -> {
                 "Order #${order.orderId} Cancelled" to
                     "Status updated (${order.paymentStatus}). Tap to check order details or message MKart support."
             }

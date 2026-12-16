@@ -1112,17 +1112,28 @@
                         ` : orders.map(o => {
                             const items = Array.isArray(o.items_json) ? o.items_json : [];
                             const stepIdx = ord.getStepProgressIndex(o.order_status, o.delivery_type);
-                            const isCancelled = stepIdx === -1;
+                            const alertMeta = typeof ord.getOrderAlertMeta === 'function' ? ord.getOrderAlertMeta(o) : null;
+                            const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
                             const step3 = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
                             const steps = ['Placed', 'Confirmed', step3, 'Delivered'];
-                            const helpMsg = `Hi MKart, checking update for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`;
+                            const helpMsg = alertMeta
+                                ? `Hi MKart, checking ${o.order_status} / payment (${o.payment_status}) for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`
+                                : `Hi MKart, checking update for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`;
                             return `
-                                <div class="mka-panel" style="display:flex; flex-direction:column; gap:8px;">
-                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <div class="mka-panel ${isCancelled ? 'is-cancelled-card' : ''}" style="display:flex; flex-direction:column; gap:8px; ${isCancelled ? 'border-color:#FECACA; background:#FFFAFA;' : ''}">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                                         <strong style="font-size:0.9rem; color:#0F172A;">#${this.esc(o.order_id)}</strong>
                                         <span class="mk-status-pill ${o.order_status === 'Delivered' ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${this.esc(o.order_status || 'Order Placed')}</span>
                                     </div>
-                                    ${!isCancelled ? `
+                                    ${alertMeta ? `
+                                        <div class="mk-payment-alert-box">
+                                            <i class="fa-solid fa-circle-exclamation"></i>
+                                            <div>
+                                                <div style="font-weight:800; color:#991B1B;">${this.esc(alertMeta.heading)}</div>
+                                                <div style="margin-top:2px;">${this.esc(alertMeta.subtitle)}</div>
+                                            </div>
+                                        </div>
+                                    ` : `
                                         <div class="mk-track-progress">
                                             ${steps.map((lbl, idx) => `
                                                 <div class="mk-track-step ${idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
@@ -1131,14 +1142,14 @@
                                                 </div>
                                             `).join('')}
                                         </div>
-                                    ` : ''}
+                                    `}
                                     <div style="font-size:0.75rem; color:#475569;">
                                         ${items.map(it => `${this.esc(it.title)} × ${Number(it.quantity || 1)}`).join(', ')}
                                     </div>
                                     <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #F1F5F9; padding-top:8px;">
                                         <div>
                                             <strong style="font-size:0.88rem; color:#0F172A;">${this.fmtPrice(o.total_amount)}</strong>
-                                            <div style="font-size:0.68rem; color:#64748B;">${this.esc(o.payment_status)}</div>
+                                            <div class="${alertMeta?.isPayIssue ? 'mk-pay-badge-bad' : ''}" style="font-size:0.68rem; color:#64748B;">${this.esc(o.payment_status)}</div>
                                         </div>
                                         <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" style="border:1px solid #CBD5E1; border-radius:8px; padding:6px 10px; text-decoration:none; font-size:0.74rem; font-weight:800; color:#0F172A;">
                                             <i class="fa-brands fa-whatsapp" style="color:#16A34A;"></i> Support

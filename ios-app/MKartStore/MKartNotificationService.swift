@@ -112,6 +112,8 @@ final class MKartNotificationService: NSObject, UNUserNotificationCenterDelegate
 
     private func formatOrderCopy(_ order: StoreOrder) -> (String, String) {
         let status = order.orderStatus.trimmingCharacters(in: .whitespacesAndNewlines)
+        let statusLower = status.lowercased()
+        let payLower = order.paymentStatus.lowercased()
         let price = StoreEngine.shared.formatPrice(amount: order.totalAmount)
         if status.caseInsensitiveCompare("Confirmed") == .orderedSame {
             return ("Order #\(order.orderId) Confirmed!", "Your order (\(price)) is confirmed & being packed at MKart Old Gajuwaka.")
@@ -124,6 +126,15 @@ final class MKartNotificationService: NSObject, UNUserNotificationCenterDelegate
         }
         if status.caseInsensitiveCompare("Delivered") == .orderedSame {
             return ("Delivered! — Order #\(order.orderId)", "Your order (\(price)) was delivered. Thank you for shopping at MKart!")
+        }
+        if statusLower.contains("not received") || payLower.contains("not received") {
+            return ("Order #\(order.orderId) Cancelled — Payment Not Received", "Payment was not received for your order (\(price)). Share your UPI screenshot on WhatsApp if debited.")
+        }
+        if statusLower.contains("declined") || payLower.contains("declined") || payLower.contains("failed") {
+            return ("Order #\(order.orderId) Cancelled — Payment Declined", "Payment was declined/failed for your order (\(price)). Place a new order or contact MKart support.")
+        }
+        if statusLower.contains("cancel") {
+            return ("Order #\(order.orderId) Cancelled", "Status updated (\(order.paymentStatus)). Tap to view order details or contact MKart support.")
         }
         return ("Order #\(order.orderId): \(status)", "\(order.paymentStatus) • \(price)")
     }

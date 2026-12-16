@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
@@ -91,6 +92,8 @@ import com.mkart.store.ui.theme.MKartGreen
 import com.mkart.store.ui.theme.MKartGreenBg
 import com.mkart.store.ui.theme.MKartMuted
 import com.mkart.store.ui.theme.MKartRed
+import com.mkart.store.ui.theme.MKartRedBg
+import com.mkart.store.ui.theme.MKartRedDark
 
 @Composable
 fun AccountScreen(
@@ -316,10 +319,40 @@ fun AccountScreen(
                     }
                 } else {
                     items(mergedOrders, key = { it.orderId }) { order ->
+                        val statusLower = order.orderStatus.lowercase()
+                        val payLower = order.paymentStatus.lowercase()
+                        val isCancelled = statusLower.contains("cancel") || statusLower.contains("declined")
+                        val isNotReceived = statusLower.contains("not received") || payLower.contains("not received")
+                        val isDeclined = statusLower.contains("declined") || payLower.contains("declined") || payLower.contains("failed")
+                        val isPayIssue = isNotReceived || isDeclined
+                        val isDelivered = statusLower == "delivered"
+                        val pillBg = when {
+                            isDelivered -> MKartGreenBg
+                            isCancelled || isPayIssue -> MKartRedBg
+                            else -> BlueTintBg
+                        }
+                        val pillText = when {
+                            isDelivered -> MKartGreen
+                            isCancelled || isPayIssue -> MKartRedDark
+                            else -> FlipkartBlue
+                        }
+                        val alertTitle = when {
+                            isNotReceived -> "Order Cancelled: Payment Not Received"
+                            isDeclined -> "Order Cancelled: Payment Declined"
+                            isCancelled -> "Order Cancelled"
+                            else -> ""
+                        }
+                        val alertSub = when {
+                            isNotReceived -> "Payment was not received or verified for this order. If money was debited, tap WhatsApp Support with your UPI screenshot."
+                            isDeclined -> "Your payment was declined or failed verification. Place a new order or tap WhatsApp Support if debited."
+                            isCancelled -> "${order.paymentStatus}. Tap WhatsApp Support if you need help."
+                            else -> ""
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color.White,
-                            border = BorderStroke(1.dp, MKartBorder),
+                            color = if (isCancelled || isPayIssue) Color(0xFFFFFAFA) else Color.White,
+                            border = BorderStroke(1.dp, if (isCancelled || isPayIssue) Color(0xFFFECACA) else MKartBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -339,11 +372,11 @@ fun AccountScreen(
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = MKartGreenBg
+                                        color = pillBg
                                     ) {
                                         Text(
                                             text = order.orderStatus,
-                                            color = MKartGreen,
+                                            color = pillText,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -355,6 +388,41 @@ fun AccountScreen(
                                     fontSize = 11.sp,
                                     color = MKartMuted
                                 )
+                                if (alertTitle.isNotEmpty()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFFEF2F2),
+                                        border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = MKartRedDark,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = alertTitle,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color(0xFF991B1B)
+                                                )
+                                                Text(
+                                                    text = alertSub,
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF7F1D1D),
+                                                    lineHeight = 15.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 HorizontalDivider(color = MKartBorder)
                                 order.items.forEach { item ->
                                     Text(
@@ -370,12 +438,22 @@ fun AccountScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Total: ${StoreEngine.formatPrice(order.totalAmount)}",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MKartDark
-                                    )
+                                    Column {
+                                        Text(
+                                            text = "Total: ${StoreEngine.formatPrice(order.totalAmount)}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MKartDark
+                                        )
+                                        if (order.paymentStatus.isNotBlank()) {
+                                            Text(
+                                                text = order.paymentStatus,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isPayIssue) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isPayIssue) MKartRedDark else MKartMuted
+                                            )
+                                        }
+                                    }
                                     OutlinedButton(
                                         onClick = { onSendOrderWhatsApp(order) },
                                         shape = RoundedCornerShape(8.dp),

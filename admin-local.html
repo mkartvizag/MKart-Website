@@ -4573,8 +4573,18 @@
             }
         }
 
+        function isCancelledStatus(status) {
+            const s = String(status || '').toLowerCase();
+            return s.includes('cancel') || s.includes('declined');
+        }
+
+        function isPaymentFailedStatus(payStatus) {
+            const p = String(payStatus || '').toLowerCase();
+            return p.includes('declined') || p.includes('not received') || p.includes('failed');
+        }
+
         function updateOrdersBadges() {
-            const openCount = ordersList.filter(o => !['Delivered', 'Cancelled'].includes(o.order_status)).length;
+            const openCount = ordersList.filter(o => o.order_status !== 'Delivered' && !isCancelledStatus(o.order_status)).length;
             const totalEl = document.getElementById('ordersTotalCount');
             const mobBadge = document.getElementById('navOrdersCount');
             const deskBadge = document.getElementById('deskOrdersCount');
@@ -4612,17 +4622,18 @@
                 return;
             }
 
-            const openOrders = ordersList.filter(o => !['Delivered', 'Cancelled'].includes(o.order_status));
+            const openOrders = ordersList.filter(o => o.order_status !== 'Delivered' && !isCancelledStatus(o.order_status));
             const toShow = (openOrders.length ? openOrders : ordersList).slice(0, 4);
             preview.innerHTML = toShow.map(o => {
                 const items = Array.isArray(o.items_json) ? o.items_json : [];
                 const itemCount = items.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
                 const createdStr = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : 'Recent';
-                const statusBg = o.order_status === 'Delivered' ? '#dcfce7' : (o.order_status === 'Cancelled' ? '#fee2e2' : '#eff6ff');
-                const statusColor = o.order_status === 'Delivered' ? '#15803d' : (o.order_status === 'Cancelled' ? '#b91c1c' : '#1d4ed8');
+                const isRed = isCancelledStatus(o.order_status) || isPaymentFailedStatus(o.payment_status);
+                const statusBg = o.order_status === 'Delivered' ? '#dcfce7' : (isRed ? '#fee2e2' : '#eff6ff');
+                const statusColor = o.order_status === 'Delivered' ? '#15803d' : (isRed ? '#b91c1c' : '#1d4ed8');
                 const cleanPhone = String(o.phone || '').replace(/\D/g, '').slice(-10);
                 return `
-                    <div class="home-order-mini" onclick="switchMobileTab('orders')" style="cursor: pointer;">
+                    <div class="home-order-mini" onclick="switchMobileTab('orders')" style="cursor: pointer; ${isRed ? 'border-color: #fecaca; background: #fff5f5;' : ''}">
                         <div class="home-order-mini-top">
                             <strong style="font-size: 0.88rem; color: #0f172a;">#${escapeHtml(o.order_id)}</strong>
                             <span class="photo-badge" style="background: ${statusBg}; color: ${statusColor}; font-size: 0.72rem;">${escapeHtml(o.order_status || 'Order Placed')}</span>
@@ -4631,9 +4642,9 @@
                             <span><strong>${escapeHtml(o.customer_name)}</strong> (${escapeHtml(cleanPhone || o.phone)})</span>
                             <strong style="color: #0f172a;">₹${Number(o.total_amount || 0).toLocaleString('en-IN')}</strong>
                         </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 0.74rem; color: #64748b;">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.74rem; color: ${isRed ? '#b91c1c' : '#64748b'};">
                             <span>${o.delivery_type === 'STORE_PICKUP' ? '🏪 Pickup' : '🚚 Delivery'} • ${itemCount} item${itemCount === 1 ? '' : 's'}</span>
-                            <span>${escapeHtml(createdStr)}</span>
+                            <span>${escapeHtml(isRed && o.payment_status ? o.payment_status : createdStr)}</span>
                         </div>
                     </div>
                 `;
@@ -4656,7 +4667,11 @@
             const filtered = ordersList.filter(o => {
                 if (activeOrderStatusFilter !== 'ALL') {
                     const normStatus = (o.order_status === 'Placed') ? 'Order Placed' : (o.order_status || 'Order Placed');
-                    if (normStatus !== activeOrderStatusFilter) return false;
+                    if (activeOrderStatusFilter === 'Cancelled') {
+                        if (!isCancelledStatus(normStatus)) return false;
+                    } else if (normStatus !== activeOrderStatusFilter) {
+                        return false;
+                    }
                 }
                 if (!q) return true;
                 const itemsText = Array.isArray(o.items_json) ? o.items_json.map(i => i.title || '').join(' ') : '';
@@ -4674,20 +4689,40 @@
                 return;
             }
 
-            const statuses = ['Order Placed', 'Confirmed', 'Ready for Pickup', 'Out for Delivery', 'Delivered', 'Cancelled'];
-            const payStatuses = ['Pending', 'Cash on Delivery', 'Pay at Store (Reserved)', 'Paid via UPI (Pending Verification)', 'Paid / Verified'];
+            const statuses = [
+                'Order Placed',
+                'Confirmed',
+                'Ready for Pickup',
+                'Out for Delivery',
+                'Delivered',
+                'Cancelled',
+                'Cancelled - Payment Not Received',
+                'Cancelled - Payment Declined'
+            ];
+            const payStatuses = [
+                'Pending',
+                'Cash on Delivery',
+                'Pay at Store (Reserved)',
+                'Paid via UPI (Pending Verification)',
+                'Paid / Verified',
+                'Payment Not Received',
+                'Payment Declined / Failed',
+                'Refunded / Cancelled'
+            ];
 
             container.innerHTML = filtered.map(o => {
                 const items = Array.isArray(o.items_json) ? o.items_json : [];
                 const createdStr = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Recent';
-                const statusBg = o.order_status === 'Delivered' ? '#dcfce7' : (o.order_status === 'Cancelled' ? '#fee2e2' : '#eff6ff');
-                const statusColor = o.order_status === 'Delivered' ? '#15803d' : (o.order_status === 'Cancelled' ? '#b91c1c' : '#1d4ed8');
+                const isCancelled = isCancelledStatus(o.order_status);
+                const isPayBad = isPaymentFailedStatus(o.payment_status);
+                const statusBg = o.order_status === 'Delivered' ? '#dcfce7' : (isCancelled ? '#fee2e2' : '#eff6ff');
+                const statusColor = o.order_status === 'Delivered' ? '#15803d' : (isCancelled ? '#b91c1c' : '#1d4ed8');
                 const cleanPhone = String(o.phone || '').replace(/\D/g, '').slice(-10);
                 const statusOptions = statuses.includes(o.order_status) ? statuses : [o.order_status, ...statuses];
                 const payOptions = payStatuses.includes(o.payment_status) ? payStatuses : [o.payment_status, ...payStatuses];
 
                 return `
-                <div class="order-card">
+                <div class="order-card" style="${(isCancelled || isPayBad) ? 'border-color: #fecaca; border-left: 4px solid #dc2626;' : ''}">
                     <div class="order-card-head">
                         <div>
                             <strong style="font-size: 1rem; color: #0f172a;">#${escapeHtml(o.order_id)}</strong>
@@ -4715,10 +4750,19 @@
                         </div>
                         <div style="text-align: right;">
                             <div style="font-size: 1.15rem; font-weight: 800; color: #0f172a;">₹${Number(o.total_amount || 0).toLocaleString('en-IN')}</div>
-                            <div style="font-size: 0.78rem; color: #64748b;">${escapeHtml(o.payment_method)} • <strong>${escapeHtml(o.payment_status)}</strong></div>
+                            <div style="font-size: 0.78rem; color: ${isPayBad ? '#b91c1c' : '#64748b'};">
+                                ${escapeHtml(o.payment_method)} • <strong>${escapeHtml(o.payment_status)}</strong>
+                            </div>
                             ${o.utr_ref ? `<div style="font-size: 0.76rem; color: #16a34a; font-weight: 700;">UTR: ${escapeHtml(o.utr_ref)}</div>` : ''}
                         </div>
                     </div>
+
+                    ${(isCancelled || isPayBad) ? `
+                        <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; color: #991b1b; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-circle-exclamation" style="color: #dc2626;"></i>
+                            <span><strong>${escapeHtml(o.order_status)}</strong> &bull; Payment: <strong>${escapeHtml(o.payment_status)}</strong> (Shown to customer as Cancelled / Payment Alert)</span>
+                        </div>
+                    ` : ''}
 
                     <div class="order-items-box">
                         ${items.length ? items.map(it => `
@@ -4763,6 +4807,21 @@
             }
             const url = document.getElementById('sbUrl').value.trim().replace(/\/+$/, '');
             if (!url) return;
+            const current = ordersList.find(o => o.order_id === orderId);
+            const patchBody = { [field]: value };
+            if (field === 'order_status') {
+                if (value === 'Cancelled - Payment Not Received') {
+                    patchBody.payment_status = 'Payment Not Received';
+                } else if (value === 'Cancelled - Payment Declined') {
+                    patchBody.payment_status = 'Payment Declined / Failed';
+                }
+            } else if (field === 'payment_status' && current && !isCancelledStatus(current.order_status)) {
+                if (value === 'Payment Not Received') {
+                    patchBody.order_status = 'Cancelled - Payment Not Received';
+                } else if (value === 'Payment Declined / Failed') {
+                    patchBody.order_status = 'Cancelled - Payment Declined';
+                }
+            }
             try {
                 const res = await fetch(`${url}/rest/v1/orders?order_id=eq.${encodeURIComponent(orderId)}`, {
                     method: 'PATCH',
@@ -4770,7 +4829,7 @@
                         ...getHeaders(),
                         'Prefer': 'return=representation'
                     },
-                    body: JSON.stringify({ [field]: value })
+                    body: JSON.stringify(patchBody)
                 });
                 if (!res.ok) {
                     document.getElementById('ordersSqlAlert').style.display = 'flex';
@@ -4786,11 +4845,11 @@
                     return;
                 }
                 const target = ordersList.find(o => o.order_id === orderId);
-                if (target) target[field] = value;
+                if (target) Object.assign(target, patchBody);
                 updateOrdersBadges();
                 renderHomeOrdersSummary();
                 renderOrders();
-                showToast(`Order ${orderId} updated to "${value}"`);
+                showToast(`Order ${orderId} updated to "${patchBody.order_status || value}"`);
             } catch (e) {
                 renderOrders();
                 showToast(`Failed to update order: ${e.message}`);
@@ -4802,7 +4861,10 @@
             if (!o) return;
             const digits = String(o.phone || '').replace(/\D/g, '');
             const waTarget = digits.length === 10 ? `91${digits}` : digits;
-            const msg = `Hello ${o.customer_name}, update on your MKart Order *#${o.order_id}* (₹${Number(o.total_amount || 0).toLocaleString('en-IN')}):\n\nCurrent Status: *${o.order_status}*\nPayment: ${o.payment_status}\n\nThank you for shopping at MKart Old Gajuwaka!`;
+            const isRed = isCancelledStatus(o.order_status) || isPaymentFailedStatus(o.payment_status);
+            const msg = isRed
+                ? `Hello ${o.customer_name}, important update on your MKart Order *#${o.order_id}* (₹${Number(o.total_amount || 0).toLocaleString('en-IN')}):\n\nStatus: *${o.order_status}*\nPayment: *${o.payment_status}*\n\nWe could not verify/receive the payment for this order. If the amount was debited, please share your UPI screenshot or UTR number here so we can assist you immediately.`
+                : `Hello ${o.customer_name}, update on your MKart Order *#${o.order_id}* (₹${Number(o.total_amount || 0).toLocaleString('en-IN')}):\n\nCurrent Status: *${o.order_status}*\nPayment: ${o.payment_status}\n\nThank you for shopping at MKart Old Gajuwaka!`;
             window.open(`https://wa.me/${waTarget}?text=${encodeURIComponent(msg)}`, '_blank');
         }
 

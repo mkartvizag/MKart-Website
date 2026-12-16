@@ -288,6 +288,22 @@ struct AccountView: View {
                 emptyNote("No Orders Yet", "Place an order from your bag or look up past orders using your mobile number above.")
             } else {
                 ForEach(mergedOrders, id: \.orderId) { order in
+                    let statusLower = order.orderStatus.lowercased()
+                    let payLower = order.paymentStatus.lowercased()
+                    let isCancelled = statusLower.contains("cancel") || statusLower.contains("declined")
+                    let isNotReceived = statusLower.contains("not received") || payLower.contains("not received")
+                    let isDeclined = statusLower.contains("declined") || payLower.contains("declined") || payLower.contains("failed")
+                    let isPayIssue = isNotReceived || isDeclined
+                    let isDelivered = statusLower == "delivered"
+                    let pillBg: Color = isDelivered ? .mkartGreenBg : ((isCancelled || isPayIssue) ? .mkartRedBg : .blueTintBg)
+                    let pillFg: Color = isDelivered ? .mkartGreen : ((isCancelled || isPayIssue) ? .mkartRedDark : .flipkartBlue)
+                    let alertHeading = isNotReceived
+                        ? "Order Cancelled: Payment Not Received"
+                        : (isDeclined ? "Order Cancelled: Payment Declined" : (isCancelled ? "Order Cancelled" : ""))
+                    let alertSub = isNotReceived
+                        ? "Payment was not received or verified for this order. If money was debited, tap WhatsApp Update with your UPI screenshot."
+                        : (isDeclined ? "Your payment was declined or failed verification. Place a new order or tap WhatsApp Update if debited." : (isCancelled ? "\(order.paymentStatus). Tap WhatsApp Update if you need help." : ""))
+
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Order \(order.orderId)")
@@ -295,15 +311,35 @@ struct AccountView: View {
                             Spacer()
                             Text(order.orderStatus)
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.mkartGreen)
+                                .foregroundColor(pillFg)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(Color.mkartGreenBg)
+                                .background(pillBg)
                                 .cornerRadius(6)
                         }
                         Text("\(order.createdAtDisplay) • \(order.deliveryType.title)")
                             .font(.system(size: 11))
                             .foregroundColor(.mkartMuted)
+                        if !alertHeading.isEmpty {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundColor(.mkartRedDark)
+                                    .font(.system(size: 14))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(alertHeading)
+                                        .font(.system(size: 12, weight: .heavy))
+                                        .foregroundColor(.mkartRedDark)
+                                    Text(alertSub)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.mkartRedDark)
+                                }
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.mkartRedBg)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.mkartRed.opacity(0.25)))
+                        }
                         Divider()
                         ForEach(order.items, id: \.productId) { item in
                             Text("• \(item.title) x\(item.quantity) (\(StoreEngine.shared.formatPrice(amount: item.unitPrice * Double(item.quantity))))")
@@ -311,8 +347,15 @@ struct AccountView: View {
                                 .lineLimit(1)
                         }
                         HStack {
-                            Text("Total: \(StoreEngine.shared.formatPrice(amount: order.totalAmount))")
-                                .font(.system(size: 14, weight: .heavy))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Total: \(StoreEngine.shared.formatPrice(amount: order.totalAmount))")
+                                    .font(.system(size: 14, weight: .heavy))
+                                if !order.paymentStatus.isEmpty {
+                                    Text(order.paymentStatus)
+                                        .font(.system(size: 11, weight: isPayIssue ? .bold : .regular))
+                                        .foregroundColor(isPayIssue ? .mkartRedDark : .mkartMuted)
+                                }
+                            }
                             Spacer()
                             Button("WhatsApp Update") {
                                 let rawWa = viewModel.appConfig.whatsappNumber.isEmpty ? StoreConfig.shared.WHATSAPP_NUMBER : viewModel.appConfig.whatsappNumber
@@ -328,9 +371,9 @@ struct AccountView: View {
                         }
                     }
                     .padding(14)
-                    .background(Color.white)
+                    .background((isCancelled || isPayIssue) ? Color.mkartRedBg.opacity(0.35) : Color.white)
                     .cornerRadius(14)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.mkartBorder))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke((isCancelled || isPayIssue) ? Color.mkartRed.opacity(0.35) : Color.mkartBorder))
                 }
             }
         }

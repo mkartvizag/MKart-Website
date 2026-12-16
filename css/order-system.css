@@ -1756,6 +1756,37 @@ dialog.mk-upi-fullscreen-dialog::backdrop {
     color: #b91c1c;
 }
 
+.mk-track-card.is-cancelled-card {
+    border-color: #fecaca;
+    background: #fffafa;
+}
+
+.mk-payment-alert-box {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: #7f1d1d;
+}
+
+.mk-payment-alert-box i {
+    color: #dc2626;
+    font-size: 0.95rem;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
+.mk-pay-badge-bad {
+    color: #b91c1c !important;
+    font-weight: 800;
+}
+
 .mk-track-progress {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
