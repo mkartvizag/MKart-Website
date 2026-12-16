@@ -685,7 +685,7 @@
                     <div class="mka-panel" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(125deg,#0F172A,#1E293B); color:#fff; border:none;">
                         <div>
                             <div style="font-size:0.84rem; font-weight:800;">Install MKart Store App</div>
-                            <div style="font-size:0.7rem; opacity:0.8;">Android APK v2.0.1 &bull; iPhone Home Screen App</div>
+                            <div style="font-size:0.7rem; opacity:0.8;">Android APK v2.0.2 &bull; iPhone Home Screen App</div>
                         </div>
                         <div style="display:flex; gap:6px;">
                             <a href="downloads/MKartStore.apk" download="MKartStore.apk" style="background:#E60000; color:#fff; text-decoration:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">APK</a>

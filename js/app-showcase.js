@@ -269,7 +269,7 @@
                                 <img src="images/icon-192.png" alt="MKart" class="scene-dl-icon">
                                 <div class="scene-dl-meta">
                                     <strong>MKart Official App</strong>
-                                    <span>Installing v2.0.1 &bull; Free</span>
+                                    <span>Installing v2.0.2 &bull; Free</span>
                                 </div>
                                 <span class="scene-dl-check"><i class="fa-solid fa-check"></i></span>
                             </div>
