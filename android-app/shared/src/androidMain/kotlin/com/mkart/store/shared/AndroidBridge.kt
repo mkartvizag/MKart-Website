@@ -69,6 +69,9 @@ class AndroidKeyValueStore(context: Context) : KeyValueStore {
     fun saveLastAutoDownloadedVersionCode(versionCode: Int) {
         prefs.edit().putInt("last_auto_dl_ver", versionCode).apply()
     }
+    fun loadPendingOrderSyncIds(): Set<String> = helper.loadPendingOrderSyncIds()
+    fun markOrderPendingSync(orderId: String) = helper.markOrderPendingSync(orderId)
+    fun markOrderCloudSynced(orderId: String) = helper.markOrderCloudSynced(orderId)
     fun clearAllUserData() = helper.clearAllUserData()
 }
 
@@ -215,7 +218,7 @@ class AndroidStoreRepository : StoreRepository {
                 .build()
 
             val rpcCode = client.newCall(rpcReq).execute().use { resp ->
-                if (resp.isSuccessful) return@runCatching
+                if (resp.isSuccessful || resp.code == 409) return@runCatching
                 resp.code
             }
             if (rpcCode != 404) {
@@ -232,7 +235,7 @@ class AndroidStoreRepository : StoreRepository {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
+                if (!response.isSuccessful && response.code != 409) {
                     error("Cloud order sync skipped (${response.code})")
                 }
             }

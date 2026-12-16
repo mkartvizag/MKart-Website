@@ -256,4 +256,25 @@ class StoreEngineTest {
         assertEquals(1, parsed.heroBanners.size)
         assertEquals("Admin Hero", parsed.heroBanners.first().title)
     }
+
+    @Test
+    fun preferencesHelper_tracksPendingOrderSyncIds() {
+        val mapStore = mutableMapOf<String, String>()
+        val kv = object : KeyValueStore {
+            override fun getString(key: String, default: String): String = mapStore[key] ?: default
+            override fun putString(key: String, value: String) { mapStore[key] = value }
+        }
+        val helper = StorePreferencesHelper(kv)
+        assertTrue(helper.loadPendingOrderSyncIds().isEmpty())
+
+        helper.markOrderPendingSync("MK-10001")
+        helper.markOrderPendingSync("MK-10002")
+        assertEquals(setOf("MK-10001", "MK-10002"), helper.loadPendingOrderSyncIds())
+
+        helper.markOrderCloudSynced("MK-10001")
+        assertEquals(setOf("MK-10002"), helper.loadPendingOrderSyncIds())
+
+        helper.clearAllUserData()
+        assertTrue(helper.loadPendingOrderSyncIds().isEmpty())
+    }
 }

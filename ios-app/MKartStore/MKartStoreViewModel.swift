@@ -201,7 +201,24 @@ final class MKartStoreViewModel: ObservableObject {
         )
     }
 
+    private func syncPendingOrdersToCloud() {
+        let pendingIds = bridge.preferences.loadPendingOrderSyncIds()
+        guard !pendingIds.isEmpty else { return }
+        for orderId in pendingIds {
+            guard let order = localOrders.first(where: { $0.orderId == orderId }) else {
+                bridge.preferences.markOrderCloudSynced(orderId: orderId)
+                continue
+            }
+            bridge.submitOrderToCloud(order: order) { [weak self] ok, _ in
+                if ok {
+                    self?.bridge.preferences.markOrderCloudSynced(orderId: orderId)
+                }
+            }
+        }
+    }
+
     private func syncOrdersInBackground() {
+        syncPendingOrdersToCloud()
         let rawPhone = savedAddresses.first?.phone ?? localOrders.first?.customerPhone ?? ""
         let digits = rawPhone.filter { $0.isNumber }
         guard digits.count >= 10 else { return }
@@ -210,6 +227,7 @@ final class MKartStoreViewModel: ObservableObject {
             phone: clean,
             onSuccess: { [weak self] found in
                 guard let self else { return }
+                found.forEach { self.bridge.preferences.markOrderCloudSynced(orderId: $0.orderId) }
                 self.mergeCloudOrders(found)
             },
             onError: { _ in }
@@ -467,6 +485,7 @@ final class MKartStoreViewModel: ObservableObject {
         let nextOrders = [order] + localOrders
         localOrders = nextOrders
         bridge.preferences.saveLocalOrders(list: nextOrders)
+        bridge.preferences.markOrderPendingSync(orderId: order.orderId)
         MKartNotificationService.shared.recordPlacedOrderStatus(order)
 
         if checkoutWasFromCart {
@@ -475,9 +494,11 @@ final class MKartStoreViewModel: ObservableObject {
             bridge.preferences.saveCart(items: [])
         }
 
-        bridge.submitOrderToCloud(order: order) { [weak self] _, err in
-            if err != nil {
-                self?.showToast("Order saved on device — send on WhatsApp to confirm.")
+        bridge.submitOrderToCloud(order: order) { [weak self] ok, err in
+            if ok {
+                self?.bridge.preferences.markOrderCloudSynced(orderId: order.orderId)
+            } else if err != nil {
+                self?.showToast("Order saved on device — will retry sync, or send on WhatsApp.")
             }
         }
     }

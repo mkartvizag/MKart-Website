@@ -19,7 +19,8 @@
         coupon: 'mkart_web_coupon_v1',
         seenPill: 'mkart_web_seen_pill_id_v1',
         orderStatusMap: 'mkart_web_order_status_map_v1',
-        knownCoupons: 'mkart_web_known_coupons_v1'
+        knownCoupons: 'mkart_web_known_coupons_v1',
+        trackPhone: 'mkart_web_track_phone_v1'
     };
 
     const DEFAULT_STORE_CONFIG = {
@@ -55,6 +56,7 @@
             this.localOrders = this.loadJson(STORAGE_KEYS.orders, []);
             this.cloudOrders = [];
             this.appliedCoupon = localStorage.getItem(STORAGE_KEYS.coupon) || '';
+            this.trackPhoneQuery = String(localStorage.getItem(STORAGE_KEYS.trackPhone) || '').replace(/\D/g, '').slice(-10);
             this.storeConfig = { ...DEFAULT_STORE_CONFIG };
 
             this.checkoutItems = [];
@@ -260,8 +262,9 @@
                 if (now - (this._lastBgSyncMs || 0) < 15000) return;
                 this._lastBgSyncMs = now;
                 await this.fetchRemoteConfig();
-                const phone = (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
-                if (/^\d{10}$/.test(phone)) {
+                await this.retryUnsyncedLocalOrders();
+                const phone = this.trackPhoneQuery || (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
+                if (/^\d{10}$/.test(String(phone).replace(/\D/g, '').slice(-10))) {
                     await this.fetchCloudOrdersByPhone(phone, false);
                 } else if (this.localOrders.length) {
                     await this.syncLocalOrdersWithCloud();
@@ -2002,6 +2005,77 @@
             if (chk) this.formData.saveAddress = chk.checked;
         }
 
+        async pushOrderToCloud(payload, couponCode = '') {
+            try {
+                // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
+                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        p_order: {
+                            ...payload,
+                            coupon_code: couponCode || ''
+                        }
+                    })
+                });
+                if (res.status === 404) {
+                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'return=minimal'
+                        },
+                        body: JSON.stringify(payload)
+                    });
+                }
+                if (res.ok || res.status === 409) {
+                    return true;
+                }
+                console.warn('Supabase order insert returned HTTP', res.status);
+                return false;
+            } catch (err) {
+                console.warn('Cloud order sync error:', err);
+                return false;
+            }
+        }
+
+        async retryUnsyncedLocalOrders() {
+            const pending = this.localOrders.filter(o => o && o._cloudSynced === false && o.order_id);
+            if (!pending.length) return false;
+            let changed = false;
+            for (const o of pending) {
+                const cleanPayload = {
+                    order_id: o.order_id,
+                    customer_name: o.customer_name,
+                    phone: o.phone,
+                    delivery_type: o.delivery_type,
+                    payment_method: o.payment_method,
+                    payment_status: o.payment_status,
+                    utr_ref: o.utr_ref || '',
+                    order_status: o.order_status || 'Order Placed',
+                    total_amount: Math.round(Number(o.total_amount || 0)),
+                    address_text: o.address_text,
+                    items_json: Array.isArray(o.items_json) ? o.items_json : []
+                };
+                const ok = await this.pushOrderToCloud(cleanPayload, o._couponCode || '');
+                if (ok) {
+                    o._cloudSynced = true;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+                window.dispatchEvent(new CustomEvent('mkart:store-updated'));
+            }
+            return changed;
+        }
+
         async submitOrder(summary) {
             if (this.isSubmitting) return;
             this.closeUpiVerifyFullscreen();
@@ -2041,47 +2115,19 @@
                 }))
             };
 
-            let cloudSynced = false;
-            try {
-                // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
-                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
-                    method: 'POST',
-                    headers: {
-                        'apikey': SUPABASE_CONFIG.anonKey,
-                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        p_order: {
-                            ...payload,
-                            coupon_code: summary.couponCode || ''
-                        }
-                    })
-                });
-                if (res.status === 404) {
-                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
-                        method: 'POST',
-                        headers: {
-                            'apikey': SUPABASE_CONFIG.anonKey,
-                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
-                            'Content-Type': 'application/json',
-                            'Prefer': 'return=minimal'
-                        },
-                        body: JSON.stringify(payload)
-                    });
-                }
-                cloudSynced = res.ok;
-                if (!res.ok) {
-                    console.warn('Supabase order insert returned HTTP', res.status);
-                }
-            } catch (err) {
-                console.warn('Cloud order sync error:', err);
+            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '');
+
+            const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
+            if (/^\d{10}$/.test(cleanPhone)) {
+                this.trackPhoneQuery = cleanPhone;
+                try { localStorage.setItem(STORAGE_KEYS.trackPhone, cleanPhone); } catch (_) {}
             }
 
             const storedOrder = {
                 ...payload,
                 created_at: new Date().toISOString(),
-                _cloudSynced: cloudSynced
+                _cloudSynced: cloudSynced,
+                _couponCode: summary.couponCode || ''
             };
             this.localOrders = [storedOrder, ...this.localOrders.filter(o => o.order_id !== storedOrder.order_id)].slice(0, 20);
             this.saveJson(STORAGE_KEYS.orders, this.localOrders);
@@ -2134,10 +2180,11 @@
                 if (typeof dlg.showModal === 'function') dlg.showModal();
                 else dlg.setAttribute('open', 'open');
             }
-            const phoneToCheck = prefillPhone || (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
+            const phoneToCheck = String(prefillPhone || this.trackPhoneQuery || (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '').replace(/\D/g, '').slice(-10);
             this.trackPhoneQuery = phoneToCheck;
             this.renderOrdersTracker(true);
 
+            await this.retryUnsyncedLocalOrders();
             await this.syncLocalOrdersWithCloud();
             if (/^\d{10}$/.test(phoneToCheck)) {
                 await this.fetchCloudOrdersByPhone(phoneToCheck, false);
@@ -2146,24 +2193,45 @@
         }
 
         async syncLocalOrdersWithCloud() {
-            const ids = this.localOrders.map(o => o.order_id).filter(Boolean);
-            if (!ids.length) return;
-            try {
-                const encoded = ids.map(id => `"${id.replace(/"/g, '')}"`).join(',');
-                const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?order_id=in.(${encodeURIComponent(encoded)})&select=*`, {
-                    headers: {
-                        'apikey': SUPABASE_CONFIG.anonKey,
-                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+            await this.retryUnsyncedLocalOrders();
+            const phones = new Set();
+            [this.trackPhoneQuery, ...(this.addresses || []).map(a => a?.phone), ...(this.localOrders || []).map(o => o?.phone)].forEach(raw => {
+                const clean = String(raw || '').replace(/\D/g, '').slice(-10);
+                if (/^\d{10}$/.test(clean)) phones.add(clean);
+            });
+            if (!phones.size) return;
+
+            const mergedById = new Map();
+            for (const clean of phones) {
+                try {
+                    const res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/get_orders_by_phone`, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ p_phone: clean })
+                    });
+                    if (res.ok) {
+                        const rows = await res.json();
+                        if (Array.isArray(rows)) {
+                            rows.forEach(o => { if (o && o.order_id) mergedById.set(o.order_id, o); });
+                        }
                     }
-                });
-                if (!res.ok) return;
-                const latest = await res.json();
-                if (!Array.isArray(latest)) return;
-                const byId = new Map(latest.map(o => [o.order_id, o]));
-                this.localOrders = this.localOrders.map(local => byId.has(local.order_id) ? { ...local, ...byId.get(local.order_id), _cloudSynced: true } : local);
+                } catch (_) {}
+            }
+
+            if (mergedById.size) {
+                const latest = Array.from(mergedById.values());
+                this.cloudOrders = latest;
+                this.localOrders = this.localOrders.map(local =>
+                    mergedById.has(local.order_id) ? { ...local, ...mergedById.get(local.order_id), _cloudSynced: true } : local
+                );
                 this.saveJson(STORAGE_KEYS.orders, this.localOrders);
                 this.detectOrderStatusChanges(latest);
-            } catch (_) {}
+                window.dispatchEvent(new CustomEvent('mkart:store-updated'));
+            }
         }
 
         detectOrderStatusChanges(ordersList) {
@@ -2223,6 +2291,9 @@
                 if (showFeedback) this.showToast('Enter a valid 10-digit mobile number.');
                 return;
             }
+            this.trackPhoneQuery = clean;
+            try { localStorage.setItem(STORAGE_KEYS.trackPhone, clean); } catch (_) {}
+            await this.retryUnsyncedLocalOrders();
             try {
                 let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/get_orders_by_phone`, {
                     method: 'POST',
@@ -2252,6 +2323,7 @@
                         this.saveJson(STORAGE_KEYS.orders, this.localOrders);
                         this.detectOrderStatusChanges(this.cloudOrders);
                     }
+                    window.dispatchEvent(new CustomEvent('mkart:store-updated'));
                     if (showFeedback) {
                         this.showToast(this.cloudOrders.length
                             ? `Found ${this.cloudOrders.length} order(s) for ${clean}`
@@ -2376,6 +2448,12 @@
             });
             document.getElementById('mkTrackPhoneInput')?.addEventListener('input', (e) => {
                 e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+            });
+            document.getElementById('mkTrackPhoneInput')?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    document.getElementById('mkTrackLookupBtn')?.click();
+                }
             });
             document.getElementById('mkTrackLookupBtn')?.addEventListener('click', async () => {
                 const phone = document.getElementById('mkTrackPhoneInput')?.value || '';

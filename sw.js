@@ -1,7 +1,7 @@
 /**
  * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-store-v9';
+const CACHE_NAME = 'mkart-store-v10';
 const SHELL_ASSETS = [
     './',
     './index.html',
@@ -10,9 +10,9 @@ const SHELL_ASSETS = [
     './css/mobile-app.css?v=20261214a',
     './js/main.js',
     './js/qrcode.min.js',
-    './js/order-system.js?v=20261214e',
+    './js/order-system.js?v=20261216a',
     './js/products.js',
-    './js/mobile-app.js?v=20261214b'
+    './js/mobile-app.js?v=20261216a'
 ];
 
 self.addEventListener('install', (event) => {

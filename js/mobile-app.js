@@ -368,8 +368,14 @@
             this.activeTab = tab;
             if (tab === 'account') {
                 const ord = this.getOrder();
-                const phone = (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '';
-                if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
+                const phone = String(this.trackPhoneInput || ord?.trackPhoneQuery || (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '').replace(/\D/g, '').slice(-10);
+                if (typeof ord?.syncLocalOrdersWithCloud === 'function') {
+                    ord.syncLocalOrdersWithCloud().then(() => {
+                        if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
+                            return ord.fetchCloudOrdersByPhone(phone, false);
+                        }
+                    }).then(() => this.renderViewport());
+                } else if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
                     ord.fetchCloudOrdersByPhone(phone, false).then(() => this.renderViewport());
                 }
             }
@@ -1065,7 +1071,7 @@
             const addresses = ord?.addresses || [];
             const waNum = String(cfg.whatsapp_number || '919966258855').replace(/\D/g, '');
             const phone = cfg.store_phone || '+919966258855';
-            const phoneQuery = this.trackPhoneInput || addresses[0]?.phone || orders[0]?.phone || '';
+            const phoneQuery = this.trackPhoneInput || ord?.trackPhoneQuery || addresses[0]?.phone || orders[0]?.phone || '';
 
             vp.innerHTML = `
                 <div class="mka-stack">
@@ -1206,10 +1212,21 @@
                 });
             });
 
+            document.getElementById('mkaAccPhoneInput')?.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+            });
+            document.getElementById('mkaAccPhoneInput')?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    document.getElementById('mkaAccLookupBtn')?.click();
+                }
+            });
             document.getElementById('mkaAccLookupBtn')?.addEventListener('click', async () => {
                 const raw = (document.getElementById('mkaAccPhoneInput')?.value || '').replace(/\D/g, '').slice(-10);
                 this.trackPhoneInput = raw;
-                await ord.fetchCloudOrdersByPhone(raw, true);
+                if (ord && typeof ord.fetchCloudOrdersByPhone === 'function') {
+                    await ord.fetchCloudOrdersByPhone(raw, true);
+                }
                 this.renderViewport();
             });
 

@@ -141,6 +141,7 @@ class IosStoreRepository : StoreRepository {
 
     override suspend fun submitOrderToCloud(order: StoreOrder): Result<Unit> = runCatching {
         val payload = StoreJsonCodec.buildOrderPayloadJson(order)
+        val rpcPayload = StoreJsonCodec.buildOrderRpcPayloadJson(order)
         val rpcRes = runCatching {
             performHttpRequest(
                 urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/rpc/place_mkart_order",
@@ -150,24 +151,31 @@ class IosStoreRepository : StoreRepository {
                     "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}",
                     "Content-Type" to "application/json"
                 ),
-                body = """{"p_order":$payload}"""
+                body = """{"p_order":$rpcPayload}"""
             )
         }
         if (rpcRes.isSuccess) return@runCatching
         val errMsg = rpcRes.exceptionOrNull()?.message.orEmpty()
+        if (errMsg.contains("HTTP 409")) return@runCatching
         if (!errMsg.contains("HTTP 404")) throw rpcRes.exceptionOrNull()!!
 
-        performHttpRequest(
-            urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/orders",
-            method = "POST",
-            headers = mapOf(
-                "apikey" to StoreConfig.SUPABASE_ANON_KEY,
-                "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}",
-                "Content-Type" to "application/json",
-                "Prefer" to "return=minimal"
-            ),
-            body = payload
-        )
+        val directRes = runCatching {
+            performHttpRequest(
+                urlString = "${StoreConfig.SUPABASE_URL}/rest/v1/orders",
+                method = "POST",
+                headers = mapOf(
+                    "apikey" to StoreConfig.SUPABASE_ANON_KEY,
+                    "Authorization" to "Bearer ${StoreConfig.SUPABASE_ANON_KEY}",
+                    "Content-Type" to "application/json",
+                    "Prefer" to "return=minimal"
+                ),
+                body = payload
+            )
+        }
+        if (directRes.isFailure) {
+            val directErr = directRes.exceptionOrNull()?.message.orEmpty()
+            if (!directErr.contains("HTTP 409")) throw directRes.exceptionOrNull()!!
+        }
     }
 
     override suspend fun fetchOrdersByPhone(phone: String): Result<List<StoreOrder>> = runCatching {

@@ -39,9 +39,22 @@ class MKartBackgroundSyncWorker(
             }
         }
 
-        // 2. Check Customer Order Status Updates (Confirmed, Ready for Pickup, Out for Delivery, etc.)
-        val savedPhone = store.loadAddresses().firstOrNull()?.phone.orEmpty()
+        // 2. Retry any locally queued orders that failed initial cloud sync
         val localOrders = store.loadLocalOrders()
+        val pendingIds = store.loadPendingOrderSyncIds()
+        pendingIds.forEach { orderId ->
+            val pendingOrder = localOrders.firstOrNull { it.orderId == orderId }
+            if (pendingOrder == null) {
+                store.markOrderCloudSynced(orderId)
+            } else {
+                repository.submitOrderToCloud(pendingOrder).onSuccess {
+                    store.markOrderCloudSynced(orderId)
+                }
+            }
+        }
+
+        // 3. Check Customer Order Status Updates (Confirmed, Ready for Pickup, Out for Delivery, etc.)
+        val savedPhone = store.loadAddresses().firstOrNull()?.phone.orEmpty()
         val orderPhone = savedPhone
             .ifBlank { localOrders.firstOrNull()?.customerPhone.orEmpty() }
             .filter { it.isDigit() }
@@ -50,6 +63,7 @@ class MKartBackgroundSyncWorker(
         if (orderPhone.length == 10) {
             repository.fetchOrdersByPhone(orderPhone).onSuccess { fetched ->
                 if (fetched.isNotEmpty()) {
+                    fetched.forEach { store.markOrderCloudSynced(it.orderId) }
                     val byId = fetched.associateBy { it.orderId }
                     val updatedLocal = localOrders.map { local ->
                         byId[local.orderId]?.let { cloud ->

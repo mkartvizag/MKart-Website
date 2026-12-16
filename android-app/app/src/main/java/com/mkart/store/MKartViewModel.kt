@@ -199,6 +199,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                syncPendingOrdersToCloud()
                 val orderLookupPhone = _uiState.value.cloudOrdersPhoneQuery
                     .ifBlank { _uiState.value.savedAddresses.firstOrNull()?.phone.orEmpty() }
                     .ifBlank { _uiState.value.localOrders.firstOrNull()?.customerPhone.orEmpty() }
@@ -206,6 +207,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                     .takeLast(10)
                 if (orderLookupPhone.length == 10) {
                     repository.fetchOrdersByPhone(orderLookupPhone).onSuccess { cloud ->
+                        cloud.forEach { keyValueStore.markOrderCloudSynced(it.orderId) }
                         mergeCloudOrdersIntoState(cloud)
                     }
                 }
@@ -536,9 +538,25 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         emitMessage("Address removed")
     }
 
+    private suspend fun syncPendingOrdersToCloud() {
+        val pendingIds = keyValueStore.loadPendingOrderSyncIds()
+        if (pendingIds.isEmpty()) return
+        val localOrders = _uiState.value.localOrders
+        pendingIds.forEach { orderId ->
+            val order = localOrders.firstOrNull { it.orderId == orderId } ?: run {
+                keyValueStore.markOrderCloudSynced(orderId)
+                return@forEach
+            }
+            repository.submitOrderToCloud(order).onSuccess {
+                keyValueStore.markOrderCloudSynced(orderId)
+            }
+        }
+    }
+
     fun placeOrder(order: StoreOrder) {
         val orders = listOf(order) + _uiState.value.localOrders
         keyValueStore.saveLocalOrders(orders)
+        keyValueStore.markOrderPendingSync(order.orderId)
         val knownStatuses = keyValueStore.loadKnownOrderStatuses().toMutableMap()
         knownStatuses[order.orderId] = "${order.orderStatus}||${order.paymentStatus}"
         keyValueStore.saveKnownOrderStatuses(knownStatuses)
@@ -559,6 +577,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.submitOrderToCloud(order)
                 .onSuccess {
+                    keyValueStore.markOrderCloudSynced(order.orderId)
                     showDynamicPill(
                         tag = "ORDER CONFIRMED",
                         title = "Order #${order.orderId} Placed",
@@ -568,7 +587,7 @@ class MKartViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 .onFailure {
-                    emitMessage("Order saved on device — tap Send Order on WhatsApp to confirm.")
+                    emitMessage("Order saved on device — will retry syncing, or tap Send Order on WhatsApp.")
                 }
         }
     }

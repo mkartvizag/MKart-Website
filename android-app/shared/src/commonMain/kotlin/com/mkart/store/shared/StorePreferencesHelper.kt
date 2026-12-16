@@ -167,6 +167,36 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         )
     }
 
+    fun loadPendingOrderSyncIds(): Set<String> {
+        val raw = store.getString(KEY_PENDING_ORDER_SYNC_IDS, "")
+        if (raw.isBlank()) return emptySet()
+        return runCatching {
+            json.decodeFromString(ListSerializer(String.serializer()), raw).toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun savePendingOrderSyncIds(ids: Set<String>) {
+        store.putString(
+            KEY_PENDING_ORDER_SYNC_IDS,
+            json.encodeToString(ListSerializer(String.serializer()), ids.toList())
+        )
+    }
+
+    fun markOrderPendingSync(orderId: String) {
+        if (orderId.isBlank()) return
+        val next = loadPendingOrderSyncIds().toMutableSet()
+        next.add(orderId)
+        savePendingOrderSyncIds(next)
+    }
+
+    fun markOrderCloudSynced(orderId: String) {
+        if (orderId.isBlank()) return
+        val current = loadPendingOrderSyncIds()
+        if (orderId in current) {
+            savePendingOrderSyncIds(current - orderId)
+        }
+    }
+
     fun clearAllUserData() {
         store.putString(KEY_CART, "[]")
         store.putString(KEY_WISHLIST, "[]")
@@ -175,6 +205,7 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         store.putString(KEY_RECENTLY_VIEWED, "[]")
         store.putString(KEY_RECENT_SEARCHES, "[]")
         store.putString(KEY_PINCODE, StoreConfig.DEFAULT_PINCODE)
+        store.putString(KEY_PENDING_ORDER_SYNC_IDS, "[]")
     }
 
     companion object {
@@ -190,5 +221,6 @@ open class StorePreferencesHelper(private val store: KeyValueStore) {
         private const val KEY_LAST_SEEN_PILL_ID = "last_seen_pill_id"
         private const val KEY_ORDER_STATUS_MAP = "known_order_status_map"
         private const val KEY_KNOWN_COUPONS = "known_coupon_codes"
+        private const val KEY_PENDING_ORDER_SYNC_IDS = "pending_order_sync_ids"
     }
 }
