@@ -555,19 +555,6 @@
                         <span style="font-size:0.72rem; font-weight:800; color:#2874F0;">Change <i class="fa-solid fa-chevron-down" style="font-size:0.65rem;"></i></span>
                     </div>
 
-                    <!-- Announcement or Closed Banner -->
-                    ${cfg.store_open === false ? `
-                        <div class="mka-announcement is-closed">
-                            <i class="fa-solid fa-clock"></i>
-                            <span>Store currently closed for instant pickup — orders queued for ${this.esc(cfg.store_timings || '9 AM – 10 PM')}.</span>
-                        </div>
-                    ` : (cfg.announcement_banner !== false ? `
-                        <div class="mka-announcement is-promo">
-                            <i class="fa-solid fa-bullhorn" style="color:#E60000;"></i>
-                            <span>${this.esc(cfg.announcement_banner || '15-Min Express Store Pickup Open at Old Gajuwaka • Best Local Prices')}</span>
-                        </div>
-                    ` : '')}
-
                     ${this.searchQuery ? `
                         <div class="mka-card-row" style="border-color: rgba(230,0,0,0.35);">
                             <i class="fa-solid fa-magnifying-glass" style="color:#E60000;"></i>
@@ -596,26 +583,7 @@
                                 ${DEFAULT_BANNERS.map((_, i) => `<span class="mka-hero-dot ${i === 0 ? 'is-active' : ''}"></span>`).join('')}
                             </div>
                         </div>
-
-                        <!-- 3-Pill Trust Strip -->
-                        <div class="mka-trust-strip">
-                            <div class="mka-trust-pill"><i class="fa-solid fa-bolt" style="color:#2874F0;"></i> 15m Pickup</div>
-                            <div class="mka-trust-pill"><i class="fa-solid fa-store" style="color:#E60000;"></i> Gajuwaka Shop</div>
-                            <div class="mka-trust-pill"><i class="fa-solid fa-circle-check" style="color:#16A34A;"></i> Best Prices</div>
-                        </div>
                     ` : ''}
-
-                    <!-- Quick Category Circles -->
-                    <div class="mka-cat-strip">
-                        ${CATEGORY_META.map(c => `
-                            <button type="button" class="mka-cat-pill ${this.homeCategory === c.name ? 'is-active' : ''}" data-mka-home-cat="${this.esc(c.name)}">
-                                <div class="mka-cat-circle">
-                                    <img src="${this.esc(c.img)}" alt="${this.esc(c.short)}">
-                                </div>
-                                <span>${this.esc(c.short)}</span>
-                            </button>
-                        `).join('')}
-                    </div>
 
                     ${showHeroSections && flashDeals.length ? `
                         <!-- Flash Deals Rail -->
