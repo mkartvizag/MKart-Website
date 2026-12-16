@@ -1,5 +1,6 @@
 package com.mkart.store.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,9 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -648,33 +651,47 @@ private fun HeroDealCarousel(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = 12.dp),
             pageSpacing = 10.dp,
-            modifier = Modifier.fillMaxWidth()
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize()
         ) { page ->
             val banner = banners[page]
             val isImageOnlyBanner = banner.imageOnly || (banner.title.isBlank() && banner.subtitle.isBlank())
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(156.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(banner.gradientStartHex),
-                                Color(banner.gradientEndHex)
-                            )
-                        )
-                    )
-                    .clickable { onBannerClick(banner) }
-            ) {
-                if (isImageOnlyBanner) {
+            if (isImageOnlyBanner) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onBannerClick(banner) }
+                ) {
                     AsyncImage(
                         model = StoreEngine.resolveImageUrl(banner.imagePath),
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight()
+                            .heightIn(min = 100.dp, max = 420.dp),
+                        contentScale = ContentScale.Fit
                     )
-                } else {
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(156.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(banner.gradientStartHex),
+                                    Color(banner.gradientEndHex)
+                                )
+                            )
+                        )
+                        .clickable { onBannerClick(banner) }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()

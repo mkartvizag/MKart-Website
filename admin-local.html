@@ -6167,7 +6167,7 @@
                     <!-- Live Top Banner Preview -->
                     <div style="margin-bottom: 10px; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; background: #0f172a;">
                         ${rawImg ? `
-                            <img src="${escapeHtml(previewImg)}" alt="Banner ${idx + 1}" style="width: 100%; aspect-ratio: 16 / 7; max-height: 170px; object-fit: cover; display: block;">
+                            <img src="${escapeHtml(previewImg)}" alt="Banner ${idx + 1}" style="width: 100%; height: auto; max-height: 360px; object-fit: contain; display: block;">
                         ` : `
                             <div style="height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.82rem; gap: 6px;">
                                 <i class="fa-solid fa-image" style="font-size: 1.5rem;"></i>

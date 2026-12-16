@@ -326,16 +326,16 @@ struct HomeView: View {
 
     private var heroCarousel: some View {
         let banners = viewModel.appConfig.heroBanners.isEmpty ? StoreConfig.shared.HERO_BANNERS : viewModel.appConfig.heroBanners
+        let hasImageOnlyBanner = banners.contains { $0.imageOnly || ($0.title.isEmpty && $0.subtitle.isEmpty) }
         return VStack(spacing: 8) {
             TabView(selection: $bannerIndex) {
                 ForEach(Array(banners.enumerated()), id: \.offset) { idx, banner in
                     let isImageOnlyBanner = banner.imageOnly || (banner.title.isEmpty && banner.subtitle.isEmpty)
                     Group {
                         if isImageOnlyBanner {
-                            RemoteProductImage(rawUrl: banner.imagePath)
-                                .aspectRatio(contentMode: .fill)
-                                .frame(maxWidth: .infinity, height: 156)
-                                .clipped()
+                            RemoteProductImage(rawUrl: banner.imagePath, contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: 220)
+                                .cornerRadius(16)
                         } else {
                             HStack(spacing: 8) {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -378,11 +378,17 @@ struct HomeView: View {
                         }
                     }
                     .background(
-                        LinearGradient(
-                            colors: [colorFromHex(banner.gradientStartHex), colorFromHex(banner.gradientEndHex)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                        Group {
+                            if !isImageOnlyBanner {
+                                LinearGradient(
+                                    colors: [colorFromHex(banner.gradientStartHex), colorFromHex(banner.gradientEndHex)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            } else {
+                                Color.clear
+                            }
+                        }
                     )
                     .cornerRadius(16)
                     .padding(.horizontal, 12)
@@ -392,7 +398,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .frame(height: 156)
+            .frame(height: hasImageOnlyBanner ? 224 : 156)
             .tabViewStyle(.page(indexDisplayMode: .never))
 
             HStack(spacing: 6) {
