@@ -396,13 +396,14 @@
     }
 
     .mka-hero-track {
+        position: relative;
         display: flex;
         align-items: center;
         overflow-x: auto;
         scroll-snap-type: x mandatory;
-        scroll-behavior: smooth;
         gap: 10px;
         scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
     }
 
     .mka-hero-track::-webkit-scrollbar {

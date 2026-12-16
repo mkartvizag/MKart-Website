@@ -90,6 +90,8 @@
             this.sortBy = 'featured';
             this.heroIndex = 0;
             this.heroTimer = null;
+            this._heroSnapRestoreTimer = null;
+            this._lastHeroBannersSig = '';
             this.selectedPincode = localStorage.getItem('mkart_mob_pincode') || '530026';
             this.recentSearches = this.loadRecentSearches();
             this.detailProduct = null;
@@ -103,7 +105,10 @@
                 if (!this.mql.matches || !this.mounted) return;
                 const activeTag = document.activeElement ? document.activeElement.tagName : '';
                 if (this.activeTab === 'home' && !this.searchQuery && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
-                    this.renderViewport();
+                    const nextSig = JSON.stringify(this.getHeroBanners());
+                    if (nextSig !== this._lastHeroBannersSig) {
+                        this.renderViewport();
+                    }
                 }
             });
             if (typeof this.mql.addEventListener === 'function') {
@@ -560,6 +565,7 @@
             const hasFilters = Boolean(this.searchQuery || this.homeCategory !== 'All' || this.maxPrice !== null || this.minDiscount !== null || this.inStockOnly || this.sortBy !== 'featured');
 
             const heroBanners = this.getHeroBanners();
+            this._lastHeroBannersSig = JSON.stringify(heroBanners);
             if (this.heroIndex >= heroBanners.length) this.heroIndex = 0;
 
             vp.innerHTML = `
@@ -748,16 +754,75 @@
             });
 
             const track = document.getElementById('mkaHeroTrack');
-            const dots = document.querySelectorAll('#mkaHeroDots .mka-hero-dot');
+            const dots = Array.from(document.querySelectorAll('#mkaHeroDots .mka-hero-dot'));
             if (track && heroBanners.length > 1) {
-                track.addEventListener('scroll', () => {
-                    const idx = Math.round(track.scrollLeft / (track.clientWidth || 1));
-                    this.heroIndex = idx;
+                const cards = Array.from(track.querySelectorAll('.mka-hero-card'));
+                let isAutoScrolling = false;
+                let touchPaused = false;
+
+                const syncDots = (idx) => {
                     dots.forEach((d, i) => d.classList.toggle('is-active', i === idx));
+                };
+
+                const scrollToSlide = (idx, smooth = true) => {
+                    if (!cards.length) return;
+                    const clamped = ((idx % cards.length) + cards.length) % cards.length;
+                    this.heroIndex = clamped;
+                    syncDots(clamped);
+                    const targetLeft = cards[clamped] ? cards[clamped].offsetLeft : clamped * (track.clientWidth + 10);
+                    if (!smooth) {
+                        track.scrollLeft = targetLeft;
+                        return;
+                    }
+                    isAutoScrolling = true;
+                    clearTimeout(this._heroSnapRestoreTimer);
+                    track.style.scrollSnapType = 'none';
+                    try {
+                        track.scrollTo({ left: targetLeft, behavior: 'smooth' });
+                    } catch (_) {
+                        track.scrollLeft = targetLeft;
+                    }
+                    this._heroSnapRestoreTimer = setTimeout(() => {
+                        track.style.scrollSnapType = 'x mandatory';
+                        isAutoScrolling = false;
+                    }, 650);
+                };
+
+                if (this.heroIndex > 0 && cards[this.heroIndex]) {
+                    requestAnimationFrame(() => scrollToSlide(this.heroIndex, false));
+                } else {
+                    syncDots(0);
+                }
+
+                track.addEventListener('touchstart', () => { touchPaused = true; }, { passive: true });
+                track.addEventListener('touchend', () => {
+                    setTimeout(() => { touchPaused = false; }, 1200);
                 }, { passive: true });
+
+                track.addEventListener('scroll', () => {
+                    if (isAutoScrolling || !cards.length) return;
+                    const sl = track.scrollLeft;
+                    let bestIdx = 0;
+                    let bestDist = Infinity;
+                    cards.forEach((c, i) => {
+                        const dist = Math.abs(c.offsetLeft - sl);
+                        if (dist < bestDist) {
+                            bestDist = dist;
+                            bestIdx = i;
+                        }
+                    });
+                    this.heroIndex = bestIdx;
+                    syncDots(bestIdx);
+                }, { passive: true });
+
+                dots.forEach((dot, i) => {
+                    dot.style.cursor = 'pointer';
+                    dot.addEventListener('click', () => scrollToSlide(i, true));
+                });
+
                 this.heroTimer = setInterval(() => {
-                    this.heroIndex = (this.heroIndex + 1) % heroBanners.length;
-                    track.scrollTo({ left: this.heroIndex * track.clientWidth, behavior: 'smooth' });
+                    if (touchPaused || document.hidden || cards.length < 2) return;
+                    scrollToSlide(this.heroIndex + 1, true);
                 }, 4000);
             }
         }
@@ -766,6 +831,10 @@
             if (this.heroTimer) {
                 clearInterval(this.heroTimer);
                 this.heroTimer = null;
+            }
+            if (this._heroSnapRestoreTimer) {
+                clearTimeout(this._heroSnapRestoreTimer);
+                this._heroSnapRestoreTimer = null;
             }
         }
 
