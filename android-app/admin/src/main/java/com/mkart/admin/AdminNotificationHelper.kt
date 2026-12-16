@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -20,7 +21,7 @@ import com.mkart.store.shared.StoreOrder
 
 object AdminNotificationHelper {
     const val CHANNEL_MONITOR_LIVE = "mkart_admin_monitor_live"
-    const val CHANNEL_INCOMING_ORDER = "mkart_admin_incoming_orders_v1"
+    const val CHANNEL_INCOMING_ORDER = "mkart_admin_incoming_orders_v2"
     const val NOTIF_ID_MONITOR = 4101
     const val NOTIF_ID_INCOMING = 4201
 
@@ -37,10 +38,9 @@ object AdminNotificationHelper {
             setShowBadge(false)
         }
 
-        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val soundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.mkart_order_siren}")
         val audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 

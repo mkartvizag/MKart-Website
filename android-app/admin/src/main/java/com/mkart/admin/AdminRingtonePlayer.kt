@@ -25,35 +25,55 @@ object AdminRingtonePlayer {
         stopRinging(context)
 
         val appCtx = context.applicationContext
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val rawPlayed = runCatching {
+            val afd = appCtx.resources.openRawResourceFd(R.raw.mkart_order_siren)
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.isLooping = true
+            mp.prepare()
+            mp.start()
+            mediaPlayer = mp
+            true
+        }.getOrDefault(false)
 
-        if (uri != null) {
-            val started = runCatching {
-                val mp = MediaPlayer()
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                mp.setDataSource(appCtx, uri)
-                mp.isLooping = true
-                mp.prepare()
-                mp.start()
-                mediaPlayer = mp
-                true
-            }.getOrDefault(false)
+        if (!rawPlayed) {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
-            if (!started) {
-                runCatching {
-                    val rt = RingtoneManager.getRingtone(appCtx, uri)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        rt?.isLooping = true
+            if (uri != null) {
+                val started = runCatching {
+                    val mp = MediaPlayer()
+                    mp.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    mp.setDataSource(appCtx, uri)
+                    mp.isLooping = true
+                    mp.prepare()
+                    mp.start()
+                    mediaPlayer = mp
+                    true
+                }.getOrDefault(false)
+
+                if (!started) {
+                    runCatching {
+                        val rt = RingtoneManager.getRingtone(appCtx, uri)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            rt?.isLooping = true
+                        }
+                        rt?.play()
+                        fallbackRingtone = rt
                     }
-                    rt?.play()
-                    fallbackRingtone = rt
                 }
             }
         }

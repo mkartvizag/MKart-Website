@@ -113,6 +113,12 @@ class AdminSessionPrefs(context: Context) {
     fun getLastSyncMessage(): String =
         prefs.getString(KEY_LAST_SYNC_MSG, "Waiting for admin sign-in").orEmpty()
 
+    fun hasShownPermissionPrompt(): Boolean = prefs.getBoolean(KEY_SHOWN_PERM_PROMPT, false)
+
+    fun setShownPermissionPrompt(shown: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOWN_PERM_PROMPT, shown).apply()
+    }
+
     companion object {
         private const val KEY_SESSION_JSON = "sb_session_json"
         private const val KEY_MONITOR_ENABLED = "monitor_enabled"
@@ -120,5 +126,6 @@ class AdminSessionPrefs(context: Context) {
         private const val KEY_KNOWN_ORDER_IDS = "known_order_ids"
         private const val KEY_INCOMING_QUEUE = "incoming_order_queue"
         private const val KEY_LAST_SYNC_MSG = "last_sync_msg"
+        private const val KEY_SHOWN_PERM_PROMPT = "shown_perm_prompt"
     }
 }

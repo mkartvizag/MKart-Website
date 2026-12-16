@@ -275,7 +275,7 @@ class AdminOrderMonitorService : Service() {
             // Launch full-screen alert directly when foreground/overlay permits; on lockscreen
             // setFullScreenIntent handles wake + launch as well.
             val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
-            if (canOverlay || isTest) {
+            if (canOverlay || isTest || AdminMainActivity.isForegroundVisible) {
                 val activityIntent = Intent(context, IncomingOrderActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP or

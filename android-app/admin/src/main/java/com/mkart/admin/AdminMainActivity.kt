@@ -34,7 +34,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,12 +51,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mkart.store.shared.StoreConfig
@@ -87,9 +94,17 @@ class AdminMainActivity : ComponentActivity() {
     private var lastSyncMsgState by mutableStateOf("")
     private var incomingCountState by mutableStateOf(0)
     private var permissionTick by mutableStateOf(0)
+    private var showPermissionWizardState by mutableStateOf(false)
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraOutputUri: Uri? = null
+
+    private val runtimePermsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        permissionTick++
+        refreshWebNativeSettingsUi()
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -115,6 +130,7 @@ class AdminMainActivity : ComponentActivity() {
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             syncLocalUiState()
+            refreshWebNativeSettingsUi()
             if (intent?.action == AdminOrderActionReceiver.ACTION_ORDERS_CHANGED_FOR_WEB) {
                 runOnUiThread {
                     webViewRef?.evaluateJavascript(
@@ -152,10 +168,21 @@ class AdminMainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        isForegroundVisible = true
+    }
+
+    override fun onStop() {
+        isForegroundVisible = false
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         permissionTick++
         syncLocalUiState()
+        refreshWebNativeSettingsUi()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -186,20 +213,63 @@ class AdminMainActivity : ComponentActivity() {
         incomingCountState = prefs.loadIncomingQueue().size
     }
 
+    private fun refreshWebNativeSettingsUi() {
+        runOnUiThread {
+            webViewRef?.evaluateJavascript(
+                "if (typeof refreshNativeAndroidSettingsUi === 'function') { refreshNativeAndroidSettingsUi(); }",
+                null
+            )
+        }
+    }
+
+    private fun launchRuntimePermissionsPrompt() {
+        val req = mutableListOf(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            req += Manifest.permission.POST_NOTIFICATIONS
+        }
+        runtimePermsLauncher.launch(req.toTypedArray())
+    }
+
     @Composable
     private fun AdminMainScreen() {
         val context = LocalContext.current
         var isPageLoading by remember { mutableStateOf(true) }
         var pageError by remember { mutableStateOf<String?>(null) }
 
-        val notifPermLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) {
-            permissionTick++
+        // Automatically ask runtime permissions (Notifications & Camera) only once on first launch,
+        // and show the 1-tap guided wizard once if any alert setting still needs user approval.
+        LaunchedEffect(Unit) {
+            if (!prefs.hasShownPermissionPrompt()) {
+                prefs.setShownPermissionPrompt(true)
+                val missingRuntime = mutableListOf<String>()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !AdminNotificationHelper.hasNotificationPermission(context)
+                ) {
+                    missingRuntime += Manifest.permission.POST_NOTIFICATIONS
+                }
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    missingRuntime += Manifest.permission.CAMERA
+                }
+                if (missingRuntime.isNotEmpty()) {
+                    runtimePermsLauncher.launch(missingRuntime.toTypedArray())
+                }
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val batteryOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    pm.isIgnoringBatteryOptimizations(context.packageName)
+                val fullScreenOk = AdminNotificationHelper.canUseFullScreenIntent(context)
+                if (!batteryOk || !fullScreenOk) {
+                    showPermissionWizardState = true
+                }
+            }
         }
 
         // Recompute permission checks whenever lifecycle resumes or permission dialog closes.
         val hasNotifPerm = remember(permissionTick) { AdminNotificationHelper.hasNotificationPermission(context) }
+        val hasCameraPerm = remember(permissionTick) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        }
         val hasFullScreenPerm = remember(permissionTick) { AdminNotificationHelper.canUseFullScreenIntent(context) }
         val hasOverlayPerm = remember(permissionTick) {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
@@ -222,170 +292,72 @@ class AdminMainActivity : ComponentActivity() {
         }
 
         Column(modifier = Modifier.fillMaxSize().background(Color(0xFFF1F5F9))) {
-            // Native Top Control Bar
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF0A1F44))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
+            // Only show an urgent native banner while an incoming order alert is actively waiting;
+            // all settings, alert toggles, test ring, and permission controls live inside the Settings tab.
+            if (incomingCountState > 0) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFFEA580C))
+                        .clickable {
+                            startActivity(Intent(context, IncomingOrderActivity::class.java))
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "MKart Admin",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        val pillBg = when {
-                            !hasSessionState -> Color(0xFF475569)
-                            monitorEnabledState && monitorRunningState -> Color(0xFF15803D)
-                            monitorEnabledState -> Color(0xFFD97706)
-                            else -> Color(0xFF991B1B)
-                        }
-                        val pillText = when {
-                            !hasSessionState -> "SIGN IN"
-                            monitorEnabledState && monitorRunningState -> "24/7 LIVE"
-                            monitorEnabledState -> "STARTING"
-                            else -> "PAUSED"
-                        }
-                        Surface(
-                            color = pillBg,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.clickable {
-                                val next = !monitorEnabledState
-                                prefs.setMonitorEnabled(next)
-                                if (next) {
-                                    AdminOrderMonitorService.start(context, syncNow = true)
-                                    AdminKeepAliveWorker.schedule(context)
-                                    Toast.makeText(context, "24/7 Order Monitor enabled", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    AdminOrderMonitorService.stop(context)
-                                    AdminKeepAliveWorker.cancel(context)
-                                    Toast.makeText(context, "Background Monitor paused", Toast.LENGTH_SHORT).show()
-                                }
-                                syncLocalUiState()
-                            }
-                        ) {
-                            Text(
-                                text = pillText,
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (incomingCountState > 0) {
-                            BarChip(
-                                label = "Alert ($incomingCountState)",
-                                bg = Color(0xFFEA580C),
-                                onClick = {
-                                    startActivity(Intent(context, IncomingOrderActivity::class.java))
-                                }
-                            )
-                        }
-                        BarChip(
-                            label = "Test Ring",
-                            bg = Color(0xFF2563EB),
-                            onClick = {
-                                AdminOrderMonitorService.triggerTestAlert(context)
-                            }
-                        )
-                        BarChip(
-                            label = if (ringMutedState) "Muted" else "Sound ON",
-                            bg = if (ringMutedState) Color(0xFF64748B) else Color(0xFF0F766E),
-                            onClick = {
-                                val next = !ringMutedState
-                                prefs.setRingMuted(next)
-                                if (next) AdminRingtonePlayer.stopRinging(context)
-                                syncLocalUiState()
-                            }
-                        )
-                        BarChip(
-                            label = "Sync",
-                            bg = Color(0xFF1E293B),
-                            onClick = {
-                                if (prefs.isMonitorEnabled() && prefs.loadSession() != null) {
-                                    AdminOrderMonitorService.start(context, syncNow = true)
-                                }
-                                webViewRef?.reload()
-                            }
-                        )
-                    }
-                }
-
-                if (lastSyncMsgState.isNotBlank()) {
                     Text(
-                        text = lastSyncMsgState,
-                        color = Color(0xFF93C5FD),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp)
+                        text = "🔔 $incomingCountState Incoming Order(s) Waiting",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "OPEN ALERT ›",
+                        color = Color(0xFFFEF08A),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
+            }
 
-                if (!hasNotifPerm || !hasFullScreenPerm || !hasOverlayPerm || !isBatteryExempt) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (!hasNotifPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            BarChip(
-                                label = "⚠ Allow Notifications",
-                                bg = Color(0xFFB45309),
-                                onClick = { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                            )
+            if (showPermissionWizardState) {
+                PermissionWizardDialog(
+                    hasNotifPerm = hasNotifPerm,
+                    hasCameraPerm = hasCameraPerm,
+                    isBatteryExempt = isBatteryExempt,
+                    hasFullScreenPerm = hasFullScreenPerm,
+                    hasOverlayPerm = hasOverlayPerm,
+                    onRequestRuntimePerms = { launchRuntimePermissionsPrompt() },
+                    onRequestBattery = {
+                        val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:${context.packageName}")
                         }
-                        if (!hasFullScreenPerm && Build.VERSION.SDK_INT >= 34) {
-                            BarChip(
-                                label = "⚠ Allow Full-Screen Alert",
-                                bg = Color(0xFFB45309),
-                                onClick = {
-                                    val i = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    runCatching { context.startActivity(i) }
-                                }
-                            )
+                        runCatching { context.startActivity(i) }
+                    },
+                    onOpenFullScreenSettings = {
+                        val i = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                            data = Uri.parse("package:${context.packageName}")
                         }
-                        if (!hasOverlayPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            BarChip(
-                                label = "⚠ Display Over Other Apps",
-                                bg = Color(0xFF7C3AED),
-                                onClick = {
-                                    val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    runCatching { context.startActivity(i) }
-                                }
-                            )
+                        runCatching { context.startActivity(i) }
+                    },
+                    onOpenOverlaySettings = {
+                        val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                            data = Uri.parse("package:${context.packageName}")
                         }
-                        if (!isBatteryExempt && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            BarChip(
-                                label = "⚠ Allow 24/7 Background",
-                                bg = Color(0xFF0369A1),
-                                onClick = {
-                                    val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    runCatching { context.startActivity(i) }
-                                }
-                            )
+                        runCatching { context.startActivity(i) }
+                    },
+                    onOpenAppInfoForRestricted = {
+                        val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.parse("package:${context.packageName}")
                         }
-                    }
-                }
+                        runCatching { context.startActivity(i) }
+                    },
+                    onTestRing = {
+                        AdminOrderMonitorService.triggerTestAlert(context)
+                    },
+                    onDismiss = { showPermissionWizardState = false }
+                )
             }
 
             if (isPageLoading) {
@@ -669,6 +641,129 @@ class AdminMainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun getStatusJson(): String {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            val hasNotif = AdminNotificationHelper.hasNotificationPermission(this@AdminMainActivity)
+            val hasCamera = ContextCompat.checkSelfPermission(
+                this@AdminMainActivity,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
+            val batteryOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                pm.isIgnoringBatteryOptimizations(packageName)
+            val fullScreenOk = AdminNotificationHelper.canUseFullScreenIntent(this@AdminMainActivity)
+            val overlayOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@AdminMainActivity)
+            val escapedMsg = prefs.getLastSyncMessage()
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", " ")
+            return """
+                {
+                  "monitorEnabled": ${prefs.isMonitorEnabled()},
+                  "monitorRunning": ${AdminOrderMonitorService.isRunning},
+                  "ringMuted": ${prefs.isRingMuted()},
+                  "hasSession": ${prefs.loadSession() != null},
+                  "lastSyncMsg": "$escapedMsg",
+                  "incomingCount": ${prefs.loadIncomingQueue().size},
+                  "hasNotifPerm": $hasNotif,
+                  "hasCameraPerm": $hasCamera,
+                  "isBatteryExempt": $batteryOk,
+                  "hasFullScreenPerm": $fullScreenOk,
+                  "hasOverlayPerm": $overlayOk,
+                  "sdkInt": ${Build.VERSION.SDK_INT}
+                }
+            """.trimIndent()
+        }
+
+        @JavascriptInterface
+        fun setMonitorEnabled(enabled: Boolean) {
+            prefs.setMonitorEnabled(enabled)
+            runOnUiThread {
+                if (enabled) {
+                    AdminOrderMonitorService.start(this@AdminMainActivity, syncNow = true)
+                    AdminKeepAliveWorker.schedule(this@AdminMainActivity)
+                    Toast.makeText(this@AdminMainActivity, "24/7 Order Monitor enabled", Toast.LENGTH_SHORT).show()
+                } else {
+                    AdminOrderMonitorService.stop(this@AdminMainActivity)
+                    AdminKeepAliveWorker.cancel(this@AdminMainActivity)
+                    Toast.makeText(this@AdminMainActivity, "Background Monitor paused", Toast.LENGTH_SHORT).show()
+                }
+                syncLocalUiState()
+                refreshWebNativeSettingsUi()
+            }
+        }
+
+        @JavascriptInterface
+        fun setRingMuted(muted: Boolean) {
+            prefs.setRingMuted(muted)
+            runOnUiThread {
+                if (muted) AdminRingtonePlayer.stopRinging(this@AdminMainActivity)
+                syncLocalUiState()
+                refreshWebNativeSettingsUi()
+            }
+        }
+
+        @JavascriptInterface
+        fun syncNow() {
+            runOnUiThread {
+                if (prefs.isMonitorEnabled() && prefs.loadSession() != null) {
+                    AdminOrderMonitorService.start(this@AdminMainActivity, syncNow = true)
+                }
+                syncLocalUiState()
+                refreshWebNativeSettingsUi()
+            }
+        }
+
+        @JavascriptInterface
+        fun requestRuntimePermissions() {
+            runOnUiThread { launchRuntimePermissionsPrompt() }
+        }
+
+        @JavascriptInterface
+        fun requestBatteryOptimization() {
+            runOnUiThread {
+                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                runCatching { startActivity(i) }
+            }
+        }
+
+        @JavascriptInterface
+        fun openFullScreenIntentSettings() {
+            runOnUiThread {
+                val i = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                runCatching { startActivity(i) }
+            }
+        }
+
+        @JavascriptInterface
+        fun openOverlaySettings() {
+            runOnUiThread {
+                val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                runCatching { startActivity(i) }
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppInfoSettings() {
+            runOnUiThread {
+                val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                runCatching { startActivity(i) }
+            }
+        }
+
+        @JavascriptInterface
+        fun openSetupWizard() {
+            runOnUiThread { showPermissionWizardState = true }
+        }
+
+        @JavascriptInterface
         fun saveExportText(fileName: String, content: String) {
             runCatching {
                 val cleanName = fileName.ifBlank { "mkart-backup-${System.currentTimeMillis()}.json" }
@@ -704,6 +799,205 @@ class AdminMainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_ORDERS_TAB = "extra_open_orders_tab"
+
+        @Volatile
+        var isForegroundVisible: Boolean = false
+            private set
+    }
+}
+
+@Composable
+private fun PermissionWizardDialog(
+    hasNotifPerm: Boolean,
+    hasCameraPerm: Boolean,
+    isBatteryExempt: Boolean,
+    hasFullScreenPerm: Boolean,
+    hasOverlayPerm: Boolean,
+    onRequestRuntimePerms: () -> Unit,
+    onRequestBattery: () -> Unit,
+    onOpenFullScreenSettings: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenAppInfoForRestricted: () -> Unit,
+    onTestRing: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color.White,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "24/7 Order Alert Setup",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF0A1F44)
+                )
+                Text(
+                    text = "Android requires your 1-tap approval below so new orders can ring aloud and wake your screen even when closed:",
+                    fontSize = 12.sp,
+                    color = Color(0xFF475569),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                )
+
+                PermissionStepCard(
+                    title = "1. Notifications & Camera",
+                    subtitle = "Needed for urgent order banners & adding product photos.",
+                    isGranted = hasNotifPerm && hasCameraPerm,
+                    actionLabel = "Allow Now",
+                    onAction = onRequestRuntimePerms
+                )
+
+                PermissionStepCard(
+                    title = "2. Run 24/7 in Background",
+                    subtitle = "Stops Android from sleeping the order listener when screen is off.",
+                    isGranted = isBatteryExempt,
+                    actionLabel = "Allow 24/7",
+                    onAction = onRequestBattery
+                )
+
+                if (Build.VERSION.SDK_INT >= 34) {
+                    PermissionStepCard(
+                        title = "3. Lockscreen Full-Screen Alerts",
+                        subtitle = "Wakes locked screen in full-screen Swiggy-style popup.",
+                        isGranted = hasFullScreenPerm,
+                        actionLabel = "Enable",
+                        onAction = onOpenFullScreenSettings
+                    )
+                }
+
+                // Special Android 13-15 Restricted Settings helper for Display over other apps
+                Surface(
+                    color = if (hasOverlayPerm) Color(0xFFF0FDF4) else Color(0xFFFAF5FF),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .border(
+                            1.dp,
+                            if (hasOverlayPerm) Color(0xFF86EFAC) else Color(0xFFD8B4FE),
+                            RoundedCornerShape(12.dp)
+                        )
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = if (hasOverlayPerm) {
+                                "4. Display Over Other Apps ✅ Enabled"
+                            } else {
+                                "4. Display Over Other Apps (Optional)"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasOverlayPerm) Color(0xFF166534) else Color(0xFF581C87)
+                        )
+                        Text(
+                            text = "Pops full-screen alert over other open apps. If Android blocks it with \"Restricted setting\": tap App Info › tap ⋮ (top right) › Allow restricted settings › then tap Open Toggle. Even without it, lockscreen alerts & top ringing banners still work!",
+                            fontSize = 11.sp,
+                            color = Color(0xFF475569),
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                        )
+                        if (!hasOverlayPerm) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onOpenAppInfoForRestricted,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF7C3AED)),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("App Info (⋮)", fontSize = 11.sp, color = Color(0xFF6D28D9), fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = onOpenOverlaySettings,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C3AED)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Open Toggle", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onTestRing,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Test Ring", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0A1F44)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Continue", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionStepCard(
+    title: String,
+    subtitle: String,
+    isGranted: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        color = if (isGranted) Color(0xFFF0FDF4) else Color(0xFFFFFBEB),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .border(
+                1.dp,
+                if (isGranted) Color(0xFF86EFAC) else Color(0xFFFCD34D),
+                RoundedCornerShape(12.dp)
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = if (isGranted) "$title ✅" else title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isGranted) Color(0xFF166534) else Color(0xFF92400E)
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    color = Color(0xFF475569),
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            if (!isGranted) {
+                Button(
+                    onClick = onAction,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(actionLabel, fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

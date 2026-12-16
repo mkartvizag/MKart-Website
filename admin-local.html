@@ -2210,6 +2210,40 @@
         <!-- TAB 4: SETTINGS, SUPABASE & PIN SECURITY  -->
         <!-- ========================================== -->
         <div id="tab-settings" class="admin-tab-section">
+            <!-- Native Android App Settings & Permissions Card (Shown ONLY inside Settings tab of MKart Admin APK) -->
+            <div id="nativeAndroidSettingsCard" class="settings-card" style="display: none; border-left: 5px solid #0a1f44; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                    <h3 style="margin: 0; color: #0a1f44;">
+                        <i class="fa-brands fa-android" style="color: #16a34a;"></i> Admin App 24/7 Alerts &amp; Permissions
+                    </h3>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="refreshNativeAndroidSettingsUi()">
+                        <i class="fa-solid fa-rotate"></i> Refresh
+                    </button>
+                </div>
+                <div id="nativeSyncStatusLine" style="font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 10px;">
+                    Checking background monitor status...
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+                    <button id="nativeMonitorToggleBtn" type="button" class="btn btn-primary btn-sm" onclick="toggleNativeMonitorEnabled()">
+                        24/7 Monitor: ON
+                    </button>
+                    <button id="nativeSoundToggleBtn" type="button" class="btn btn-outline btn-sm" onclick="toggleNativeRingMuted()">
+                        Ring Sound: ON
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" style="border-color: #2563eb; color: #1d4ed8;" onclick="if(window.MKartAdminNative) window.MKartAdminNative.triggerTestAlert()">
+                        <i class="fa-solid fa-bell"></i> Test Full-Screen Ring
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="if(window.MKartAdminNative) window.MKartAdminNative.syncNow()">
+                        <i class="fa-solid fa-bolt"></i> Sync Now
+                    </button>
+                </div>
+
+                <div style="font-size: 0.78rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 8px;">
+                    Android Permissions Checklist
+                </div>
+                <div id="nativePermissionsChecklist" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+
             <!-- Compact Cloud Database Status Card (Details Hidden) -->
             <div class="settings-card" style="padding: 14px 16px;">
                 <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
@@ -4623,6 +4657,9 @@
 
             if (tabKey === 'trending') {
                 refreshTrendingDropdowns(true);
+            }
+            if (tabKey === 'settings') {
+                refreshNativeAndroidSettingsUi();
             } else if (tabKey === 'orders') {
                 loadOrders(false);
             } else if (tabKey === 'app-control') {
@@ -6234,20 +6271,121 @@
             });
         }
 
+        function refreshNativeAndroidSettingsUi() {
+            const card = document.getElementById('nativeAndroidSettingsCard');
+            if (!card) return;
+            if (!isInsideNativeAdminApp() || !window.MKartAdminNative || typeof window.MKartAdminNative.getStatusJson !== 'function') {
+                card.style.display = 'none';
+                return;
+            }
+            card.style.display = 'block';
+            try {
+                const st = JSON.parse(window.MKartAdminNative.getStatusJson());
+                window._nativeAdminStatusCache = st;
+
+                const syncLine = document.getElementById('nativeSyncStatusLine');
+                if (syncLine) {
+                    const runState = !st.hasSession
+                        ? 'Sign in required'
+                        : (st.monitorEnabled && st.monitorRunning ? '24/7 Background Listener ACTIVE' : (st.monitorEnabled ? 'Starting listener...' : 'Monitor Paused'));
+                    syncLine.textContent = `${runState} • ${st.lastSyncMsg || 'Ready'}`;
+                    syncLine.style.color = (st.monitorEnabled && st.monitorRunning) ? '#15803d' : '#b45309';
+                }
+
+                const monBtn = document.getElementById('nativeMonitorToggleBtn');
+                if (monBtn) {
+                    monBtn.textContent = st.monitorEnabled ? '24/7 Monitor: ON (Tap to Pause)' : '24/7 Monitor: PAUSED (Tap to Enable)';
+                    monBtn.style.background = st.monitorEnabled ? '#16a34a' : '#dc2626';
+                    monBtn.style.borderColor = st.monitorEnabled ? '#16a34a' : '#dc2626';
+                }
+
+                const sndBtn = document.getElementById('nativeSoundToggleBtn');
+                if (sndBtn) {
+                    sndBtn.textContent = st.ringMuted ? 'Ring Sound: MUTED (Tap to Unmute)' : 'Ring Sound: ON';
+                    sndBtn.style.color = st.ringMuted ? '#b91c1c' : '#0f766e';
+                    sndBtn.style.borderColor = st.ringMuted ? '#fca5a5' : '#5eead4';
+                }
+
+                const listEl = document.getElementById('nativePermissionsChecklist');
+                if (!listEl) return;
+
+                const rows = [
+                    {
+                        ok: Boolean(st.hasNotifPerm && st.hasCameraPerm),
+                        title: '1. Notifications & Camera',
+                        desc: 'Required for urgent order ring banners & product photo uploads.',
+                        btnHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.MKartAdminNative.requestRuntimePermissions()">Allow Now</button>`
+                    },
+                    {
+                        ok: Boolean(st.isBatteryExempt),
+                        title: '2. Run 24/7 in Background',
+                        desc: 'Allows background order detection when phone is locked or closed.',
+                        btnHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.MKartAdminNative.requestBatteryOptimization()">Allow 24/7</button>`
+                    }
+                ];
+
+                if (Number(st.sdkInt || 0) >= 34) {
+                    rows.push({
+                        ok: Boolean(st.hasFullScreenPerm),
+                        title: '3. Full-Screen Lockscreen Alerts',
+                        desc: 'Wakes screen into full-screen Swiggy-style popup on new order.',
+                        btnHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.MKartAdminNative.openFullScreenIntentSettings()">Enable</button>`
+                    });
+                }
+
+                rows.push({
+                    ok: Boolean(st.hasOverlayPerm),
+                    title: '4. Display Over Other Apps (Optional)',
+                    desc: st.hasOverlayPerm
+                        ? 'Enabled! Alert pops over any open app.'
+                        : 'Optional popup over other apps. If Android says "Restricted setting": tap App Info › tap 3 dots (⋮) top-right › Allow restricted settings › then tap Open Toggle. Lockscreen & top ringing banners already work without it!',
+                    btnHtml: `<div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9;" onclick="window.MKartAdminNative.openAppInfoSettings()">App Info (⋮)</button>
+                        <button type="button" class="btn btn-primary btn-sm" style="background:#7c3aed; border-color:#7c3aed;" onclick="window.MKartAdminNative.openOverlaySettings()">Open Toggle</button>
+                    </div>`
+                });
+
+                listEl.innerHTML = rows.map(r => `
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:10px; border:1px solid ${r.ok ? '#86efac' : '#fcd34d'}; background:${r.ok ? '#f0fdf4' : '#fffbeb'};">
+                        <div style="flex:1; min-width:200px;">
+                            <div style="font-size:0.86rem; font-weight:800; color:${r.ok ? '#166534' : '#92400e'};">${r.title} ${r.ok ? '✅ Granted' : '⚠️ Needs Setup'}</div>
+                            <div style="font-size:0.75rem; color:#475569; margin-top:2px; line-height:1.4;">${r.desc}</div>
+                        </div>
+                        ${r.ok ? '' : r.btnHtml}
+                    </div>
+                `).join('');
+            } catch (_) {}
+        }
+
+        function toggleNativeMonitorEnabled() {
+            if (!window.MKartAdminNative || typeof window.MKartAdminNative.setMonitorEnabled !== 'function') return;
+            const cur = Boolean(window._nativeAdminStatusCache && window._nativeAdminStatusCache.monitorEnabled);
+            window.MKartAdminNative.setMonitorEnabled(!cur);
+        }
+
+        function toggleNativeRingMuted() {
+            if (!window.MKartAdminNative || typeof window.MKartAdminNative.setRingMuted !== 'function') return;
+            const cur = Boolean(window._nativeAdminStatusCache && window._nativeAdminStatusCache.ringMuted);
+            window.MKartAdminNative.setRingMuted(!cur);
+        }
+
         updateNewProdDiscount();
         updateBadgePreview('np');
         updateAdminAlertStatusUi();
         if (isInsideNativeAdminApp()) {
             const installBtn = document.getElementById('mobileInstallAppBtn');
             const apkBtn = document.getElementById('adminApkDownloadLink');
+            const alertHeaderBtn = document.getElementById('adminAlertStatusBtn');
             if (installBtn) installBtn.style.display = 'none';
             if (apkBtn) apkBtn.style.display = 'none';
+            if (alertHeaderBtn) alertHeaderBtn.style.display = 'none';
             try {
                 const existingRaw = localStorage.getItem('mkart_sb_session') || sessionStorage.getItem('mkart_sb_session') || '';
                 if (existingRaw && window.MKartAdminNative && typeof window.MKartAdminNative.syncSession === 'function') {
                     window.MKartAdminNative.syncSession(existingRaw);
                 }
             } catch (_) {}
+            refreshNativeAndroidSettingsUi();
         }
         checkPinAuth();
     </script>
