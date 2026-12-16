@@ -1,7 +1,7 @@
 /**
  * MKart Progressive Web App Service Worker
  */
-const CACHE_NAME = 'mkart-store-v11';
+const CACHE_NAME = 'mkart-store-v12';
 const SHELL_ASSETS = [
     './',
     './index.html',
@@ -76,8 +76,28 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
-    const target = (event.notification && event.notification.data && event.notification.data.target) || 'orders';
+    const data = (event.notification && event.notification.data) || {};
+    const target = data.target || 'orders';
     event.notification.close();
+
+    if (target === 'admin-orders') {
+        event.waitUntil(
+            self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+                for (const client of clientsList) {
+                    if (client.url && client.url.includes('admin-local.html') && 'focus' in client) {
+                        client.postMessage({ type: 'mkart:admin-open-orders', orderId: data.orderId || '' });
+                        return client.focus();
+                    }
+                }
+                if (self.clients.openWindow) {
+                    return self.clients.openWindow('./admin-local.html');
+                }
+                return null;
+            })
+        );
+        return;
+    }
+
     const targetUrl = `./?notifyTarget=${encodeURIComponent(target)}`;
 
     event.waitUntil(
