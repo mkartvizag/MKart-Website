@@ -8,7 +8,8 @@
         url: 'https://qryizrgkzamytqyebmuy.supabase.co',
         anonKey: 'sb_publishable_TYj0vqJF7UYuWS08CwONsQ_C17O8oxD',
         ordersTable: 'orders',
-        configTable: 'app_config'
+        configTable: 'app_config',
+        payuInitUrl: 'https://qryizrgkzamytqyebmuy.supabase.co/functions/v1/payu-init'
     };
 
     const STORAGE_KEYS = {
@@ -20,7 +21,8 @@
         seenPill: 'mkart_web_seen_pill_id_v1',
         orderStatusMap: 'mkart_web_order_status_map_v1',
         knownCoupons: 'mkart_web_known_coupons_v1',
-        trackPhone: 'mkart_web_track_phone_v1'
+        trackPhone: 'mkart_web_track_phone_v1',
+        payuDraft: 'mkart_web_payu_draft_v1'
     };
 
     const DEFAULT_STORE_CONFIG = {
@@ -63,7 +65,7 @@
             this.checkoutWasFromCart = false;
             this.checkoutStep = 1;
             this.deliveryType = 'HOME_DELIVERY';
-            this.paymentMethod = 'UPI_DIRECT';
+            this.paymentMethod = 'PAYU';
             this.upiPaymentCompleted = false;
             this.upiStartedAtMs = 0;
             this.upiTimerInterval = null;
@@ -94,6 +96,7 @@
             this.fetchRemoteConfig();
             this.startBackgroundLiveSync();
             this.handleInitialNotifyTarget();
+            this.handlePayuReturn();
         }
 
         handleInitialNotifyTarget() {
@@ -1009,7 +1012,8 @@
             }
             const pays = Array.isArray(offer.allowedPaymentMethods) ? offer.allowedPaymentMethods.filter(Boolean) : [];
             if (pays.length === 1) {
-                parts.push(pays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI) Only' : 'Pay at Store Only');
+                const isOnlineOnly = pays[0] === 'UPI_DIRECT' || pays[0] === 'PAYU';
+                parts.push(isOnlineOnly ? 'Paid Online (PayU) Only' : 'Pay at Store Only');
             }
             return parts.join(' • ');
         }
@@ -1070,8 +1074,12 @@
 
             const paymentMethod = options.paymentMethod || null;
             const allowedPays = Array.isArray(offer.allowedPaymentMethods) ? offer.allowedPaymentMethods.filter(Boolean) : [];
-            if (paymentMethod && allowedPays.length > 0 && !allowedPays.includes(paymentMethod)) {
-                const payLabel = allowedPays.map(p => p === 'UPI_DIRECT' ? 'Paid Online (UPI)' : 'Pay at Store Counter').join(' or ');
+            const paymentMatches = !paymentMethod
+                || allowedPays.length === 0
+                || allowedPays.includes(paymentMethod)
+                || (paymentMethod === 'PAYU' && allowedPays.includes('UPI_DIRECT'));
+            if (!paymentMatches) {
+                const payLabel = allowedPays.map(p => (p === 'UPI_DIRECT' || p === 'PAYU') ? 'Paid Online (PayU)' : 'Pay at Store Counter').join(' or ');
                 return {
                     isValid: false,
                     code: offer.code,
@@ -1089,7 +1097,7 @@
                 pendingNotes.push(allowedDels[0] === 'STORE_PICKUP' ? 'Collect at Store' : 'Home Delivery');
             }
             if (!paymentMethod && allowedPays.length > 0) {
-                pendingNotes.push(allowedPays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI)' : 'Pay at Store');
+                pendingNotes.push((allowedPays[0] === 'UPI_DIRECT' || allowedPays[0] === 'PAYU') ? 'Paid Online (PayU)' : 'Pay at Store');
             }
             const suffix = pendingNotes.length ? ` (${pendingNotes.join(' • ')} only)` : '';
             return {
@@ -1281,7 +1289,7 @@
             const firstAddr = this.addresses[0] || {};
             this.checkoutStep = 1;
             this.deliveryType = 'HOME_DELIVERY';
-            this.paymentMethod = 'UPI_DIRECT';
+            this.paymentMethod = 'PAYU';
             this.upiPaymentCompleted = false;
             this.upiStartedAtMs = 0;
             this.stopUpiTicker();
@@ -1291,6 +1299,7 @@
             this.formData = {
                 fullName: firstAddr.fullName || '',
                 phone: firstAddr.phone || '',
+                email: firstAddr.email || '',
                 addressLine: firstAddr.addressLine || '',
                 landmark: firstAddr.landmark || '',
                 area: firstAddr.area || '',
@@ -1350,6 +1359,7 @@
 
             let paymentStatus = 'Pending';
             if (this.paymentMethod === 'PAY_AT_STORE') paymentStatus = 'Pay at Store (Reserved)';
+            else if (this.paymentMethod === 'PAYU') paymentStatus = 'Payment Pending (PayU)';
             else if (this.paymentMethod === 'UPI_DIRECT') {
                 paymentStatus = this.deliveryType === 'STORE_PICKUP'
                     ? 'UPI Paid (Show Screenshot at Store)'
@@ -1389,7 +1399,10 @@
             if (!order) return false;
             const s = String(order.order_status || '').trim().toLowerCase();
             const p = String(order.payment_status || '').trim().toLowerCase();
-            return ['confirmed', 'ready for pickup', 'out for delivery', 'delivered'].includes(s) || p === 'paid / verified';
+            return ['confirmed', 'ready for pickup', 'out for delivery', 'delivered'].includes(s)
+                || p === 'paid / verified'
+                || p.startsWith('paid (payu)')
+                || p.includes('paid via payu');
         }
 
         async preSubmitPendingUpiOrder(summary) {
@@ -1830,6 +1843,10 @@
                                 <label for="mkPhone">10-Digit Mobile / WhatsApp Number *</label>
                                 <input id="mkPhone" type="tel" maxlength="10" value="${this.escapeHtml(this.formData.phone)}" placeholder="e.g. 9876543210">
                             </div>
+                            <div class="mk-field">
+                                <label for="mkEmail">Email Address (Optional, for PayU receipt)</label>
+                                <input id="mkEmail" type="email" value="${this.escapeHtml(this.formData.email || '')}" placeholder="name@example.com">
+                            </div>
 
                             ${this.deliveryType === 'STORE_PICKUP' ? `
                                 <div class="mk-store-pickup-box">
@@ -1879,7 +1896,7 @@
                     radio.addEventListener('change', (e) => {
                         this.syncFormDraft();
                         this.deliveryType = e.target.value;
-                        this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'UPI_DIRECT';
+                        this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
                         this.checkoutError = '';
                         this.renderCheckout();
                     });
@@ -1934,6 +1951,7 @@
                                 label: 'Home',
                                 fullName: this.formData.fullName.trim(),
                                 phone: this.formData.phone.trim(),
+                                email: (this.formData.email || '').trim(),
                                 addressLine: this.formData.addressLine.trim(),
                                 landmark: this.formData.landmark.trim(),
                                 area: this.formData.area.trim(),
@@ -1953,43 +1971,18 @@
 
             if (this.checkoutStep === 2) {
                 if (this.paymentMethod === 'CASH_ON_DELIVERY' || (this.paymentMethod === 'PAY_AT_STORE' && this.deliveryType === 'HOME_DELIVERY')) {
-                    this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'UPI_DIRECT';
-                }
-                const upiId = (this.storeConfig.merchant_upi_id || DEFAULT_STORE_CONFIG.merchant_upi_id || '').trim();
-                const merchantCode = (this.storeConfig.merchant_code || DEFAULT_STORE_CONFIG.merchant_code || '').trim();
-                const upiQuery = upiId
-                    ? `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('MKart')}${merchantCode ? `&mc=${encodeURIComponent(merchantCode)}` : ''}&tr=${encodeURIComponent(this.pendingOrderId)}&tn=${encodeURIComponent('MKart Order ' + this.pendingOrderId)}&am=${summary.finalPayable.toFixed(2)}&cu=INR`
-                    : '';
-                const upiUri = upiQuery ? `upi://pay?${upiQuery}` : '';
-                const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
-                const waHelpText = `Hi MKart, I need help with UPI payment for Order ${this.pendingOrderId} (Amount: ₹${Math.round(summary.finalPayable)}).`;
-                const paymentLaunched = Boolean(this.upiPaymentCompleted);
-                const deliveryGuide = this.deliveryType === 'STORE_PICKUP'
-                    ? 'Store Pickup: Complete UPI payment below, then show your payment screenshot at our Gajuwaka store counter to collect your order.'
-                    : 'Online Delivery: Complete UPI payment below. Our backend team will confirm your payment within 2 hours and place your order.';
-
-                let qrSvgHtml = '';
-                if (upiUri && typeof window.qrcode === 'function') {
-                    try {
-                        const qr = window.qrcode(0, 'M');
-                        qr.addData(upiUri);
-                        qr.make();
-                        qrSvgHtml = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-                    } catch (_) {
-                        qrSvgHtml = '';
-                    }
+                    this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
+                } else if (this.paymentMethod === 'UPI_DIRECT') {
+                    this.paymentMethod = 'PAYU';
                 }
 
                 const isHomeDelivery = this.deliveryType === 'HOME_DELIVERY';
                 const paymentOptions = [
-                    { id: 'UPI_DIRECT', title: 'Pay Online via UPI (Pay Now)', sub: 'GPay, PhonePe, Paytm or Any UPI App', disabled: false },
+                    { id: 'PAYU', title: 'Pay Online via PayU (UPI / Cards / NetBanking)', sub: 'Instant verification via GPay, PhonePe, Paytm, Cards & NetBanking', disabled: false },
                     { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: isHomeDelivery ? 'Switch fulfillment to Store Pickup to pay at counter' : 'Reserve now & pay during pickup', disabled: isHomeDelivery, badge: isHomeDelivery ? 'Pickup Only' : '' },
-                    { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay via UPI or Store Pickup', disabled: true, badge: 'Unavailable' }
+                    { id: 'CASH_ON_DELIVERY', title: 'Cash on Delivery', sub: 'Cash on Delivery is unavailable right now — pay online via PayU or Store Pickup', disabled: true, badge: 'Unavailable' }
                 ];
 
-                const timerState = this.getUpiTimerState();
-                const circumference = 289.0265;
-                const dashOffset = circumference * (1 - (timerState.totalRemain / 300));
                 const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
 
                 body.innerHTML = `
@@ -2055,12 +2048,14 @@
                             </label>
                         `).join('')}
 
-                        ${this.paymentMethod === 'UPI_DIRECT' ? `
-                            <a href="${this.escapeHtml(upiUri)}" class="mk-upi-pay-now-main" data-upi-launch="1" id="mkPayNowBtn">
-                                <i class="fa-solid fa-lock"></i> Pay Now &bull; ${this.formatPrice(summary.finalPayable)}
-                            </a>
+                        ${this.paymentMethod === 'PAYU' ? `
+                            <button type="button" class="mk-upi-pay-now-main" id="mkPayNowPayuBtn" ${this.isSubmitting ? 'disabled' : ''}>
+                                ${this.isSubmitting
+                                    ? '<i class="fa-solid fa-spinner fa-spin"></i> Opening PayU Checkout...'
+                                    : `<i class="fa-solid fa-lock"></i> Pay Now via PayU &bull; ${this.formatPrice(summary.finalPayable)}`}
+                            </button>
                             <div class="mk-upi-action-caption">
-                                <i class="fa-solid fa-shield-check" style="color: #16a34a;"></i> Opens your UPI app securely for ${this.formatPrice(summary.finalPayable)}
+                                <i class="fa-solid fa-shield-check" style="color: #16a34a;"></i> Redirects to 256-bit SSL PayU Checkout (UPI, Cards, NetBanking &amp; Wallets)
                             </div>
                         ` : `
                             <button type="button" class="mk-btn-primary mk-btn-green" id="mkConfirmOrderBtn" style="width: 100%; margin-top: 12px;" ${this.isSubmitting ? 'disabled' : ''}>
@@ -2077,35 +2072,14 @@
                 body.querySelectorAll('input[name="mkPaymentMethod"]').forEach(radio => {
                     radio.addEventListener('change', (e) => {
                         if (e.target.disabled || e.target.value === 'CASH_ON_DELIVERY') return;
-                        if (this._preSubmittedOrderId === this.pendingOrderId && e.target.value !== 'UPI_DIRECT') {
-                            this.pendingOrderId = this.generateOrderId();
-                            this._preSubmittedOrderId = '';
-                        }
                         this.paymentMethod = e.target.value;
-                        this.upiPaymentCompleted = false;
-                        this.upiStartedAtMs = 0;
+                        this.checkoutError = '';
                         this.closeUpiVerifyFullscreen();
                         this.renderCheckout();
                     });
                 });
 
-                body.querySelectorAll('[data-upi-launch]').forEach(link => {
-                    link.addEventListener('click', (e) => {
-                        const isDesktopViewport = window.innerWidth >= 769 && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-                        if (isDesktopViewport) {
-                            e.preventDefault();
-                        }
-                        this.upiPaymentCompleted = true;
-                        this.upiStartedAtMs = Date.now();
-                        this.openUpiVerifyFullscreen(summary, { upiUri, qrSvgHtml, upiId, waNum, waHelpText });
-                    });
-                });
-
-                if (paymentLaunched && this.paymentMethod === 'UPI_DIRECT') {
-                    this.openUpiVerifyFullscreen(summary, { upiUri, qrSvgHtml, upiId, waNum, waHelpText });
-                } else {
-                    this.closeUpiVerifyFullscreen();
-                }
+                this.closeUpiVerifyFullscreen();
 
                 body.querySelectorAll('[data-checkout-coupon-chip]').forEach(btn => {
                     btn.addEventListener('click', () => {
@@ -2115,7 +2089,7 @@
                             this.appliedCoupon = this.checkoutCouponCode;
                             localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
                         }
-                        this.upiPaymentCompleted = false;
+                        this.checkoutError = '';
                         this.renderCheckout();
                     });
                 });
@@ -2126,10 +2100,11 @@
                         this.appliedCoupon = this.checkoutCouponCode;
                         localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon);
                     }
-                    this.upiPaymentCompleted = false;
+                    this.checkoutError = '';
                     this.renderCheckout();
                 });
 
+                document.getElementById('mkPayNowPayuBtn')?.addEventListener('click', () => this.startPayuCheckout(summary));
                 document.getElementById('mkConfirmOrderBtn')?.addEventListener('click', () => this.submitOrder(summary));
                 return;
             }
@@ -2140,23 +2115,26 @@
             const waMsg = this.buildWhatsAppOrderMessage(placed);
             const waNum = String(this.storeConfig.whatsapp_number || '919966258855').replace(/\D/g, '');
             const isPickup = placed.delivery_type === 'STORE_PICKUP';
-            const isUpi = placed.payment_method === 'UPI_DIRECT';
+            const isOnline = placed.payment_method === 'PAYU' || placed.payment_method === 'UPI_DIRECT';
+            const isPayu = placed.payment_method === 'PAYU';
             const isVerified = this.isOrderAdminConfirmed(placed);
             const headlineTitle = isVerified ? 'Payment Successful!' : 'Thank You for Your Purchase!';
             const bannerTitle = isVerified
                 ? 'We are preparing your order!'
                 : (isPickup
-                    ? (isUpi ? 'Store Pickup Instructions' : 'Store Pickup Reserved')
-                    : 'Backend Confirmation Within 2 Hours');
+                    ? (isOnline ? 'Store Pickup Instructions' : 'Store Pickup Reserved')
+                    : (isPayu ? 'Order Received — Verifying Payment' : 'Backend Confirmation Within 2 Hours'));
             const bannerMessage = isVerified
                 ? (isPickup
                     ? 'Your payment is verified & your order is confirmed! We are packing your items at our Old Gajuwaka store counter.'
                     : 'Your payment is verified & your order is confirmed! We are preparing your order for dispatch.')
                 : (isPickup
-                    ? (isUpi
-                        ? 'We are verifying your payment (takes up to 2 hours max). Once verified we will process your order, or show your UPI payment screenshot at our Old Gajuwaka store counter.'
+                    ? (isOnline
+                        ? 'Your payment is being confirmed. Show your Order ID at our Old Gajuwaka store counter to collect your order.'
                         : 'Visit our Old Gajuwaka store counter, complete payment, and collect your order.')
-                    : 'We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order.');
+                    : (isPayu
+                        ? 'Your PayU payment is being finalized. Check live updates in Track My Order.'
+                        : 'We are verifying your payment. It takes up to 2 hours max — once verified, we will process and dispatch your order.'));
 
             body.innerHTML = `
                 ${stepperHtml}
@@ -2164,6 +2142,7 @@
                     <div class="mk-confirmed-circle"><i class="fa-solid fa-check"></i></div>
                     <h4 style="font-size: 1.2rem; color: ${isVerified ? '#15803d' : '#0f172a'}; margin: 0;">${headlineTitle}</h4>
                     <div class="mk-confirmed-id">Your Order ID is ${this.escapeHtml(placed.order_id)}</div>
+                    ${placed.utr_ref ? `<div style="font-size: 0.78rem; font-weight: 800; color: #15803d; margin-top: 2px;">PayU Ref: ${this.escapeHtml(placed.utr_ref)}</div>` : ''}
                     <div>
                         <span class="mk-cloud-sync-pill">
                             <i class="fa-solid ${isVerified ? 'fa-circle-check' : 'fa-cloud-arrow-up'}"></i>
@@ -2184,7 +2163,7 @@
 
                     <div class="mk-confirmed-actions">
                         <a href="https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener" class="mk-btn-primary mk-btn-green">
-                            <i class="fa-brands fa-whatsapp"></i> ${isUpi ? 'Share Payment Screenshot on WhatsApp' : 'Send Order Copy on WhatsApp'}
+                            <i class="fa-brands fa-whatsapp"></i> ${isOnline && !isPayu ? 'Share Payment Screenshot on WhatsApp' : 'Send Order Copy on WhatsApp'}
                         </a>
                         <button type="button" class="mk-btn-outline" id="mkGoTrackOrdersBtn">
                             <i class="fa-solid fa-truck-fast"></i> Track My Order
@@ -2203,6 +2182,7 @@
             const get = id => document.getElementById(id)?.value;
             if (get('mkFullName') !== undefined) this.formData.fullName = get('mkFullName');
             if (get('mkPhone') !== undefined) this.formData.phone = get('mkPhone');
+            if (get('mkEmail') !== undefined) this.formData.email = get('mkEmail');
             if (get('mkAddrLine') !== undefined) this.formData.addressLine = get('mkAddrLine');
             if (get('mkLandmark') !== undefined) this.formData.landmark = get('mkLandmark');
             if (get('mkArea') !== undefined) this.formData.area = get('mkArea');
@@ -2213,6 +2193,7 @@
         }
 
         async pushOrderToCloud(payload, couponCode = '') {
+            this.lastCloudOrderError = '';
             try {
                 // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
                 let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
@@ -2244,12 +2225,213 @@
                 if (res.ok || res.status === 409) {
                     return true;
                 }
-                console.warn('Supabase order insert returned HTTP', res.status);
+                const errJson = await res.json().catch(() => ({}));
+                this.lastCloudOrderError = errJson?.message || errJson?.hint || `Order service error (HTTP ${res.status})`;
+                console.warn('Supabase order insert returned HTTP', res.status, this.lastCloudOrderError);
                 return false;
             } catch (err) {
+                this.lastCloudOrderError = err?.message || 'Network error while saving order.';
                 console.warn('Cloud order sync error:', err);
                 return false;
             }
+        }
+
+        async startPayuCheckout(summary) {
+            if (this.isSubmitting) return;
+            this.isSubmitting = true;
+            this.checkoutError = '';
+            this.renderCheckout();
+
+            try {
+                const payload = this.buildCurrentOrderPayload();
+                payload.payment_method = 'PAYU';
+                payload.payment_status = 'Payment Pending (PayU)';
+
+                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '');
+                if (!cloudSynced) {
+                    throw new Error(this.lastCloudOrderError || 'Could not create order in cloud. Please try again.');
+                }
+
+                const cleanPhone = String(payload.phone || '').replace(/\D/g, '').slice(-10);
+                if (/^\d{10}$/.test(cleanPhone)) {
+                    this.trackPhoneQuery = cleanPhone;
+                    try { localStorage.setItem(STORAGE_KEYS.trackPhone, cleanPhone); } catch (_) {}
+                }
+
+                const draftOrder = {
+                    ...payload,
+                    created_at: new Date().toISOString(),
+                    _cloudSynced: true,
+                    _couponCode: summary?.couponCode || ''
+                };
+                this.localOrders = [draftOrder, ...this.localOrders.filter(o => o.order_id !== draftOrder.order_id)].slice(0, 20);
+                this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+
+                this.saveJson(STORAGE_KEYS.payuDraft, {
+                    orderId: payload.order_id,
+                    wasFromCart: Boolean(this.checkoutWasFromCart),
+                    items: this.checkoutItems,
+                    deliveryType: this.deliveryType,
+                    formData: { ...this.formData },
+                    couponCode: summary?.couponCode || ''
+                });
+
+                const initRes = await fetch(SUPABASE_CONFIG.payuInitUrl, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        order_id: payload.order_id,
+                        email: (this.formData.email || '').trim(),
+                        return_url: `${window.location.origin}${window.location.pathname}`
+                    })
+                });
+                const initData = await initRes.json().catch(() => ({}));
+                if (!initRes.ok || !initData?.actionUrl || !initData?.params) {
+                    throw new Error(initData?.error || `PayU initialization failed (HTTP ${initRes.status})`);
+                }
+
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = initData.actionUrl;
+                form.style.display = 'none';
+                Object.entries(initData.params).forEach(([k, v]) => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = k;
+                    input.value = v == null ? '' : String(v);
+                    form.appendChild(input);
+                });
+                document.body.appendChild(form);
+                form.submit();
+            } catch (err) {
+                this.isSubmitting = false;
+                this.checkoutError = err?.message || 'Unable to launch PayU checkout. Please try again.';
+                this.renderCheckout();
+            }
+        }
+
+        async handlePayuReturn() {
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                const payuStatus = (params.get('payu_status') || '').toLowerCase();
+                if (!payuStatus) return;
+
+                const orderId = params.get('order_id') || '';
+                const msg = params.get('msg') || '';
+                params.delete('payu_status');
+                params.delete('order_id');
+                params.delete('msg');
+                const cleanUrl = window.location.pathname + (params.toString() ? `?${params.toString()}` : '') + (window.location.hash || '');
+                window.history.replaceState({}, '', cleanUrl);
+
+                const draft = this.loadJson(STORAGE_KEYS.payuDraft, null);
+
+                if (payuStatus === 'success') {
+                    try { localStorage.removeItem(STORAGE_KEYS.payuDraft); } catch (_) {}
+
+                    let matchedOrder = this.localOrders.find(o => o && o.order_id === orderId) || null;
+                    const phoneToFetch = String(draft?.formData?.phone || matchedOrder?.phone || this.trackPhoneQuery || '').replace(/\D/g, '').slice(-10);
+                    if (/^\d{10}$/.test(phoneToFetch)) {
+                        await this.fetchCloudOrdersByPhone(phoneToFetch, false);
+                        matchedOrder = this.cloudOrders.find(o => o && o.order_id === orderId)
+                            || this.localOrders.find(o => o && o.order_id === orderId)
+                            || matchedOrder;
+                    }
+
+                    if (!matchedOrder && draft) {
+                        matchedOrder = {
+                            order_id: orderId || draft.orderId,
+                            customer_name: draft.formData?.fullName || 'Customer',
+                            phone: phoneToFetch,
+                            delivery_type: draft.deliveryType || 'HOME_DELIVERY',
+                            payment_method: 'PAYU',
+                            payment_status: 'Paid (PayU)',
+                            utr_ref: '',
+                            order_status: 'Order Placed',
+                            total_amount: (draft.items || []).reduce((acc, it) => acc + Number(it.sellingPrice || 0) * Number(it.quantity || 1), 0),
+                            address_text: draft.deliveryType === 'STORE_PICKUP' ? `Pickup at ${this.storeConfig.store_address}` : (draft.formData?.addressLine || ''),
+                            items_json: (draft.items || []).map(i => ({
+                                productId: i.productId,
+                                title: i.title,
+                                image: i.image,
+                                unitPrice: i.sellingPrice,
+                                quantity: i.quantity
+                            })),
+                            created_at: new Date().toISOString(),
+                            _cloudSynced: true
+                        };
+                    }
+
+                    if (matchedOrder) {
+                        if (!String(matchedOrder.payment_status || '').toLowerCase().startsWith('paid')) {
+                            matchedOrder.payment_status = 'Paid (PayU)';
+                        }
+                        matchedOrder._cloudSynced = true;
+                        this.localOrders = [matchedOrder, ...this.localOrders.filter(o => o.order_id !== matchedOrder.order_id)].slice(0, 20);
+                        this.saveJson(STORAGE_KEYS.orders, this.localOrders);
+
+                        if (draft?.wasFromCart) {
+                            this.cart = [];
+                            this.appliedCoupon = '';
+                            this.saveJson(STORAGE_KEYS.cart, this.cart);
+                            try { localStorage.removeItem(STORAGE_KEYS.coupon); } catch (_) {}
+                            this.updateBagBadges();
+                        }
+
+                        this.confirmedOrder = matchedOrder;
+                        this.checkoutItems = draft?.items || [];
+                        this.checkoutStep = 3;
+                        this.checkoutError = '';
+                        this.renderCheckout();
+                        const dlg = document.getElementById('mkCheckoutDialog');
+                        if (dlg && !dlg.open) {
+                            if (typeof dlg.showModal === 'function') dlg.showModal();
+                            else dlg.setAttribute('open', 'open');
+                        }
+                        this.showDynamicPill({
+                            tag: 'PAYMENT SUCCESSFUL',
+                            title: `Order #${matchedOrder.order_id} Paid via PayU`,
+                            subtitle: matchedOrder.utr_ref ? `Ref: ${matchedOrder.utr_ref}` : 'We are preparing your order!',
+                            tone: 'success',
+                            icon: 'fa-solid fa-circle-check',
+                            duration: 7000
+                        });
+                    }
+                    return;
+                }
+
+                // Failed / Cancelled PayU attempt -> restore checkout at Step 2 for instant retry
+                if (draft && Array.isArray(draft.items) && draft.items.length) {
+                    this.checkoutItems = draft.items;
+                    this.checkoutWasFromCart = Boolean(draft.wasFromCart);
+                    this.deliveryType = draft.deliveryType || 'HOME_DELIVERY';
+                    this.paymentMethod = 'PAYU';
+                    this.formData = { ...this.formData, ...(draft.formData || {}) };
+                    this.checkoutCouponCode = draft.couponCode || '';
+                    this.pendingOrderId = this.generateOrderId();
+                    this.confirmedOrder = null;
+                    this.checkoutStep = 2;
+                    this.checkoutError = msg || 'Payment was cancelled or declined. You can retry with PayU below.';
+                    this.renderCheckout();
+                    const dlg = document.getElementById('mkCheckoutDialog');
+                    if (dlg && !dlg.open) {
+                        if (typeof dlg.showModal === 'function') dlg.showModal();
+                        else dlg.setAttribute('open', 'open');
+                    }
+                }
+                this.showDynamicPill({
+                    tag: 'PAYMENT NOT COMPLETED',
+                    title: orderId ? `Payment Failed for #${orderId}` : 'Payment Cancelled',
+                    subtitle: msg || 'You can retry PayU checkout anytime.',
+                    tone: 'error',
+                    icon: 'fa-solid fa-circle-exclamation',
+                    duration: 7000
+                });
+            } catch (_) {}
         }
 
         async retryUnsyncedLocalOrders() {
@@ -2296,6 +2478,7 @@
 
             let paymentStatus = 'Pending';
             if (this.paymentMethod === 'PAY_AT_STORE') paymentStatus = 'Pay at Store (Reserved)';
+            else if (this.paymentMethod === 'PAYU') paymentStatus = 'Payment Pending (PayU)';
             else if (this.paymentMethod === 'UPI_DIRECT') {
                 paymentStatus = this.deliveryType === 'STORE_PICKUP'
                     ? 'UPI Paid (Show Screenshot at Store)'
@@ -2369,11 +2552,13 @@
             const itemsText = (order.items_json || []).map(it =>
                 `• ${it.title} x${it.quantity} = ₹${Math.round(Number(it.unitPrice || it.unit_price || 0) * Number(it.quantity || 1))}`
             ).join('\n');
-            const noteLine = order.payment_method === 'UPI_DIRECT'
-                ? (order.delivery_type === 'STORE_PICKUP'
-                    ? '\nNote: I will show my UPI payment screenshot at the store counter.'
-                    : '\nNote: Attaching my UPI payment screenshot for 2-hr backend confirmation.')
-                : '';
+            const noteLine = order.payment_method === 'PAYU'
+                ? (order.utr_ref ? `\nPayU Ref: ${order.utr_ref}` : '')
+                : (order.payment_method === 'UPI_DIRECT'
+                    ? (order.delivery_type === 'STORE_PICKUP'
+                        ? '\nNote: I will show my UPI payment screenshot at the store counter.'
+                        : '\nNote: Attaching my UPI payment screenshot for 2-hr backend confirmation.')
+                    : '');
             const delLabel = order.delivery_type === 'STORE_PICKUP' ? 'Store Pickup (15 Mins)' : 'Home Delivery';
             return `*NEW MKART WEBSITE ORDER*\nOrder ID: ${order.order_id}\nPayment: ${order.payment_method} (${order.payment_status})${noteLine}\n--------------------------------\n${itemsText}\n*Total Payable: ₹${Math.round(order.total_amount)}*\n--------------------------------\nDelivery: ${delLabel}\nCustomer: ${order.customer_name}\nPhone: ${order.phone}\nAddress: ${order.address_text}`;
         }

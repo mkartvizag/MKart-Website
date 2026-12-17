@@ -1608,7 +1608,7 @@
                             <div style="font-size:0.76rem; color:#334155; display:flex; flex-direction:column; gap:5px;">
                                 <div>&bull; Use code <strong>UPI30</strong> in Bag for extra ₹30 OFF on ₹349+</div>
                                 <div>&bull; 15-Minute Express Pickup available at Old Gajuwaka branch</div>
-                                <div>&bull; Instant HDFC SmartHub Vyapar UPI supported at checkout</div>
+                                <div>&bull; Instant PayU Online Payments (UPI, Cards &amp; NetBanking) supported at checkout</div>
                             </div>
                         </div>
 

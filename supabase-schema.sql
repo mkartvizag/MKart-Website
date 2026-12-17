@@ -412,7 +412,8 @@ BEGIN
             END IF;
 
             v_allowed_pays := COALESCE(v_coupon -> 'allowedPaymentMethods', '[]'::jsonb);
-            IF jsonb_typeof(v_allowed_pays) = 'array' AND jsonb_array_length(v_allowed_pays) > 0 AND NOT (v_allowed_pays ? v_pay_method) THEN
+            IF jsonb_typeof(v_allowed_pays) = 'array' AND jsonb_array_length(v_allowed_pays) > 0
+               AND NOT ((v_allowed_pays ? v_pay_method) OR (v_pay_method = 'PAYU' AND v_allowed_pays ? 'UPI_DIRECT')) THEN
                 RAISE EXCEPTION 'Coupon % is not valid for %', v_coupon_code, v_pay_method;
             END IF;
 
@@ -466,6 +467,7 @@ BEGIN
 
     v_pay_status := CASE
         WHEN v_pay_method = 'PAY_AT_STORE' THEN 'Pay at Store (Reserved)'
+        WHEN v_pay_method = 'PAYU' THEN 'Payment Pending (PayU)'
         WHEN v_delivery = 'STORE_PICKUP' THEN 'UPI Paid (Show Screenshot at Store)'
         ELSE 'UPI Paid (Verification Within 2 Hrs)'
     END;

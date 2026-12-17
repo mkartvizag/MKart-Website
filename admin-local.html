@@ -5431,6 +5431,8 @@
             ];
             const payStatuses = [
                 'Pending',
+                'Payment Pending (PayU)',
+                'Paid (PayU)',
                 'Cash on Delivery',
                 'Pay at Store (Reserved)',
                 'Paid via UPI (Pending Verification)',
@@ -5547,11 +5549,11 @@
                 } else if (
                     value === 'Confirmed' &&
                     current &&
-                    current.payment_method === 'UPI_DIRECT' &&
+                    (current.payment_method === 'UPI_DIRECT' || current.payment_method === 'PAYU') &&
                     !isPaymentFailedStatus(current.payment_status) &&
-                    current.payment_status !== 'Paid / Verified'
+                    !String(current.payment_status || '').toLowerCase().startsWith('paid')
                 ) {
-                    patchBody.payment_status = 'Paid / Verified';
+                    patchBody.payment_status = current.payment_method === 'PAYU' ? 'Paid (PayU)' : 'Paid / Verified';
                 }
             } else if (field === 'payment_status' && current && !isCancelledStatus(current.order_status)) {
                 if (value === 'Payment Not Received') {
@@ -5821,9 +5823,9 @@
             }
             const pays = Array.isArray(cp.allowedPaymentMethods) ? cp.allowedPaymentMethods : [];
             if (pays.length === 1) {
-                parts.push(pays[0] === 'UPI_DIRECT' ? 'Paid Online (UPI) Only' : 'Pay at Store Counter Only');
+                parts.push((pays[0] === 'UPI_DIRECT' || pays[0] === 'PAYU') ? 'Paid Online (PayU / UPI) Only' : 'Pay at Store Counter Only');
             } else {
-                parts.push('UPI Online + Pay at Store');
+                parts.push('PayU Online + Pay at Store');
             }
             return parts.join(' • ');
         }
@@ -5920,7 +5922,7 @@
                             </div>
                             <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; margin-bottom: 5px; cursor: pointer;">
                                 <input type="checkbox" ${pays.includes('UPI_DIRECT') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedPaymentMethods', 'UPI_DIRECT', this)">
-                                Paid Online (UPI Apps / QR)
+                                Paid Online (PayU / UPI)
                             </label>
                             <label style="display: flex; align-items: center; gap: 7px; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
                                 <input type="checkbox" ${pays.includes('PAY_AT_STORE') ? 'checked' : ''} onchange="toggleCouponConstraint(${idx}, 'allowedPaymentMethods', 'PAY_AT_STORE', this)">
