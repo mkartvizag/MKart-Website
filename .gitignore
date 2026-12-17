@@ -23,3 +23,6 @@ ios-app/DerivedData/
 ios-app/*.xcarchive
 ios-app/MKartStore.xcodeproj/xcuserdata/
 ios-app/MKartStore.xcodeproj/project.xcworkspace/xcuserdata/
+
+# Supabase local CLI temp files
+supabase/.temp/
