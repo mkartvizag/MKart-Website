@@ -4998,39 +4998,41 @@
             const items = Array.isArray(o.items_json) ? o.items_json : [];
             const cleanPhone = String(o.phone || '').replace(/\D/g, '').slice(-10);
             const delLabel = o.delivery_type === 'STORE_PICKUP' ? '🏪 15-Min Store Pickup' : '🚚 Home Delivery';
-            const tInfo = getIncomingOrderTimerInfo(o);
+            const isPaid = String(o.payment_status || '').toLowerCase().startsWith('paid');
+            const isPayPending = String(o.payment_status || '').toLowerCase().includes('pending');
+            const payBadgeBg = isPaid ? '#dcfce7' : (isPayPending ? '#fef3c7' : '#f1f5f9');
+            const payBadgeColor = isPaid ? '#15803d' : (isPayPending ? '#92400e' : '#334155');
 
             const queueSwitcherHtml = incomingOrderQueue.length > 1 ? `
-                <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 8px 14px;">
-                    <div style="font-size: 0.7rem; font-weight: 800; color: #92400e; text-transform: uppercase; margin-bottom: 6px;">
-                        ${incomingOrderQueue.length} Simultaneous Orders Waiting — Click to switch or confirm one by one:
+                <div style="background: #eff6ff; border-bottom: 1px solid #bfdbfe; padding: 8px 14px;">
+                    <div style="font-size: 0.7rem; font-weight: 800; color: #1e3a8a; text-transform: uppercase; margin-bottom: 6px;">
+                        ${incomingOrderQueue.length} New Order Notifications — Tap to preview:
                     </div>
                     <div style="display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;">
                         ${incomingOrderQueue.map((qo, idx) => {
-                            const qt = getIncomingOrderTimerInfo(qo);
                             const isSel = idx === 0;
-                            return `<button type="button" onclick="selectIncomingQueueIndex(${idx})" style="flex-shrink: 0; border: 1px solid ${isSel ? '#ea580c' : '#cbd5e1'}; background: ${isSel ? '#ea580c' : '#ffffff'}; color: ${isSel ? '#ffffff' : '#0f172a'}; border-radius: 8px; padding: 4px 10px; font-size: 0.75rem; font-weight: 800; cursor: pointer;">#${escapeHtml(String(qo.order_id || '').slice(-6))} • ₹${Number(qo.total_amount || 0).toLocaleString('en-IN')} • <span data-q-order-timer="${idx}">${qt.clockText}</span></button>`;
+                            return `<button type="button" onclick="selectIncomingQueueIndex(${idx})" style="flex-shrink: 0; border: 1px solid ${isSel ? '#2563eb' : '#cbd5e1'}; background: ${isSel ? '#2563eb' : '#ffffff'}; color: ${isSel ? '#ffffff' : '#0f172a'}; border-radius: 8px; padding: 4px 10px; font-size: 0.75rem; font-weight: 800; cursor: pointer;">#${escapeHtml(String(qo.order_id || '').slice(-6))} • ₹${Number(qo.total_amount || 0).toLocaleString('en-IN')}</button>`;
                         }).join('')}
                     </div>
                 </div>
             ` : '';
 
             card.innerHTML = `
-                <div class="incoming-order-banner">
+                <div class="incoming-order-banner" style="background: ${isPaid ? 'linear-gradient(135deg, #15803d 0%, #166534 100%)' : 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)'};">
                     <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
                         <div class="incoming-bell-circle">
-                            <i class="fa-solid fa-bell"></i>
+                            <i class="fa-solid ${isPaid ? 'fa-circle-check' : 'fa-bell'}"></i>
                         </div>
                         <div style="min-width: 0;">
                             <div id="incomingOrderHeadline" style="font-size: 1.08rem; font-weight: 800; letter-spacing: 0.2px;">
-                                ${isTest ? 'TEST NEW ORDER ALERT' : 'NEW ORDER RECEIVED!'}
+                                ${isTest ? 'TEST NEW ORDER NOTIFICATION' : 'NEW ORDER RECEIVED!'}
                             </div>
                             <div style="font-size: 0.78rem; opacity: 0.92; font-weight: 600;">
-                                #${escapeHtml(o.order_id)} ${incomingOrderQueue.length > 1 ? `• 1 of ${incomingOrderQueue.length} waiting` : '• Needs Confirmation'}
+                                #${escapeHtml(o.order_id)} ${incomingOrderQueue.length > 1 ? `• 1 of ${incomingOrderQueue.length} alerts` : `• ${escapeHtml(o.payment_status || 'Order Placed')}`}
                             </div>
                         </div>
                     </div>
-                    <button type="button" onclick="dismissIncomingOrderAlert()" style="background: rgba(255,255,255,0.18); border: none; color: #fff; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 1rem;" title="Close Alert">
+                    <button type="button" onclick="dismissIncomingOrderAlert()" style="background: rgba(255,255,255,0.18); border: none; color: #fff; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 1rem;" title="Dismiss Notification">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
@@ -5038,19 +5040,6 @@
                 ${queueSwitcherHtml}
 
                 <div class="incoming-order-body">
-                    <div id="incomingOrderTimerBox" style="background: ${tInfo.remainSec <= 60 ? '#fef2f2' : '#eff6ff'}; border: 1px solid ${tInfo.remainSec <= 60 ? '#fca5a5' : '#93c5fd'}; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                            <span id="incomingOrderTimerLabel" style="font-size: 0.72rem; font-weight: 800; color: #1e3a8a;">${tInfo.remainSec > 0 ? '⏱ CUSTOMER 5-MIN LIVE TIMER' : '⏱ 5-MIN CUSTOMER WINDOW EXPIRED'}</span>
-                            <strong id="incomingOrderTimerClock" style="font-size: 1.25rem; font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums;">${tInfo.clockText}</strong>
-                        </div>
-                        <div style="height: 6px; border-radius: 999px; background: rgba(15,23,42,0.12); overflow: hidden; margin-top: 6px;">
-                            <div id="incomingOrderTimerFill" style="height: 100%; width: ${tInfo.pct}%; background: #ea580c; transition: width 0.4s linear;"></div>
-                        </div>
-                        <div style="font-size: 0.72rem; color: #475569; margin-top: 4px;">
-                            Synced with customer screen • Tapping Accept &amp; Confirm stops their 5-min timer immediately.
-                        </div>
-                    </div>
-
                     <div class="incoming-amount-row">
                         <div>
                             <div style="font-size: 0.72rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Order Total</div>
@@ -5058,7 +5047,11 @@
                         </div>
                         <div style="text-align: right;">
                             <span class="photo-badge" style="background: #eff6ff; color: #1d4ed8; font-size: 0.78rem;">${delLabel}</span>
-                            <div style="font-size: 0.75rem; color: #475569; font-weight: 700; margin-top: 4px;">${escapeHtml(o.payment_method)} • ${escapeHtml(o.payment_status)}</div>
+                            <div style="margin-top: 5px;">
+                                <span class="photo-badge" style="background: ${payBadgeBg}; color: ${payBadgeColor}; font-size: 0.74rem; font-weight: 800;">
+                                    ${escapeHtml(o.payment_method)} • ${escapeHtml(o.payment_status)}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -5072,7 +5065,7 @@
                         </div>
                     </div>
 
-                    <div class="order-items-box" style="max-height: 150px; overflow-y: auto;">
+                    <div class="order-items-box" style="max-height: 160px; overflow-y: auto;">
                         ${items.length ? items.map(it => `
                             <div style="display: flex; justify-content: space-between; gap: 8px;">
                                 <span>• ${escapeHtml(it.title)} × <strong>${Number(it.quantity || 1)}</strong></span>
@@ -5083,24 +5076,20 @@
                 </div>
 
                 <div class="incoming-order-footer">
-                    <button type="button" class="incoming-accept-btn" onclick="acceptIncomingOrderAlert()">
-                        <i class="fa-solid fa-circle-check"></i> ${isTest ? 'Got It (Close Test Alert)' : 'Accept & Confirm Order'}
+                    <button type="button" class="incoming-accept-btn" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);" onclick="dismissIncomingOrderAlert(${isTest ? 'false' : 'true'})">
+                        <i class="fa-solid ${isTest ? 'fa-bell-slash' : 'fa-list-check'}"></i> ${isTest ? 'Dismiss Test Notification' : 'View in Orders'}
                     </button>
-                    <div class="incoming-secondary-row" style="grid-template-columns: repeat(3, 1fr);">
-                        <button type="button" class="btn btn-outline btn-sm" onclick="stopOrderRingLoop(); showToast('Ringtone silenced.');">
-                            <i class="fa-solid fa-volume-xmark"></i> Silence
+                    <div class="incoming-secondary-row" style="grid-template-columns: repeat(2, 1fr);">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="stopOrderRingLoop(); showToast('Notification sound silenced.');">
+                            <i class="fa-solid fa-volume-xmark"></i> Silence Sound
                         </button>
-                        <button type="button" class="btn btn-outline btn-sm" style="border-color: #fecaca; color: #b91c1c;" onclick="rejectIncomingOrderNotReceived()">
-                            <i class="fa-solid fa-ban"></i> Not Paid
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" onclick="dismissIncomingOrderAlert(true)">
-                            <i class="fa-solid fa-list-check"></i> Orders
+                        <button type="button" class="btn btn-outline btn-sm" onclick="dismissIncomingOrderAlert(false)">
+                            <i class="fa-solid fa-check"></i> Dismiss
                         </button>
                     </div>
                 </div>
             `;
             overlay.classList.add('is-open');
-            incomingOrderTimerInterval = setInterval(updateIncomingOverlayTimerDom, 1000);
         }
 
         function isInsideNativeAdminApp() {
@@ -5206,8 +5195,8 @@
                 customer_name: 'Demo Customer (Gajuwaka)',
                 phone: '9966258855',
                 delivery_type: 'STORE_PICKUP',
-                payment_method: 'UPI_DIRECT',
-                payment_status: 'UPI Paid (Show Screenshot at Store)',
+                payment_method: 'PAYU',
+                payment_status: 'Paid (PayU)',
                 total_amount: 899,
                 address_text: 'Pickup at MKart Old Gajuwaka',
                 items_json: [{ title: 'Mini Pocket Bluetooth Thermal Printer', unitPrice: 899, quantity: 1 }],
@@ -5233,6 +5222,17 @@
             } catch (_) {
                 return true;
             }
+        }
+
+        let adminPrevPayStatusMap = new Map();
+
+        function isOrderReadyForNotify(o) {
+            if (!o || !o.order_id) return false;
+            const p = String(o.payment_status || '').toLowerCase();
+            const m = String(o.payment_method || '').toUpperCase();
+            if (p.includes('declined') || p.includes('failed') || p.includes('not received')) return false;
+            if (m === 'PAYU' && p.includes('pending')) return false;
+            return true;
         }
 
         async function loadOrders(notify = false) {
@@ -5274,18 +5274,28 @@
                                 const brandNewOnBoot = ordersList.filter(o => {
                                     if (!o || !o.order_id || prevKnownSet.has(o.order_id)) return false;
                                     const st = String(o.order_status || 'Order Placed').toLowerCase();
-                                    return st === 'order placed' || st === 'placed';
+                                    return (st === 'order placed' || st === 'placed') && isOrderReadyForNotify(o);
                                 });
                                 if (brandNewOnBoot.length) {
                                     triggerIncomingOrdersAlert(brandNewOnBoot);
                                 }
                             }
                         } else if (prevKnownSet !== null) {
-                            const newlyArrived = ordersList.filter(o => o && o.order_id && !prevKnownSet.has(o.order_id));
+                            const newlyArrived = ordersList.filter(o => {
+                                if (!o || !o.order_id) return false;
+                                const prevPay = adminPrevPayStatusMap.get(o.order_id);
+                                const curPay = String(o.payment_status || '');
+                                const becamePaidPayu = prevPay !== undefined
+                                    && prevPay.toLowerCase().includes('pending')
+                                    && curPay.toLowerCase().startsWith('paid');
+                                const isFreshReady = !prevKnownSet.has(o.order_id) && isOrderReadyForNotify(o);
+                                return isFreshReady || becamePaidPayu;
+                            });
                             if (newlyArrived.length) {
                                 triggerIncomingOrdersAlert(newlyArrived);
                             }
                         }
+                        adminPrevPayStatusMap = new Map(ordersList.map(o => [o.order_id, String(o.payment_status || '')]));
                         saveKnownOrderIdsSet(ordersList);
                     }
 
