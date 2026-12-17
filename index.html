@@ -31,7 +31,7 @@
     <meta name="theme-color" content="#0f172a">
     <!-- Custom CSS -->
     <link rel="stylesheet" href="css/style.css">
-    <link rel="stylesheet" href="css/order-system.css?v=20261216b">
+    <link rel="stylesheet" href="css/order-system.css?v=20261217c">
     <link rel="stylesheet" href="css/mobile-app.css?v=20261216f">
     <!-- Local Business Structured Data (helps Google Search & Maps) -->
     <script type="application/ld+json">
@@ -192,13 +192,13 @@
                             </div>
 
                             <div class="app-editorial-cta-row">
-                                <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-btn-red">
-                                    <i class="fa-brands fa-android"></i>
+                                <button type="button" class="app-btn-red" disabled style="opacity:0.86;cursor:default;">
+                                    <i class="fa-brands fa-google-play"></i>
                                     <span class="app-cta-text">
-                                        <span class="app-cta-sub">Android v2.0.2</span>
-                                        <span class="app-cta-main">Get Android App</span>
+                                        <span class="app-cta-sub">Google Play Store</span>
+                                        <span class="app-cta-main">Coming Soon</span>
                                     </span>
-                                </a>
+                                </button>
 
                                 <button type="button" id="openIosInstallBtn" data-open-ios class="app-btn-white" aria-label="Download and Install iOS App">
                                     <i class="fa-brands fa-apple"></i>
@@ -208,16 +208,14 @@
                                     </span>
                                 </button>
 
-                                <div class="app-qr-mini-card" title="Scan with your phone camera to get the MKart App">
-                                    <div class="app-qr-svg" data-app-download-qr="https://www.mkartvizag.in/#download-app" role="img" aria-label="Scan QR to download MKart App"></div>
+                                <div class="app-qr-mini-card" title="Scan with your phone camera to view MKart App info">
+                                    <div class="app-qr-svg" data-app-download-qr="https://www.mkartvizag.in/#download-app" role="img" aria-label="Scan QR to view MKart App"></div>
                                     <span>Scan on Phone</span>
                                 </div>
                             </div>
 
                             <div class="app-editorial-meta">
-                                <button type="button" id="openAndroidHelpBtn" data-open-android-help class="app-apk-help-link">
-                                    <i class="fa-solid fa-shield-halved"></i> Android APK install guide (takes 15 sec)
-                                </button>
+                                <span class="app-meta-note"><i class="fa-brands fa-google-play text-red"></i> Official Play Store link coming soon</span>
                                 <span class="app-meta-dot">&bull;</span>
                                 <span class="app-meta-note"><i class="fa-solid fa-truck-fast text-red"></i> Express nationwide delivery</span>
                             </div>
@@ -753,14 +751,14 @@
                         <i class="fa-solid fa-download"></i>
                     </a>
                     <a href="https://github.com/mkartvizag/MKart-Website/releases" target="_blank" rel="noopener" class="ios-release-link">
-                        View All GitHub Releases (Android APK &amp; iOS IPA) <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        View iOS Releases on GitHub <i class="fa-solid fa-arrow-up-right-from-square"></i>
                     </a>
                 </div>
             </div>
         </div>
     </dialog>
 
-    <!-- Android APK Install Guide Modal -->
+    <!-- Android Play Store Coming Soon Modal -->
     <dialog id="androidInstallModal" class="ios-install-modal" closedby="any" aria-labelledby="androidModalTitle">
         <div class="ios-modal-card">
             <div class="ios-modal-header">
@@ -768,52 +766,17 @@
                     <img src="images/icon-192.png" alt="MKart Store Icon" class="ios-modal-icon">
                     <div>
                         <h3 id="androidModalTitle" class="ios-modal-title">MKart Android App</h3>
-                        <p class="ios-modal-subtitle">Release-Signed APK &bull; v2.0.2</p>
+                        <p class="ios-modal-subtitle">Google Play Store &bull; Coming Soon</p>
                     </div>
                 </div>
-                <button type="button" id="closeAndroidModalBtn" class="ios-modal-close" aria-label="Close Android install dialog">
+                <button type="button" id="closeAndroidModalBtn" class="ios-modal-close" aria-label="Close Android dialog">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
 
             <div class="ios-browser-status">
-                <i class="fa-brands fa-android" style="color: #d30000;"></i>
-                <span>Safe, release-signed official <strong>MKartStore.apk</strong> directly from <strong>mkartvizag.in</strong>.</span>
-            </div>
-
-            <div class="ios-install-section">
-                <div class="ios-section-label">
-                    <span class="ios-step-badge">3 QUICK STEPS</span>
-                    <span>Install on Any Android Phone</span>
-                </div>
-                <ol class="ios-steps-list">
-                    <li>
-                        <span class="ios-step-num">1</span>
-                        <div>
-                            <strong>Download the APK</strong>
-                            <p>Tap <strong>Get Android App</strong> below to download <code>MKartStore.apk</code>.</p>
-                        </div>
-                    </li>
-                    <li>
-                        <span class="ios-step-num">2</span>
-                        <div>
-                            <strong>Allow Browser Install (One-Time)</strong>
-                            <p>If Android prompts about unknown apps, tap <strong>Settings &rarr; Allow from this source.</strong></p>
-                        </div>
-                    </li>
-                    <li>
-                        <span class="ios-step-num">3</span>
-                        <div>
-                            <strong>Tap Install &amp; Open</strong>
-                            <p>Tap <strong>Install anyway</strong> if Play Protect asks, then open MKart Store.</p>
-                        </div>
-                    </li>
-                </ol>
-                <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="ios-ipa-download-btn" style="background: #d30000;">
-                    <i class="fa-brands fa-android"></i>
-                    <span>Download MKartStore.apk (v2.0.2)</span>
-                    <i class="fa-solid fa-download"></i>
-                </a>
+                <i class="fa-brands fa-google-play" style="color: #d30000;"></i>
+                <span>Our official Android app is under <strong>Google Play Store</strong> review. Direct Play Store link will be available here soon!</span>
             </div>
         </div>
     </dialog>
@@ -856,14 +819,14 @@
                     </div>
 
                     <div class="app-editorial-cta-row exp-anim exp-d5">
-                        <a href="downloads/MKartStore.apk" download="MKartStore.apk" class="app-btn-red app-btn-shine" data-os-cta="android">
-                            <i class="fa-brands fa-android"></i>
+                        <button type="button" class="app-btn-red" data-os-cta="android" disabled style="opacity:0.86;cursor:default;">
+                            <i class="fa-brands fa-google-play"></i>
                             <span class="app-cta-text">
-                                <span class="app-cta-sub">Android v2.0.2</span>
-                                <span class="app-cta-main">Get Android App</span>
+                                <span class="app-cta-sub">Google Play Store</span>
+                                <span class="app-cta-main">Coming Soon</span>
                             </span>
-                            <span class="os-rec-tag" aria-hidden="true">FOR YOU</span>
-                        </a>
+                            <span class="os-rec-tag" aria-hidden="true">PLAY STORE</span>
+                        </button>
 
                         <button type="button" data-open-ios class="app-btn-white" data-os-cta="ios" aria-label="Download and Install iOS App">
                             <i class="fa-brands fa-apple"></i>
@@ -874,16 +837,14 @@
                             <span class="os-rec-tag" aria-hidden="true">FOR YOU</span>
                         </button>
 
-                        <div class="app-qr-mini-card" title="Scan with your phone camera to get the MKart App">
-                            <div class="app-qr-svg" data-app-download-qr="https://www.mkartvizag.in/#download-app" role="img" aria-label="Scan QR to download MKart App"></div>
+                        <div class="app-qr-mini-card" title="Scan with your phone camera to view MKart App info">
+                            <div class="app-qr-svg" data-app-download-qr="https://www.mkartvizag.in/#download-app" role="img" aria-label="Scan QR to view MKart App"></div>
                             <span>Scan on Phone</span>
                         </div>
                     </div>
 
                     <div class="app-editorial-meta exp-anim exp-d6">
-                        <button type="button" data-open-android-help class="app-apk-help-link">
-                            <i class="fa-solid fa-shield-halved"></i> Android APK install guide (takes 15 sec)
-                        </button>
+                        <span class="app-meta-note"><i class="fa-brands fa-google-play text-red"></i> Official Play Store link coming soon</span>
                         <span class="app-meta-dot">&bull;</span>
                         <span class="app-meta-note"><i class="fa-solid fa-truck-fast text-red"></i> Express nationwide delivery</span>
                     </div>
@@ -973,10 +934,10 @@
     <!-- Custom JS -->
     <script src="js/main.js"></script>
     <script src="js/qrcode.min.js"></script>
-    <script src="js/order-system.js?v=20261217b"></script>
+    <script src="js/order-system.js?v=20261217c"></script>
     <script src="js/app-showcase.js"></script>
     <script src="js/trending-slider.js"></script>
     <script src="js/products.js"></script>
-    <script src="js/mobile-app.js?v=20261217b"></script>
+    <script src="js/mobile-app.js?v=20261217c"></script>
 </body>
 </html>

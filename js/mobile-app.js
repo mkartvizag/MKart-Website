@@ -702,11 +702,11 @@
                     <!-- Compact Get App Banner -->
                     <div class="mka-panel" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(125deg,#0F172A,#1E293B); color:#fff; border:none;">
                         <div>
-                            <div style="font-size:0.84rem; font-weight:800;">Install MKart Store App</div>
-                            <div style="font-size:0.7rem; opacity:0.8;">Android APK v2.0.4 &bull; iPhone Home Screen App</div>
+                            <div style="font-size:0.84rem; font-weight:800;">MKart Store App</div>
+                            <div style="font-size:0.7rem; opacity:0.8;">Google Play Store Coming Soon &bull; iPhone Home Screen App</div>
                         </div>
-                        <div style="display:flex; gap:6px;">
-                            <a href="downloads/MKartStore.apk" download="MKartStore.apk" style="background:#E60000; color:#fff; text-decoration:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">APK</a>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <span style="background:rgba(255,255,255,0.14); color:#e2e8f0; padding:6px 9px; border-radius:8px; font-size:0.68rem; font-weight:800;">Play Store Soon</span>
                             <button type="button" id="mkaOpenIosGuideBtn" style="background:#fff; color:#0F172A; border:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">iOS</button>
                         </div>
                     </div>
@@ -1201,16 +1201,17 @@
                             const stepIdx = ord.getStepProgressIndex(o.order_status, o.delivery_type);
                             const alertMeta = typeof ord.getOrderAlertMeta === 'function' ? ord.getOrderAlertMeta(o) : null;
                             const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
+                            const isDelivered = !isCancelled && stepIdx === 3;
                             const step3 = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
                             const steps = ['Placed', 'Confirmed', step3, 'Delivered'];
                             const helpMsg = alertMeta
                                 ? `Hi MKart, checking ${o.order_status} / payment (${o.payment_status}) for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`
                                 : `Hi MKart, checking update for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`;
                             return `
-                                <div class="mka-panel ${isCancelled ? 'is-cancelled-card' : ''}" style="display:flex; flex-direction:column; gap:8px; ${isCancelled ? 'border-color:#FECACA; background:#FFFAFA;' : ''}">
+                                <div class="mka-panel ${isCancelled ? 'is-cancelled-card' : (isDelivered ? 'is-delivered-card' : '')}" style="display:flex; flex-direction:column; gap:8px; ${isCancelled ? 'border-color:#FECACA; background:#FFFAFA;' : (isDelivered ? 'border-color:#BBF7D0; background:#F8FFFB;' : '')}">
                                     <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                                         <strong style="font-size:0.9rem; color:#0F172A;">#${this.esc(o.order_id)}</strong>
-                                        <span class="mk-status-pill ${o.order_status === 'Delivered' ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${this.esc(o.order_status || 'Order Placed')}</span>
+                                        <span class="mk-status-pill ${isDelivered ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${isDelivered ? '<i class="fa-solid fa-circle-check"></i> ' : ''}${this.esc(o.order_status || 'Order Placed')}</span>
                                     </div>
                                     ${alertMeta ? `
                                         <div class="mk-payment-alert-box">
@@ -1223,7 +1224,7 @@
                                     ` : `
                                         <div class="mk-track-progress">
                                             ${steps.map((lbl, idx) => `
-                                                <div class="mk-track-step ${idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
+                                                <div class="mk-track-step ${(isDelivered || idx < stepIdx) ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
                                                     <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
                                                     <span>${lbl}</span>
                                                 </div>

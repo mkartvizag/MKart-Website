@@ -2816,9 +2816,9 @@
         }
 
         getStepProgressIndex(status, deliveryType) {
-            const s = String(status || '').toLowerCase();
+            const s = String(status || '').trim().toLowerCase();
             if (s.includes('cancel') || s.includes('declined')) return -1;
-            if (s === 'delivered') return 3;
+            if (s.includes('delivered')) return 3;
             if (s === 'out for delivery' || s === 'ready for pickup') return 2;
             if (s === 'confirmed') return 1;
             return 0;
@@ -2905,6 +2905,7 @@
                     const stepIdx = this.getStepProgressIndex(o.order_status, o.delivery_type);
                     const alertMeta = this.getOrderAlertMeta(o);
                     const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
+                    const isDelivered = !isCancelled && stepIdx === 3;
                     const step3Label = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
                     const steps = ['Placed', 'Confirmed', step3Label, 'Delivered'];
                     const items = Array.isArray(o.items_json) ? o.items_json : [];
@@ -2915,14 +2916,14 @@
                         : `Hi MKart, checking update for Order #${o.order_id} (${o.customer_name}, ₹${Math.round(o.total_amount || 0)}).`;
 
                     return `
-                        <div class="mk-track-card ${isCancelled ? 'is-cancelled-card' : ''}">
+                        <div class="mk-track-card ${isCancelled ? 'is-cancelled-card' : (isDelivered ? 'is-delivered-card' : '')}">
                             <div class="mk-track-head">
                                 <div>
                                     <strong style="font-size: 0.94rem; color: #0f172a;">#${this.escapeHtml(o.order_id)}</strong>
                                     <div style="font-size: 0.72rem; color: #64748b;">${this.escapeHtml(dateStr)}</div>
                                 </div>
-                                <span class="mk-status-pill ${o.order_status === 'Delivered' ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">
-                                    ${this.escapeHtml(o.order_status || 'Order Placed')}
+                                <span class="mk-status-pill ${isDelivered ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">
+                                    ${isDelivered ? '<i class="fa-solid fa-circle-check"></i> ' : ''}${this.escapeHtml(o.order_status || 'Order Placed')}
                                 </span>
                             </div>
 
@@ -2937,7 +2938,7 @@
                             ` : `
                                 <div class="mk-track-progress">
                                     ${steps.map((lbl, idx) => {
-                                        const cls = idx < stepIdx ? 'is-done' : (idx === stepIdx ? 'is-current' : '');
+                                        const cls = (isDelivered || idx < stepIdx) ? 'is-done' : (idx === stepIdx ? 'is-current' : '');
                                         return `
                                             <div class="mk-track-step ${cls}">
                                                 <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
