@@ -19,9 +19,6 @@
         delivery_fee: 49,
         delivery_fee_ap: 99,
         delivery_fee_national: 199,
-        free_radius_km: 10,
-        store_lat: 17.7000,
-        store_lng: 83.2167,
         free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
         latest_version_code: 3,
         latest_version_name: '2.0.1',
@@ -94,9 +91,6 @@
         setVal('acDeliveryFee', c.delivery_fee !== undefined && c.delivery_fee !== null ? Number(c.delivery_fee) : 49);
         setVal('acDeliveryFeeAp', c.delivery_fee_ap !== undefined && c.delivery_fee_ap !== null ? Number(c.delivery_fee_ap) : 99);
         setVal('acDeliveryFeeNational', c.delivery_fee_national !== undefined && c.delivery_fee_national !== null ? Number(c.delivery_fee_national) : 199);
-        setVal('acFreeRadiusKm', c.free_radius_km !== undefined && c.free_radius_km !== null ? Number(c.free_radius_km) : 10);
-        setVal('acStoreLat', c.store_lat !== undefined && c.store_lat !== null ? Number(c.store_lat) : 17.7000);
-        setVal('acStoreLng', c.store_lng !== undefined && c.store_lng !== null ? Number(c.store_lng) : 83.2167);
         const pins = Array.isArray(c.free_delivery_pincodes) ? c.free_delivery_pincodes : DEFAULT_APP_CONFIG.free_delivery_pincodes;
         setVal('acFreeDeliveryPins', pins.join(', '));
         setVal('acUpiId', c.merchant_upi_id || '');
@@ -396,12 +390,6 @@
         currentAppConfig.delivery_fee_ap = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
         const rawFeeNat = Number(document.getElementById('acDeliveryFeeNational')?.value);
         currentAppConfig.delivery_fee_national = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
-        const rawRad = Number(document.getElementById('acFreeRadiusKm')?.value);
-        currentAppConfig.free_radius_km = Number.isFinite(rawRad) && rawRad > 0 ? rawRad : 10;
-        const rawLat = Number(document.getElementById('acStoreLat')?.value);
-        currentAppConfig.store_lat = Number.isFinite(rawLat) && rawLat !== 0 ? rawLat : 17.7000;
-        const rawLng = Number(document.getElementById('acStoreLng')?.value);
-        currentAppConfig.store_lng = Number.isFinite(rawLng) && rawLng !== 0 ? rawLng : 83.2167;
         const parsedPins = (document.getElementById('acFreeDeliveryPins')?.value || '').split(/[\s,;]+/).map(p => p.replace(/\D/g, '').slice(0, 6)).filter(p => /^\d{6}$/.test(p));
         currentAppConfig.free_delivery_pincodes = parsedPins.length ? Array.from(new Set(parsedPins)) : [...DEFAULT_APP_CONFIG.free_delivery_pincodes];
         currentAppConfig.merchant_upi_id = document.getElementById('acUpiId')?.value.trim() || '';

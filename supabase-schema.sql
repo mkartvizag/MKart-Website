@@ -372,12 +372,6 @@ DECLARE
     v_delivery_fee_cfg NUMERIC := 49;
     v_delivery_fee_ap_cfg NUMERIC := 99;
     v_delivery_fee_nat_cfg NUMERIC := 199;
-    v_store_lat DOUBLE PRECISION := 17.7000;
-    v_store_lng DOUBLE PRECISION := 83.2167;
-    v_free_radius_km DOUBLE PRECISION := 10.0;
-    v_gps_lat DOUBLE PRECISION := NULL;
-    v_gps_lng DOUBLE PRECISION := NULL;
-    v_dist_km DOUBLE PRECISION := NULL;
     v_addr_norm TEXT := '';
     v_pin_num INTEGER := 0;
     v_is_ap_pin BOOLEAN := FALSE;
@@ -427,31 +421,8 @@ BEGIN
         IF (v_cfg ? 'delivery_fee_national') AND COALESCE(v_cfg ->> 'delivery_fee_national', '') ~ '^\d+(\.\d+)?$' THEN
             v_delivery_fee_nat_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee_national')::NUMERIC);
         END IF;
-        IF (v_cfg ? 'store_lat') AND COALESCE(v_cfg ->> 'store_lat', '') ~ '^-?\d+(\.\d+)?$' THEN
-            v_store_lat := (v_cfg ->> 'store_lat')::DOUBLE PRECISION;
-        END IF;
-        IF (v_cfg ? 'store_lng') AND COALESCE(v_cfg ->> 'store_lng', '') ~ '^-?\d+(\.\d+)?$' THEN
-            v_store_lng := (v_cfg ->> 'store_lng')::DOUBLE PRECISION;
-        END IF;
-        IF (v_cfg ? 'free_radius_km') AND COALESCE(v_cfg ->> 'free_radius_km', '') ~ '^\d+(\.\d+)?$' THEN
-            v_free_radius_km := GREATEST(0.5, (v_cfg ->> 'free_radius_km')::DOUBLE PRECISION);
-        END IF;
         IF jsonb_typeof(v_cfg -> 'free_delivery_pincodes') = 'array' AND jsonb_array_length(v_cfg -> 'free_delivery_pincodes') > 0 THEN
             v_free_pins := v_cfg -> 'free_delivery_pincodes';
-        END IF;
-    END IF;
-
-    IF (p_order ? 'gps_lat') AND (p_order ? 'gps_lng')
-       AND COALESCE(p_order ->> 'gps_lat', '') ~ '^-?\d+(\.\d+)?$'
-       AND COALESCE(p_order ->> 'gps_lng', '') ~ '^-?\d+(\.\d+)?$' THEN
-        v_gps_lat := (p_order ->> 'gps_lat')::DOUBLE PRECISION;
-        v_gps_lng := (p_order ->> 'gps_lng')::DOUBLE PRECISION;
-        IF v_gps_lat BETWEEN -90 AND 90 AND v_gps_lng BETWEEN -180 AND 180 THEN
-            v_dist_km := 6371.0 * 2.0 * asin(sqrt(LEAST(1.0,
-                power(sin(radians((v_gps_lat - v_store_lat) / 2.0)), 2) +
-                cos(radians(v_store_lat)) * cos(radians(v_gps_lat)) *
-                power(sin(radians((v_gps_lng - v_store_lng) / 2.0)), 2)
-            )));
         END IF;
     END IF;
 
@@ -469,20 +440,12 @@ BEGIN
     IF v_delivery = 'HOME_DELIVERY' THEN
         IF v_has_out_ap_area OR (length(v_pincode) = 6 AND NOT v_is_ap_pin) THEN
             v_delivery_fee := v_delivery_fee_nat_cfg;
-        ELSIF v_has_ap_out_vizag OR (length(v_pincode) = 6 AND v_is_ap_pin AND left(v_pincode, 3) <> '530') OR (v_dist_km IS NOT NULL AND v_dist_km > 45.0) THEN
+        ELSIF v_has_ap_out_vizag OR (length(v_pincode) = 6 AND v_is_ap_pin AND left(v_pincode, 3) <> '530') THEN
             v_delivery_fee := v_delivery_fee_ap_cfg;
-        ELSIF v_dist_km IS NOT NULL THEN
-            IF v_dist_km > v_free_radius_km OR v_has_vizag_far THEN
-                v_delivery_fee := v_delivery_fee_cfg;
-            ELSE
-                v_delivery_fee := 0;
-            END IF;
+        ELSIF length(v_pincode) = 6 AND (v_free_pins ? v_pincode) AND NOT v_has_vizag_far AND v_has_local_area THEN
+            v_delivery_fee := 0;
         ELSE
-            IF length(v_pincode) = 6 AND (v_free_pins ? v_pincode) AND NOT v_has_vizag_far AND v_has_local_area THEN
-                v_delivery_fee := 0;
-            ELSE
-                v_delivery_fee := v_delivery_fee_cfg;
-            END IF;
+            v_delivery_fee := v_delivery_fee_cfg;
         END IF;
     END IF;
 
@@ -627,9 +590,6 @@ VALUES (
       "delivery_fee": 49,
       "delivery_fee_ap": 99,
       "delivery_fee_national": 199,
-      "free_radius_km": 10,
-      "store_lat": 17.7000,
-      "store_lng": 83.2167,
       "free_delivery_pincodes": ["530026", "530011", "530012", "530014", "530015", "530031", "530032", "530044", "530046"],
       "latest_version_code": 3,
       "latest_version_name": "2.0.1",

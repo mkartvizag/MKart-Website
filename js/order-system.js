@@ -35,9 +35,6 @@
         delivery_fee: 49,
         delivery_fee_ap: 99,
         delivery_fee_national: 199,
-        free_radius_km: 10,
-        store_lat: 17.7000,
-        store_lng: 83.2167,
         free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
         live_pill: {
             enabled: false,
@@ -81,8 +78,6 @@
             this.pendingOrderId = '';
             this.confirmedOrder = null;
             this.isSubmitting = false;
-            this.gpsState = { status: 'idle', lat: null, lng: null, distanceKm: null, error: '' };
-            this._gpsAutoPrompted = false;
             this._pinLookupCache = new Map();
 
             this.injectDomShell();
@@ -1125,12 +1120,6 @@
             const feeAp = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
             const rawFeeNat = Number(this.storeConfig?.delivery_fee_national);
             const feeNational = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
-            const rawRad = Number(this.storeConfig?.free_radius_km);
-            const freeRadiusKm = Number.isFinite(rawRad) && rawRad > 0 ? rawRad : 10;
-            const rawLat = Number(this.storeConfig?.store_lat);
-            const storeLat = Number.isFinite(rawLat) && rawLat !== 0 ? rawLat : 17.7000;
-            const rawLng = Number(this.storeConfig?.store_lng);
-            const storeLng = Number.isFinite(rawLng) && rawLng !== 0 ? rawLng : 83.2167;
             const rawPins = this.storeConfig?.free_delivery_pincodes;
             const pinList = Array.isArray(rawPins)
                 ? rawPins
@@ -1139,21 +1128,12 @@
                 .map(p => String(p || '').replace(/\D/g, '').slice(0, 6))
                 .filter(p => /^\d{6}$/.test(p));
             const freeSet = new Set(cleanPins.length ? cleanPins : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
-            return { fee, feeAp, feeNational, freeSet, freeRadiusKm, storeLat, storeLng };
+            return { fee, feeAp, feeNational, freeSet };
         }
 
         isApPincode(pin) {
             const n = Number(pin);
             return Number.isInteger(n) && n >= 515000 && n <= 535999;
-        }
-
-        haversineKm(lat1, lng1, lat2, lng2) {
-            const toRad = d => (d * Math.PI) / 180;
-            const dLat = toRad(lat2 - lat1);
-            const dLng = toRad(lng2 - lng1);
-            const a = Math.sin(dLat / 2) ** 2 +
-                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-            return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
         }
 
         evaluateAddressFreeZone(addressMeta = {}) {
@@ -1172,22 +1152,22 @@
 
             if (!text) return { status: 'incomplete', isLocal: false, reason: '' };
             if (outOfApRx.test(text)) {
-                return { status: 'out_ap', isLocal: false, reason: 'Outside Andhra Pradesh delivery zone.' };
+                return { status: 'out_ap', isLocal: false, reason: 'Entered area/city is outside Andhra Pradesh.' };
             }
             if (outsideVizagApRx.test(text)) {
-                return { status: 'ap_outside_vizag', isLocal: false, reason: 'Within Andhra Pradesh (outside Visakhapatnam).' };
+                return { status: 'ap_outside_vizag', isLocal: false, reason: 'Entered area/city is in Andhra Pradesh (outside Visakhapatnam).' };
             }
             if (vizagFarRx.test(text) || !localCityOk) {
-                return { status: 'vizag_far', isLocal: false, reason: 'Outside the 10 km Old Gajuwaka free zone.' };
+                return { status: 'vizag_far', isLocal: false, reason: 'Entered area/city is outside our free local PIN zone.' };
             }
             if (localAreaRx.test(text)) {
                 return { status: 'local', isLocal: true, reason: '' };
             }
-            return { status: 'unverified', isLocal: false, reason: 'Allow GPS location or enter your Gajuwaka-area locality to confirm free delivery.' };
+            return { status: 'unverified', isLocal: false, reason: 'Entered area does not match our free local PIN areas (Gajuwaka / Malkapuram / Kurmannapalem / Duvvada / Pedagantyada).' };
         }
 
         getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY', addressMeta = null) {
-            const { fee, feeAp, feeNational, freeSet, freeRadiusKm } = this.getDeliveryConfig();
+            const { fee, feeAp, feeNational, freeSet } = this.getDeliveryConfig();
             if (deliveryType === 'STORE_PICKUP') {
                 return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
             }
@@ -1197,8 +1177,6 @@
             const poInfo = hasPin ? this._pinLookupCache?.get(clean) : null;
             const poStateOutAp = Boolean(poInfo?.state && poInfo.state.toLowerCase() !== 'andhra pradesh');
             const isApPin = hasPin && this.isApPincode(clean);
-            const gpsGranted = Boolean(this.gpsState && this.gpsState.status === 'granted' && Number.isFinite(this.gpsState.distanceKm));
-            const dist = gpsGranted ? this.gpsState.distanceKm : null;
 
             // Tier 4: Outside Andhra Pradesh -> ₹199
             if ((addrCheck && addrCheck.status === 'out_ap') || (hasPin && !isApPin) || poStateOutAp) {
@@ -1216,7 +1194,7 @@
             }
 
             // Tier 3: Outside Visakhapatnam, within Andhra Pradesh -> ₹99
-            if ((addrCheck && addrCheck.status === 'ap_outside_vizag') || (hasPin && isApPin && !clean.startsWith('530')) || (gpsGranted && dist > 45)) {
+            if ((addrCheck && addrCheck.status === 'ap_outside_vizag') || (hasPin && isApPin && !clean.startsWith('530'))) {
                 return {
                     fee: feeAp,
                     configuredFee: fee,
@@ -1230,43 +1208,19 @@
                 };
             }
 
-            // Tier 1 / 2 inside Visakhapatnam: GPS <= 10km -> Free, > 10km -> ₹49
-            if (gpsGranted) {
-                if (dist > freeRadiusKm || (addrCheck && addrCheck.status === 'vizag_far')) {
-                    return {
-                        fee,
-                        configuredFee: fee,
-                        feeAp,
-                        feeNational,
-                        isFree: false,
-                        isLocalFree: false,
-                        validPin: hasPin,
-                        pincode: clean,
-                        reason: `Visakhapatnam delivery (${dist.toFixed(1)} km from Old Gajuwaka, > ${freeRadiusKm} km)`
-                    };
-                }
-                return {
-                    fee: 0,
-                    configuredFee: fee,
-                    feeAp,
-                    feeNational,
-                    isFree: true,
-                    isLocalFree: true,
-                    validPin: true,
-                    pincode: clean,
-                    reason: `GPS verified ${dist.toFixed(1)} km from Old Gajuwaka (≤ ${freeRadiusKm} km)`
-                };
-            }
-
             if (!hasPin) {
+                if (addrCheck && addrCheck.status === 'vizag_far') {
+                    return { fee, configuredFee: fee, feeAp, feeNational, isFree: false, isLocalFree: false, validPin: false, pincode: clean, reason: addrCheck.reason };
+                }
                 return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: false, validPin: false, pincode: clean, reason: '' };
             }
 
-            // Without GPS inside 530xxx: Free only if free-zone PIN + local Gajuwaka area
+            // Tier 1: Fixed free-zone PIN codes + matching local area
             if (freeSet.has(clean) && (!addrCheck || addrCheck.status === 'local')) {
                 return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: clean, reason: `Free local delivery (${clean})` };
             }
 
+            // Tier 2: Visakhapatnam outside free PINs (or PIN/area mismatch) -> ₹49
             return {
                 fee,
                 configuredFee: fee,
@@ -1496,7 +1450,6 @@
                 utrRef: ''
             };
             this.checkoutError = '';
-            this._gpsAutoPrompted = false;
 
             this.renderCheckout();
             const dlg = document.getElementById('mkCheckoutDialog');
@@ -1504,40 +1457,6 @@
                 if (typeof dlg.showModal === 'function') dlg.showModal();
                 else dlg.setAttribute('open', 'open');
             }
-            if (this.deliveryType === 'HOME_DELIVERY' && this.gpsState.status === 'idle') {
-                this._gpsAutoPrompted = true;
-                this.requestDeliveryLocation(true);
-            }
-        }
-
-        requestDeliveryLocation(silent = false) {
-            if (!('geolocation' in navigator)) {
-                this.gpsState = { status: 'denied', lat: null, lng: null, distanceKm: null, error: 'GPS not supported on this browser.' };
-                if (this.checkoutStep === 1) this.renderCheckout();
-                return;
-            }
-            this.gpsState = { ...this.gpsState, status: 'checking', error: '' };
-            if (this.checkoutStep === 1) this.renderCheckout();
-
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    const lat = pos.coords.latitude;
-                    const lng = pos.coords.longitude;
-                    const { storeLat, storeLng } = this.getDeliveryConfig();
-                    const distanceKm = this.haversineKm(storeLat, storeLng, lat, lng);
-                    this.gpsState = { status: 'granted', lat, lng, distanceKm, error: '' };
-                    if (this.checkoutStep === 1) this.renderCheckout();
-                },
-                (err) => {
-                    const msg = err?.code === 1
-                        ? 'Location permission denied. Delivery fee is verified from your typed area & PIN.'
-                        : 'Could not detect GPS location. Delivery fee is verified from your typed area & PIN.';
-                    this.gpsState = { status: 'denied', lat: null, lng: null, distanceKm: null, error: msg };
-                    if (!silent) this.showToast(msg);
-                    if (this.checkoutStep === 1) this.renderCheckout();
-                },
-                { enableHighAccuracy: true, timeout: 9000, maximumAge: 120000 }
-            );
         }
 
         async lookupIndiaPostArea(pin) {
@@ -1584,9 +1503,12 @@
         checkPincodeText(pincode, addressMeta = null) {
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
             const info = this.getDeliveryFeeInfo(clean, this.deliveryType || 'HOME_DELIVERY', addressMeta || this.formData);
-            const { fee, feeAp, feeNational, freeRadiusKm } = this.getDeliveryConfig();
+            const { fee, feeAp, feeNational } = this.getDeliveryConfig();
             if (!/^\d{6}$/.test(clean)) {
-                return { valid: false, fee: 0, text: `Enter 6-digit PIN (Free ≤${freeRadiusKm} km of 530026 • ₹${fee} Vizag • ₹${feeAp} AP • ₹${feeNational} Outside AP).` };
+                if (info.fee > 0) {
+                    return { valid: false, fee: info.fee, text: `🚚 ${info.reason} — ${this.formatPrice(info.fee)} delivery fee. Enter 6-digit PIN to confirm.` };
+                }
+                return { valid: false, fee: 0, text: `Enter 6-digit PIN (Free for local Gajuwaka PINs • ₹${fee} Vizag • ₹${feeAp} AP • ₹${feeNational} Outside AP).` };
             }
             const poInfo = this._pinLookupCache?.get(clean);
             const poHint = poInfo?.district ? ` [${poInfo.name}, ${poInfo.district}]` : '';
@@ -2065,22 +1987,7 @@
 
             if (this.checkoutStep === 1) {
                 const pinCheck = this.checkPincodeText(this.formData.pincode, this.formData);
-                const { fee, feeAp, feeNational, freeRadiusKm } = this.getDeliveryConfig();
-                const gps = this.gpsState || { status: 'idle' };
-                const gpsOk = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm <= freeRadiusKm;
-                const gpsFar = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm > freeRadiusKm;
-                const gpsBoxBg = gpsOk ? '#f0fdf4' : (gpsFar ? '#fff7ed' : '#eff6ff');
-                const gpsBoxBorder = gpsOk ? '#bbf7d0' : (gpsFar ? '#fed7aa' : '#bfdbfe');
-                const gpsBoxColor = gpsOk ? '#166534' : (gpsFar ? '#9a3412' : '#1e40af');
-                const gpsLabel = gps.status === 'checking'
-                    ? 'Detecting your live GPS location...'
-                    : (gpsOk
-                        ? `GPS Verified: ${gps.distanceKm.toFixed(1)} km from Old Gajuwaka (Within ${freeRadiusKm} km — FREE Delivery!)`
-                        : (gpsFar
-                            ? `GPS Location: ${gps.distanceKm.toFixed(1)} km from Old Gajuwaka (> ${freeRadiusKm} km — ₹${fee} delivery applies)`
-                            : (gps.status === 'denied'
-                                ? `Location permission blocked. Allow GPS to verify ${freeRadiusKm} km FREE delivery, or ₹${fee} applies outside Gajuwaka.`
-                                : `Allow Location Permission to unlock FREE delivery within ${freeRadiusKm} km of 530026.`)));
+                const { fee, feeAp, feeNational } = this.getDeliveryConfig();
 
                 body.innerHTML = `
                     ${stepperHtml}
@@ -2091,7 +1998,7 @@
                             <input type="radio" name="mkDeliveryType" value="HOME_DELIVERY" ${this.deliveryType === 'HOME_DELIVERY' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Home Delivery</span>
-                                <span class="mk-option-sub">Free ≤${freeRadiusKm} km &bull; ₹${fee} Vizag &bull; ₹${feeAp} AP &bull; ₹${feeNational} Outside AP</span>
+                                <span class="mk-option-sub">Free on local Gajuwaka PINs &bull; ₹${fee} Vizag &bull; ₹${feeAp} AP &bull; ₹${feeNational} Outside AP</span>
                             </div>
                         </label>
                         <label class="mk-option-card ${this.deliveryType === 'STORE_PICKUP' ? 'is-selected' : ''}">
@@ -2142,12 +2049,6 @@
                                     <div><strong>Pickup Location:</strong> ${this.escapeHtml(this.storeConfig.store_address)}</div>
                                 </div>
                             ` : `
-                                <div style="background:${gpsBoxBg};border:1px solid ${gpsBoxBorder};color:${gpsBoxColor};border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;font-weight:700;">
-                                    <span style="flex:1;min-width:180px;"><i class="fa-solid ${gps.status === 'checking' ? 'fa-spinner fa-spin' : 'fa-location-crosshairs'}"></i> ${this.escapeHtml(gpsLabel)}</span>
-                                    <button type="button" id="mkDetectGpsBtn" class="mk-btn-outline" style="padding:5px 10px;font-size:0.72rem;background:#fff;">
-                                        <i class="fa-solid fa-crosshairs"></i> ${gps.status === 'granted' ? 'Re-check GPS' : 'Allow Location'}
-                                    </button>
-                                </div>
                                 <div class="mk-field">
                                     <label for="mkAddrLine">House No. / Flat / Street *</label>
                                     <input id="mkAddrLine" type="text" value="${this.escapeHtml(this.formData.addressLine)}" placeholder="Door No, Building, Street">
@@ -2193,16 +2094,7 @@
                         this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
                         this.checkoutError = '';
                         this.renderCheckout();
-                        if (this.deliveryType === 'HOME_DELIVERY' && this.gpsState.status === 'idle' && !this._gpsAutoPrompted) {
-                            this._gpsAutoPrompted = true;
-                            this.requestDeliveryLocation(true);
-                        }
                     });
-                });
-
-                document.getElementById('mkDetectGpsBtn')?.addEventListener('click', () => {
-                    this.syncFormDraft();
-                    this.requestDeliveryLocation(false);
                 });
 
                 body.querySelectorAll('[data-pick-addr]').forEach(btn => {
@@ -2515,7 +2407,7 @@
             if (chk) this.formData.saveAddress = chk.checked;
         }
 
-        async pushOrderToCloud(payload, couponCode = '', pincode = '', gpsCoords = null) {
+        async pushOrderToCloud(payload, couponCode = '', pincode = '') {
             this.lastCloudOrderError = '';
             try {
                 const orderEnvelope = {
@@ -2523,10 +2415,6 @@
                     coupon_code: couponCode || '',
                     pincode: pincode || ''
                 };
-                if (gpsCoords && Number.isFinite(gpsCoords.lat) && Number.isFinite(gpsCoords.lng)) {
-                    orderEnvelope.gps_lat = gpsCoords.lat;
-                    orderEnvelope.gps_lng = gpsCoords.lng;
-                }
                 // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
                 let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
                     method: 'POST',
@@ -2575,10 +2463,7 @@
                 payload.payment_status = 'Payment Pending (PayU)';
 
                 const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
-                const gpsCoords = (this.gpsState?.status === 'granted' && Number.isFinite(this.gpsState.lat) && Number.isFinite(this.gpsState.lng))
-                    ? { lat: this.gpsState.lat, lng: this.gpsState.lng }
-                    : null;
-                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '', orderPin, gpsCoords);
+                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '', orderPin);
                 if (!cloudSynced) {
                     throw new Error(this.lastCloudOrderError || 'Could not create order in cloud. Please try again.');
                 }
@@ -2837,10 +2722,7 @@
             };
 
             const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
-            const gpsCoords = (this.gpsState?.status === 'granted' && Number.isFinite(this.gpsState.lat) && Number.isFinite(this.gpsState.lng))
-                ? { lat: this.gpsState.lat, lng: this.gpsState.lng }
-                : null;
-            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '', orderPin, gpsCoords);
+            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '', orderPin);
 
             const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
             if (/^\d{10}$/.test(cleanPhone)) {

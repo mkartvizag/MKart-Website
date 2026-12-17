@@ -199,7 +199,7 @@
                 ? ord.getDeliveryFeeInfo(clean, 'HOME_DELIVERY')
                 : { fee: clean === '530026' ? 0 : 49, isLocalFree: clean === '530026' };
             if (clean.length !== 6) {
-                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: `Enter a valid 6-digit PIN (Free ≤10 km • ₹${cfg.fee} Vizag • ₹${cfg.feeAp} AP • ₹${cfg.feeNational} India).` };
+                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: `Enter a valid 6-digit PIN (Free local PINs • ₹${cfg.fee} Vizag • ₹${cfg.feeAp} AP • ₹${cfg.feeNational} India).` };
             }
             if (info.isLocalFree) {
                 return { valid: true, isExpress: true, shortText: `Free Local Delivery (${clean}) • 15m Pickup / Same-Day`, detail: `Free Same-Day Local Delivery near Old Gajuwaka or 15-Min Store Pickup (${clean}).` };
@@ -1020,7 +1020,7 @@
                 ? (summary.deliveryFee > 0
                     ? `<div class="mk-summary-row"><span>Delivery (${this.esc(bagPin)})</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`
                     : `<div class="mk-summary-row is-green"><span>Delivery (${this.esc(bagPin)})</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row is-green"><span>Delivery</span><span>Free ≤10km • ₹${delCfg.fee} Vizag • ₹${delCfg.feeAp} AP • ₹${delCfg.feeNational} India</span></div>`;
+                : `<div class="mk-summary-row is-green"><span>Delivery</span><span>Free local PINs • ₹${delCfg.fee} Vizag • ₹${delCfg.feeAp} AP • ₹${delCfg.feeNational} India</span></div>`;
 
             vp.innerHTML = `
                 <div class="mka-stack" style="padding-bottom: 12px;">
