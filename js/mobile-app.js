@@ -194,24 +194,23 @@
         pincodeEstimate(pin) {
             const clean = String(pin || '').replace(/\D/g, '').slice(0, 6);
             const ord = this.getOrder();
-            const cfg = ord?.getDeliveryConfig ? ord.getDeliveryConfig() : { fee: 49, feeAp: 99, feeNational: 199 };
             const info = ord?.getDeliveryFeeInfo
                 ? ord.getDeliveryFeeInfo(clean, 'HOME_DELIVERY')
                 : { fee: clean === '530026' ? 0 : 49, isLocalFree: clean === '530026' };
             if (clean.length !== 6) {
-                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: `Enter a valid 6-digit PIN (Free local PINs • ₹${cfg.fee} Vizag • ₹${cfg.feeAp} AP • ₹${cfg.feeNational} India).` };
+                return { valid: false, isExpress: false, shortText: 'Enter 6-digit PIN', detail: 'Enter a valid 6-digit PIN code to check delivery charges.' };
             }
             if (info.isLocalFree) {
-                return { valid: true, isExpress: true, shortText: `Free Local Delivery (${clean}) • 15m Pickup / Same-Day`, detail: `Free Same-Day Local Delivery near Old Gajuwaka or 15-Min Store Pickup (${clean}).` };
+                return { valid: true, isExpress: true, shortText: `Free Delivery (${clean})`, detail: `Free delivery available to ${clean}. Free 15-Min Store Pickup also available.` };
             }
             if (clean.startsWith('530')) {
-                return { valid: true, isExpress: true, shortText: `Vizag Delivery (${clean}) • ₹${info.fee} Delivery Fee`, detail: `Delivering to ${clean} • ₹${info.fee} Visakhapatnam delivery charge applies.` };
+                return { valid: true, isExpress: true, shortText: `Delivery to ${clean} • ₹${info.fee}`, detail: `Delivering to ${clean} • ₹${info.fee} delivery charge applies.` };
             }
             const isAp = ord?.isApPincode ? ord.isApPincode(clean) : (Number(clean) >= 515000 && Number(clean) <= 535999);
             if (isAp) {
-                return { valid: true, isExpress: false, shortText: `AP Delivery (${clean}) • ₹${info.fee} Delivery Fee`, detail: `Andhra Pradesh courier to ${clean} • ₹${info.fee} delivery charge applies (1–3 days).` };
+                return { valid: true, isExpress: false, shortText: `Delivery to ${clean} • ₹${info.fee}`, detail: `Delivering to ${clean} • ₹${info.fee} delivery charge applies (1–3 days).` };
             }
-            return { valid: true, isExpress: false, shortText: `India Courier (${clean}) • ₹${info.fee} Delivery Fee`, detail: `Outside AP courier to ${clean} • ₹${info.fee} delivery charge applies (2–5 business days).` };
+            return { valid: true, isExpress: false, shortText: `Delivery to ${clean} • ₹${info.fee}`, detail: `Delivering to ${clean} • ₹${info.fee} delivery charge applies (2–5 business days).` };
         }
 
         handleViewportChange() {
@@ -1015,12 +1014,11 @@
             const bagPin = String(ord.addresses?.[0]?.pincode || this.selectedPincode || '').replace(/\D/g, '').slice(0, 6);
             const summary = ord.calculateSummary(cart, ord.appliedCoupon, /^\d{6}$/.test(bagPin) ? { deliveryType: 'HOME_DELIVERY', pincode: bagPin, addressMeta: ord.addresses?.[0] || null } : {});
             const activeCoupons = (ord.storeConfig?.coupons || []).filter(c => c && c.active !== false);
-            const delCfg = ord.getDeliveryConfig ? ord.getDeliveryConfig() : { fee: 49, feeAp: 99, feeNational: 199 };
             const bagDeliveryRow = /^\d{6}$/.test(bagPin)
                 ? (summary.deliveryFee > 0
-                    ? `<div class="mk-summary-row"><span>Delivery (${this.esc(bagPin)})</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`
-                    : `<div class="mk-summary-row is-green"><span>Delivery (${this.esc(bagPin)})</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row is-green"><span>Delivery</span><span>Free local PINs • ₹${delCfg.fee} Vizag • ₹${delCfg.feeAp} AP • ₹${delCfg.feeNational} India</span></div>`;
+                    ? `<div class="mk-summary-row"><span>Delivery</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`
+                    : `<div class="mk-summary-row is-green"><span>Delivery</span><span>FREE</span></div>`)
+                : `<div class="mk-summary-row"><span>Delivery</span><span style="color:#64748b;font-weight:700;">Calculated at checkout</span></div>`;
 
             vp.innerHTML = `
                 <div class="mka-stack" style="padding-bottom: 12px;">

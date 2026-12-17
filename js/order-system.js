@@ -1152,18 +1152,18 @@
 
             if (!text) return { status: 'incomplete', isLocal: false, reason: '' };
             if (outOfApRx.test(text)) {
-                return { status: 'out_ap', isLocal: false, reason: 'Entered area/city is outside Andhra Pradesh.' };
+                return { status: 'out_ap', isLocal: false, reason: 'Outside Andhra Pradesh' };
             }
             if (outsideVizagApRx.test(text)) {
-                return { status: 'ap_outside_vizag', isLocal: false, reason: 'Entered area/city is in Andhra Pradesh (outside Visakhapatnam).' };
+                return { status: 'ap_outside_vizag', isLocal: false, reason: 'Andhra Pradesh delivery' };
             }
             if (vizagFarRx.test(text) || !localCityOk) {
-                return { status: 'vizag_far', isLocal: false, reason: 'Entered area/city is outside our free local PIN zone.' };
+                return { status: 'vizag_far', isLocal: false, reason: 'Standard delivery' };
             }
             if (localAreaRx.test(text)) {
                 return { status: 'local', isLocal: true, reason: '' };
             }
-            return { status: 'unverified', isLocal: false, reason: 'Entered area does not match our free local PIN areas (Gajuwaka / Malkapuram / Kurmannapalem / Duvvada / Pedagantyada).' };
+            return { status: 'unverified', isLocal: false, reason: 'Standard delivery' };
         }
 
         getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY', addressMeta = null) {
@@ -1317,12 +1317,11 @@
             const savedPin = (this.addresses[0]?.pincode || localStorage.getItem('mkart_mob_pincode') || '').replace(/\D/g, '').slice(0, 6);
             const summary = this.calculateSummary(this.cart, this.appliedCoupon, /^\d{6}$/.test(savedPin) ? { deliveryType: 'HOME_DELIVERY', pincode: savedPin, addressMeta: this.addresses[0] || null } : {});
             const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
-            const delCfg = this.getDeliveryConfig();
             const deliveryRowHtml = /^\d{6}$/.test(savedPin)
                 ? (summary.deliveryFee > 0
-                    ? `<div class="mk-summary-row"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`
-                    : `<div class="mk-summary-row is-green"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>Free near 530026 • ₹${delCfg.fee} Vizag • ₹${delCfg.feeAp} AP • ₹${delCfg.feeNational} India</span></div>`;
+                    ? `<div class="mk-summary-row"><span>Delivery Charges</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`
+                    : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>FREE</span></div>`)
+                : `<div class="mk-summary-row"><span>Delivery Charges</span><span style="color:#64748b;font-weight:700;">Calculated at checkout</span></div>`;
 
             body.innerHTML = `
                 ${this.cart.map(item => `
@@ -1503,19 +1502,18 @@
         checkPincodeText(pincode, addressMeta = null) {
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
             const info = this.getDeliveryFeeInfo(clean, this.deliveryType || 'HOME_DELIVERY', addressMeta || this.formData);
-            const { fee, feeAp, feeNational } = this.getDeliveryConfig();
             if (!/^\d{6}$/.test(clean)) {
                 if (info.fee > 0) {
-                    return { valid: false, fee: info.fee, text: `🚚 ${info.reason} — ${this.formatPrice(info.fee)} delivery fee. Enter 6-digit PIN to confirm.` };
+                    return { valid: false, fee: info.fee, text: `Delivery fee: ${this.formatPrice(info.fee)} (enter 6-digit PIN to confirm).` };
                 }
-                return { valid: false, fee: 0, text: `Enter 6-digit PIN (Free for local Gajuwaka PINs • ₹${fee} Vizag • ₹${feeAp} AP • ₹${feeNational} Outside AP).` };
+                return { valid: false, fee: 0, text: `Enter your 6-digit PIN code to check delivery charges.` };
             }
             const poInfo = this._pinLookupCache?.get(clean);
-            const poHint = poInfo?.district ? ` [${poInfo.name}, ${poInfo.district}]` : '';
+            const poHint = poInfo?.district ? ` (${poInfo.name}, ${poInfo.district})` : '';
             if (info.isLocalFree) {
-                return { valid: true, fee: 0, text: `✅ Free Local Delivery (${info.reason || clean})${poHint}.` };
+                return { valid: true, fee: 0, text: `✅ Free Delivery available for ${clean}${poHint}.` };
             }
-            return { valid: true, fee: info.fee, text: `🚚 ${info.reason || `Delivery to ${clean}`}${poHint} — ${this.formatPrice(info.fee)} delivery fee added.` };
+            return { valid: true, fee: info.fee, text: `🚚 Delivery to ${clean}${poHint} — ${this.formatPrice(info.fee)} delivery fee.` };
         }
 
         stopUpiTicker() {
@@ -1987,7 +1985,6 @@
 
             if (this.checkoutStep === 1) {
                 const pinCheck = this.checkPincodeText(this.formData.pincode, this.formData);
-                const { fee, feeAp, feeNational } = this.getDeliveryConfig();
 
                 body.innerHTML = `
                     ${stepperHtml}
@@ -1998,14 +1995,14 @@
                             <input type="radio" name="mkDeliveryType" value="HOME_DELIVERY" ${this.deliveryType === 'HOME_DELIVERY' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Home Delivery</span>
-                                <span class="mk-option-sub">Free on local Gajuwaka PINs &bull; ₹${fee} Vizag &bull; ₹${feeAp} AP &bull; ₹${feeNational} Outside AP</span>
+                                <span class="mk-option-sub">Delivered to your doorstep</span>
                             </div>
                         </label>
                         <label class="mk-option-card ${this.deliveryType === 'STORE_PICKUP' ? 'is-selected' : ''}">
                             <input type="radio" name="mkDeliveryType" value="STORE_PICKUP" ${this.deliveryType === 'STORE_PICKUP' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Store Pickup (15 Mins)</span>
-                                <span class="mk-option-sub">Old Gajuwaka Main Road Shop &bull; Always FREE</span>
+                                <span class="mk-option-sub">Old Gajuwaka Store &bull; Always FREE</span>
                             </div>
                         </label>
                     </div>
@@ -2060,11 +2057,11 @@
                                 <div class="mk-form-row-2">
                                     <div class="mk-field">
                                         <label for="mkArea">Area / Colony *</label>
-                                        <input id="mkArea" type="text" value="${this.escapeHtml(this.formData.area)}" placeholder="e.g. Old Gajuwaka, MVP Colony">
+                                        <input id="mkArea" type="text" value="${this.escapeHtml(this.formData.area)}" placeholder="Enter area, colony or locality">
                                     </div>
                                     <div class="mk-field">
                                         <label for="mkCity">City *</label>
-                                        <input id="mkCity" type="text" value="${this.escapeHtml(this.formData.city)}" placeholder="e.g. Visakhapatnam">
+                                        <input id="mkCity" type="text" value="${this.escapeHtml(this.formData.city)}" placeholder="Enter city or town">
                                     </div>
                                 </div>
                                 <div class="mk-field">
@@ -2209,12 +2206,12 @@
                                 </div>
                             ` : (summary.deliveryFee > 0 ? `
                                 <div class="mk-summary-row">
-                                    <span>Delivery Charges (PIN ${this.escapeHtml(this.formData.pincode)})</span>
+                                    <span>Delivery Charges</span>
                                     <span>+${this.formatPrice(summary.deliveryFee)}</span>
                                 </div>
                             ` : `
                                 <div class="mk-summary-row is-green">
-                                    <span>Delivery Charges (Local Free Zone)</span>
+                                    <span>Delivery Charges</span>
                                     <span>FREE</span>
                                 </div>
                             `)}
