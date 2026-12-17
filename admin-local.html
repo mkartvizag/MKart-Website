@@ -2166,6 +2166,24 @@
                 </div>
             </div>
 
+            <!-- 2a. Delivery Zone & Fee Control -->
+            <div class="settings-card">
+                <h3><i class="fa-solid fa-truck-fast text-red"></i> Delivery Zone &amp; Fee (Store PIN 530026)</h3>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+                    PIN codes listed below receive <strong>FREE Delivery</strong>. Any other delivery PIN code is automatically charged the Delivery Fee below (Store Pickup is always FREE).
+                </p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Outside-Zone Delivery Fee (₹)</label>
+                        <input type="number" min="0" id="acDeliveryFee" class="form-control" placeholder="49">
+                    </div>
+                    <div class="form-group" style="grid-column: 1 / -1;">
+                        <label>Free Delivery Nearby PIN Codes (comma-separated 6-digit PINs)</label>
+                        <input type="text" id="acFreeDeliveryPins" class="form-control" placeholder="530026, 530011, 530012, 530014, 530015, 530031, 530032, 530044, 530046">
+                    </div>
+                </div>
+            </div>
+
             <!-- 2b. App Version & Update Control -->
             <div class="settings-card">
                 <h3><i class="fa-solid fa-mobile-screen-button text-red"></i> App Version &amp; Update Control (Account Tab)</h3>
@@ -5655,6 +5673,8 @@
             store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
             merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
             merchant_code: '8999',
+            delivery_fee: 49,
+            free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
             latest_version_code: 3,
             latest_version_name: '2.0.1',
             android_update_url: 'https://www.mkartvizag.in/downloads/MKartStore.apk',
@@ -5712,6 +5732,15 @@
             document.getElementById('acAddress').value = c.store_address || '';
             document.getElementById('acUpiId').value = c.merchant_upi_id || '';
             document.getElementById('acMerchantCode').value = c.merchant_code || '';
+            const feeEl = document.getElementById('acDeliveryFee');
+            if (feeEl) feeEl.value = (c.delivery_fee !== undefined && c.delivery_fee !== null) ? Number(c.delivery_fee) : 49;
+            const pinsEl = document.getElementById('acFreeDeliveryPins');
+            if (pinsEl) {
+                const pins = Array.isArray(c.free_delivery_pincodes)
+                    ? c.free_delivery_pincodes
+                    : DEFAULT_APP_CONFIG.free_delivery_pincodes;
+                pinsEl.value = pins.join(', ');
+            }
             document.getElementById('acLatestVersionName').value = c.latest_version_name || '2.0.1';
             document.getElementById('acLatestVersionCode').value = Number(c.latest_version_code || 3);
             document.getElementById('acAndroidUpdateUrl').value = c.android_update_url || 'https://www.mkartvizag.in/downloads/MKartStore.apk';
@@ -6308,6 +6337,14 @@
             currentAppConfig.store_address = document.getElementById('acAddress').value.trim();
             currentAppConfig.merchant_upi_id = document.getElementById('acUpiId').value.trim();
             currentAppConfig.merchant_code = document.getElementById('acMerchantCode').value.trim();
+            const rawFee = Number(document.getElementById('acDeliveryFee')?.value);
+            currentAppConfig.delivery_fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+            const rawPinsStr = document.getElementById('acFreeDeliveryPins')?.value || '';
+            const parsedPins = rawPinsStr
+                .split(/[\s,;]+/)
+                .map(p => p.replace(/\D/g, '').slice(0, 6))
+                .filter(p => /^\d{6}$/.test(p));
+            currentAppConfig.free_delivery_pincodes = parsedPins.length ? Array.from(new Set(parsedPins)) : [...DEFAULT_APP_CONFIG.free_delivery_pincodes];
             currentAppConfig.latest_version_name = document.getElementById('acLatestVersionName').value.trim() || '2.0.1';
             currentAppConfig.latest_version_code = parseInt(document.getElementById('acLatestVersionCode').value || '3', 10) || 3;
             currentAppConfig.android_update_url = document.getElementById('acAndroidUpdateUrl').value.trim() || 'https://www.mkartvizag.in/downloads/MKartStore.apk';

@@ -32,6 +32,8 @@
         store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
+        delivery_fee: 49,
+        free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
         live_pill: {
             enabled: false,
             id: '',
@@ -1108,6 +1110,40 @@
             };
         }
 
+        getDeliveryConfig() {
+            const rawFee = Number(this.storeConfig?.delivery_fee);
+            const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+            const rawPins = this.storeConfig?.free_delivery_pincodes;
+            const pinList = Array.isArray(rawPins)
+                ? rawPins
+                : (typeof rawPins === 'string' ? rawPins.split(/[\s,;]+/) : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
+            const cleanPins = pinList
+                .map(p => String(p || '').replace(/\D/g, '').slice(0, 6))
+                .filter(p => /^\d{6}$/.test(p));
+            const freeSet = new Set(cleanPins.length ? cleanPins : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
+            return { fee, freeSet };
+        }
+
+        getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY') {
+            const { fee, freeSet } = this.getDeliveryConfig();
+            if (deliveryType === 'STORE_PICKUP') {
+                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: '530026' };
+            }
+            const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
+            if (!/^\d{6}$/.test(clean)) {
+                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: false, validPin: false, pincode: clean };
+            }
+            const isLocalFree = freeSet.has(clean);
+            return {
+                fee: isLocalFree ? 0 : fee,
+                configuredFee: fee,
+                isFree: isLocalFree,
+                isLocalFree,
+                validPin: true,
+                pincode: clean
+            };
+        }
+
         calculateSummary(items, couponCode, options = {}) {
             const totalItems = items.reduce((acc, i) => acc + Number(i.quantity || 1), 0);
             const totalMrp = items.reduce((acc, i) => {
@@ -1120,7 +1156,11 @@
                 ? this.evaluateCoupon(couponCode, items, options)
                 : { isValid: false, code: '', discountAmount: 0, message: '' };
             const couponDiscount = couponEval.isValid ? couponEval.discountAmount : 0;
-            const finalPayable = Math.max(0, totalSelling - couponDiscount);
+            const deliveryInfo = options.deliveryType
+                ? this.getDeliveryFeeInfo(options.pincode, options.deliveryType)
+                : { fee: 0, configuredFee: this.getDeliveryConfig().fee, isFree: true, isLocalFree: false, validPin: false };
+            const deliveryFee = totalSelling > 0 ? deliveryInfo.fee : 0;
+            const finalPayable = Math.max(0, totalSelling - couponDiscount) + deliveryFee;
             return {
                 totalItems,
                 totalMrp,
@@ -1130,6 +1170,10 @@
                 couponDiscount,
                 couponMessage: couponEval.message,
                 couponValid: couponEval.isValid,
+                deliveryFee,
+                configuredDeliveryFee: deliveryInfo.configuredFee,
+                isDeliveryFree: deliveryFee === 0,
+                deliveryPinValid: deliveryInfo.validPin,
                 finalPayable
             };
         }
@@ -1180,8 +1224,14 @@
                 return;
             }
 
-            const summary = this.calculateSummary(this.cart, this.appliedCoupon);
+            const savedPin = (this.addresses[0]?.pincode || localStorage.getItem('mkart_mob_pincode') || '').replace(/\D/g, '').slice(0, 6);
+            const summary = this.calculateSummary(this.cart, this.appliedCoupon, /^\d{6}$/.test(savedPin) ? { deliveryType: 'HOME_DELIVERY', pincode: savedPin } : {});
             const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
+            const deliveryRowHtml = /^\d{6}$/.test(savedPin)
+                ? (summary.deliveryFee > 0
+                    ? `<div class="mk-summary-row"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`
+                    : `<div class="mk-summary-row is-green"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>FREE</span></div>`)
+                : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>Free near 530026 (${this.formatPrice(summary.configuredDeliveryFee)} other pins)</span></div>`;
 
             body.innerHTML = `
                 ${this.cart.map(item => `
@@ -1237,7 +1287,7 @@
                         <div class="mk-summary-row"><span>Total MRP</span><span>${this.formatPrice(summary.totalMrp)}</span></div>
                         <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.formatPrice(summary.totalDiscount)}</span></div>
                         ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.escapeHtml(summary.couponCode)})</span><span>-${this.formatPrice(summary.couponDiscount)}</span></div>` : ''}
-                        <div class="mk-summary-row is-green"><span>Delivery Charges</span><span>FREE</span></div>
+                        ${deliveryRowHtml}
                         <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.formatPrice(summary.finalPayable)}</span></div>
                     </div>
                 </div>
@@ -1319,14 +1369,18 @@
         }
 
         checkPincodeText(pincode) {
-            const clean = String(pincode || '').trim();
+            const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
+            const { fee, freeSet } = this.getDeliveryConfig();
             if (!/^\d{6}$/.test(clean)) {
-                return { valid: false, text: 'Enter a valid 6-digit Indian PIN code to check delivery ETA.' };
+                return { valid: false, fee: 0, text: `Enter a valid 6-digit PIN code (Free near 530026 • ${this.formatPrice(fee)} for other areas).` };
+            }
+            if (freeSet.has(clean)) {
+                return { valid: true, fee: 0, text: `✅ Free Local Delivery available for ${clean} (Same-Day / 15-Min Pickup near Old Gajuwaka).` };
             }
             if (clean.startsWith('530')) {
-                return { valid: true, text: `⚡ Same-Day Express Delivery or 15-Min Pickup available (${clean}).` };
+                return { valid: true, fee, text: `🚚 Vizag Delivery (${clean}) — ${this.formatPrice(fee)} delivery charge auto-added (outside 10 km free zone).` };
             }
-            return { valid: true, text: `🚚 Pan-India Courier Delivery to ${clean} — Dispatched within 24 hrs (2–4 days).` };
+            return { valid: true, fee, text: `🚚 Pan-India Courier to ${clean} — ${this.formatPrice(fee)} delivery charge auto-added (2–4 days).` };
         }
 
         stopUpiTicker() {
@@ -1371,7 +1425,8 @@
                 : (this.checkoutWasFromCart ? this.appliedCoupon : '');
             const summary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
                 deliveryType: this.deliveryType,
-                paymentMethod: this.paymentMethod
+                paymentMethod: this.paymentMethod,
+                pincode: this.formData.pincode
             });
 
             return {
@@ -1773,7 +1828,8 @@
                 : (this.checkoutWasFromCart ? this.appliedCoupon : '');
             const summary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
                 deliveryType: this.deliveryType,
-                paymentMethod: this.checkoutStep === 1 ? null : this.paymentMethod
+                paymentMethod: this.checkoutStep === 1 ? null : this.paymentMethod,
+                pincode: this.formData.pincode
             });
             const stepperHtml = `
                 <div class="mk-stepper">
@@ -1914,11 +1970,21 @@
                 document.getElementById('mkPincode')?.addEventListener('input', (e) => {
                     const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
                     e.target.value = digits;
+                    this.formData.pincode = digits;
                     const note = document.getElementById('mkPincodeNotice');
                     if (note) {
                         const res = this.checkPincodeText(digits);
                         note.textContent = res.text;
                         note.className = `mk-pincode-note ${res.valid ? '' : 'is-warn'}`;
+                    }
+                    const nextBtn = document.getElementById('mkContinuePaymentBtn');
+                    if (nextBtn) {
+                        const liveSummary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
+                            deliveryType: this.deliveryType,
+                            paymentMethod: null,
+                            pincode: digits
+                        });
+                        nextBtn.innerHTML = `Continue to Payment (${this.formatPrice(liveSummary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>`;
                     }
                 });
 
@@ -2003,6 +2069,22 @@
                                     <span>-${this.formatPrice(summary.couponDiscount)}</span>
                                 </div>
                             ` : ''}
+                            ${this.deliveryType === 'STORE_PICKUP' ? `
+                                <div class="mk-summary-row is-green">
+                                    <span>Delivery Charges (Store Pickup)</span>
+                                    <span>FREE</span>
+                                </div>
+                            ` : (summary.deliveryFee > 0 ? `
+                                <div class="mk-summary-row">
+                                    <span>Delivery Charges (PIN ${this.escapeHtml(this.formData.pincode)})</span>
+                                    <span>+${this.formatPrice(summary.deliveryFee)}</span>
+                                </div>
+                            ` : `
+                                <div class="mk-summary-row is-green">
+                                    <span>Delivery Charges (Local Free Zone)</span>
+                                    <span>FREE</span>
+                                </div>
+                            `)}
                             <div class="mk-summary-row is-total">
                                 <span>Total Payable</span>
                                 <span style="color: #d30000;">${this.formatPrice(summary.finalPayable)}</span>
@@ -2192,7 +2274,7 @@
             if (chk) this.formData.saveAddress = chk.checked;
         }
 
-        async pushOrderToCloud(payload, couponCode = '') {
+        async pushOrderToCloud(payload, couponCode = '', pincode = '') {
             this.lastCloudOrderError = '';
             try {
                 // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
@@ -2206,7 +2288,8 @@
                     body: JSON.stringify({
                         p_order: {
                             ...payload,
-                            coupon_code: couponCode || ''
+                            coupon_code: couponCode || '',
+                            pincode: pincode || ''
                         }
                     })
                 });
@@ -2247,7 +2330,8 @@
                 payload.payment_method = 'PAYU';
                 payload.payment_status = 'Payment Pending (PayU)';
 
-                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '');
+                const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
+                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '', orderPin);
                 if (!cloudSynced) {
                     throw new Error(this.lastCloudOrderError || 'Could not create order in cloud. Please try again.');
                 }
@@ -2505,7 +2589,8 @@
                 }))
             };
 
-            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '');
+            const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
+            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '', orderPin);
 
             const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
             if (/^\d{10}$/.test(cleanPhone)) {

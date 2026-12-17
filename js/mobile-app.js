@@ -193,13 +193,20 @@
 
         pincodeEstimate(pin) {
             const clean = String(pin || '').replace(/\D/g, '').slice(0, 6);
+            const ord = this.getOrder();
+            const info = ord?.getDeliveryFeeInfo
+                ? ord.getDeliveryFeeInfo(clean, 'HOME_DELIVERY')
+                : { fee: clean === '530026' ? 0 : 49, configuredFee: 49, isLocalFree: clean === '530026' };
             if (clean.length !== 6) {
-                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: 'Enter a valid 6-digit Indian PIN code to check delivery ETA.' };
+                return { valid: false, isExpress: false, shortText: `Enter 6-digit PIN (${clean || '530026'})`, detail: `Enter a valid 6-digit Indian PIN code (Free near 530026 • ₹${info.configuredFee} outside).` };
+            }
+            if (info.isLocalFree) {
+                return { valid: true, isExpress: true, shortText: `Free Local Delivery (${clean}) • 15m Pickup / Same-Day`, detail: `Free Same-Day Local Delivery near Old Gajuwaka or 15-Min Store Pickup (${clean}).` };
             }
             if (clean.startsWith('530')) {
-                return { valid: true, isExpress: true, shortText: `Vizag Express (${clean}) • 15m Pickup / Same-Day`, detail: `Same-Day Express Delivery in Visakhapatnam or 15-Min Pickup at Old Gajuwaka (${clean}).` };
+                return { valid: true, isExpress: true, shortText: `Vizag Delivery (${clean}) • ₹${info.fee} Delivery Fee`, detail: `Delivering to ${clean} • ₹${info.fee} delivery charge applies (outside 10 km free zone).` };
             }
-            return { valid: true, isExpress: false, shortText: `Delivering to ${clean} • 2-3 Day Courier`, detail: `Dispatched from Gajuwaka within 24 hrs • Est. delivery in 2–3 business days.` };
+            return { valid: true, isExpress: false, shortText: `Delivering to ${clean} • ₹${info.fee} Courier Fee`, detail: `Dispatched from Gajuwaka within 24 hrs • ₹${info.fee} delivery charge applies (2–3 business days).` };
         }
 
         handleViewportChange() {
@@ -1016,8 +1023,14 @@
                 return;
             }
 
-            const summary = ord.calculateSummary(cart, ord.appliedCoupon);
+            const bagPin = String(ord.addresses?.[0]?.pincode || this.selectedPincode || '').replace(/\D/g, '').slice(0, 6);
+            const summary = ord.calculateSummary(cart, ord.appliedCoupon, /^\d{6}$/.test(bagPin) ? { deliveryType: 'HOME_DELIVERY', pincode: bagPin } : {});
             const activeCoupons = (ord.storeConfig?.coupons || []).filter(c => c && c.active !== false);
+            const bagDeliveryRow = /^\d{6}$/.test(bagPin)
+                ? (summary.deliveryFee > 0
+                    ? `<div class="mk-summary-row"><span>Delivery (${this.esc(bagPin)})</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`
+                    : `<div class="mk-summary-row is-green"><span>Delivery (${this.esc(bagPin)})</span><span>FREE</span></div>`)
+                : `<div class="mk-summary-row is-green"><span>Delivery</span><span>Free near 530026 (₹${summary.configuredDeliveryFee} outside)</span></div>`;
 
             vp.innerHTML = `
                 <div class="mka-stack" style="padding-bottom: 12px;">
@@ -1080,7 +1093,7 @@
                             <div class="mk-summary-row"><span>Total MRP</span><span>${this.fmtPrice(summary.totalMrp)}</span></div>
                             <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.fmtPrice(summary.totalDiscount)}</span></div>
                             ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.esc(summary.couponCode)})</span><span>-${this.fmtPrice(summary.couponDiscount)}</span></div>` : ''}
-                            <div class="mk-summary-row is-green"><span>Delivery</span><span>FREE</span></div>
+                            ${bagDeliveryRow}
                             <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.fmtPrice(summary.finalPayable)}</span></div>
                         </div>
                         <button type="button" id="mkaProceedCheckoutBtn" class="mka-detail-btn-primary" style="width:100%; margin-top:12px; padding:12px;">

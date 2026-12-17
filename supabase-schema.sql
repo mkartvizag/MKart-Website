@@ -367,6 +367,10 @@ DECLARE
     v_pct_disc NUMERIC := 0;
     v_max_disc NUMERIC := 0;
     v_coupon_discount NUMERIC := 0;
+    v_pincode TEXT := '';
+    v_free_pins JSONB := '["530026","530011","530012","530014","530015","530031","530032","530044","530046"]'::jsonb;
+    v_delivery_fee_cfg NUMERIC := 49;
+    v_delivery_fee NUMERIC := 0;
     v_final_total NUMERIC;
     v_inserted public.orders%ROWTYPE;
 BEGIN
@@ -378,6 +382,7 @@ BEGIN
     v_address := trim(COALESCE(p_order ->> 'address_text', ''));
     v_items := COALESCE(p_order -> 'items_json', '[]'::jsonb);
     v_coupon_code := upper(trim(COALESCE(p_order ->> 'coupon_code', '')));
+    v_pincode := right(regexp_replace(COALESCE(NULLIF(trim(COALESCE(p_order ->> 'pincode', '')), ''), COALESCE(substring(v_address from '(\d{6})\s*$'), '')), '\D', '', 'g'), 6);
 
     IF v_order_id IS NULL OR length(v_name) = 0 OR length(v_phone) <> 10 OR length(v_address) = 0 THEN
         RAISE EXCEPTION 'Invalid customer or address details';
@@ -395,9 +400,25 @@ BEGIN
         RAISE EXCEPTION 'Order must contain at least one item';
     END IF;
 
+    SELECT config_json INTO v_cfg FROM public.app_config WHERE id = 'mobile_store_config' LIMIT 1;
+
+    IF v_cfg IS NOT NULL THEN
+        IF (v_cfg ? 'delivery_fee') AND COALESCE(v_cfg ->> 'delivery_fee', '') ~ '^\d+(\.\d+)?$' THEN
+            v_delivery_fee_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee')::NUMERIC);
+        END IF;
+        IF jsonb_typeof(v_cfg -> 'free_delivery_pincodes') = 'array' AND jsonb_array_length(v_cfg -> 'free_delivery_pincodes') > 0 THEN
+            v_free_pins := v_cfg -> 'free_delivery_pincodes';
+        END IF;
+    END IF;
+
+    IF v_delivery = 'HOME_DELIVERY' THEN
+        IF length(v_pincode) <> 6 OR NOT (v_free_pins ? v_pincode) THEN
+            v_delivery_fee := v_delivery_fee_cfg;
+        END IF;
+    END IF;
+
     IF v_coupon_code <> '' THEN
-        SELECT config_json INTO v_cfg FROM public.app_config WHERE id = 'mobile_store_config' LIMIT 1;
-        IF FOUND AND jsonb_typeof(v_cfg -> 'coupons') = 'array' THEN
+        IF v_cfg IS NOT NULL AND jsonb_typeof(v_cfg -> 'coupons') = 'array' THEN
             SELECT elem INTO v_coupon
             FROM jsonb_array_elements(v_cfg -> 'coupons') AS elem
             WHERE upper(COALESCE(elem ->> 'code', '')) = v_coupon_code
@@ -457,12 +478,14 @@ BEGIN
             v_coupon_discount := LEAST(v_coupon_discount, v_max_disc);
         END IF;
         v_coupon_discount := LEAST(v_coupon_discount, v_eligible_subtotal);
-        v_final_total := GREATEST(ROUND(v_server_subtotal - v_coupon_discount), 1);
+        v_final_total := GREATEST(ROUND(v_server_subtotal - v_coupon_discount), 1) + ROUND(v_delivery_fee);
     ELSIF v_coupon_code <> '' THEN
         RAISE EXCEPTION 'Coupon % is invalid or inactive', v_coupon_code;
+    ELSIF p_order ? 'pincode' THEN
+        v_final_total := GREATEST(ROUND(v_server_subtotal), 1) + ROUND(v_delivery_fee);
     ELSE
-        -- Backward-compatible guard for older v2.0.1 app builds without coupon_code field
-        v_final_total := GREATEST(ROUND(LEAST(v_server_subtotal, GREATEST(v_client_total, v_server_subtotal - GREATEST(200, v_server_subtotal * 0.25)))), 1);
+        -- Backward-compatible guard for older v2.0.1 app builds without coupon_code / pincode fields
+        v_final_total := GREATEST(ROUND(LEAST(v_server_subtotal, GREATEST(v_client_total, v_server_subtotal - GREATEST(200, v_server_subtotal * 0.25)))), 1) + ROUND(v_delivery_fee);
     END IF;
 
     v_pay_status := CASE
@@ -532,6 +555,8 @@ VALUES (
       "store_address": "Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026",
       "merchant_upi_id": "Vyapar.175694221031@hdfcbank",
       "merchant_code": "8999",
+      "delivery_fee": 49,
+      "free_delivery_pincodes": ["530026", "530011", "530012", "530014", "530015", "530031", "530032", "530044", "530046"],
       "latest_version_code": 3,
       "latest_version_name": "2.0.1",
       "android_update_url": "https://www.mkartvizag.in/downloads/MKartStore.apk",
