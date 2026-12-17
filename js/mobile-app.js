@@ -698,18 +698,6 @@
                             ${filtered.map(p => this.renderProductCard(p)).join('')}
                         </div>
                     `)}
-
-                    <!-- Compact Get App Banner -->
-                    <div class="mka-panel" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:linear-gradient(125deg,#0F172A,#1E293B); color:#fff; border:none;">
-                        <div>
-                            <div style="font-size:0.84rem; font-weight:800;">MKart Store App</div>
-                            <div style="font-size:0.7rem; opacity:0.8;">Google Play Store Coming Soon &bull; iPhone Home Screen App</div>
-                        </div>
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <span style="background:rgba(255,255,255,0.14); color:#e2e8f0; padding:6px 9px; border-radius:8px; font-size:0.68rem; font-weight:800;">Play Store Soon</span>
-                            <button type="button" id="mkaOpenIosGuideBtn" style="background:#fff; color:#0F172A; border:none; padding:7px 10px; border-radius:8px; font-size:0.72rem; font-weight:800;">iOS</button>
-                        </div>
-                    </div>
                 </div>
             `;
 
@@ -731,10 +719,6 @@
             document.getElementById('mkaResetHomeBtn')?.addEventListener('click', () => this.resetHomeFilters());
             document.getElementById('mkaEmptyResetBtn')?.addEventListener('click', () => this.resetHomeFilters());
             document.getElementById('mkaOpenSortFilterBtn')?.addEventListener('click', () => this.openFilterSheet());
-            document.getElementById('mkaOpenIosGuideBtn')?.addEventListener('click', () => {
-                const dlg = document.getElementById('iosInstallModal');
-                if (dlg && typeof dlg.showModal === 'function') dlg.showModal();
-            });
 
             vp.querySelectorAll('[data-mka-hero-cat]').forEach(card => {
                 card.addEventListener('click', () => {
