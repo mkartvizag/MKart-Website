@@ -153,7 +153,7 @@
         const err = document.getElementById('pinErrorMsg');
         if (err) err.textContent = '';
         const emailNote = document.getElementById('adminSignedInEmail');
-        if (emailNote && email) emailNote.textContent = `Signed in via Supabase Auth as ${email}.`;
+        if (emailNote && email) emailNote.textContent = `Signed in as ${email}.`;
         setConnStatus(true, email || 'Signed In');
     }
 

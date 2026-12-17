@@ -469,7 +469,7 @@
             const rows = await res.json().catch(() => []);
             const created = (rows && rows[0]) ? { ...payload, ...rows[0], discount_percent, offer_tag, meta_title: metaTitleVal, meta_description: metaDescVal, meta_keywords: metaKwVal } : { ...payload, discount_percent, offer_tag };
             state.products.unshift(created);
-            showToast('Product published to Supabase!');
+            showToast('New product published!');
         } else {
             const id = document.getElementById('epId').value;
             const p = state.products.find(x => x.id === id);

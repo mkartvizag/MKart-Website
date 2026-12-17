@@ -173,7 +173,7 @@
 
             const res = await fetch(endpoint, { headers: getHeaders() });
             if (!res.ok) {
-                ordersErrorMsg = `Could not load orders (HTTP ${res.status}). Check admin auth / RLS.`;
+                ordersErrorMsg = `Could not load orders (HTTP ${res.status}). Check admin login permissions.`;
                 renderOrders();
                 if (notify) showToast(`Orders sync failed (HTTP ${res.status})`);
                 return;
@@ -314,7 +314,7 @@
 
         if (ordersWhitelistMissing) {
             const email = escapeHtml(getSbSession()?.email || 'admin');
-            container.innerHTML = `<div class="settings-card" style="border-color:#fcd34d;background:#fffbeb;color:#92400e;"><strong>Admin Whitelist Needed:</strong> Add <code>${email}</code> to <code>public.admin_users</code> in Supabase. <button type="button" class="btn btn-outline btn-sm" onclick="copyAppControlSql()" style="margin-left:8px;">Copy SQL</button></div>`;
+            container.innerHTML = `<div class="settings-card" style="border-color:#fcd34d;background:#fffbeb;color:#92400e;"><strong>Admin Access Needed:</strong> Account <code>${email}</code> is not authorized for store management.</div>`;
             return;
         }
         if (ordersErrorMsg) {
