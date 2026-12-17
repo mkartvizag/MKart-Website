@@ -33,6 +33,8 @@
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
         delivery_fee: 49,
+        delivery_fee_ap: 99,
+        delivery_fee_national: 199,
         free_radius_km: 10,
         store_lat: 17.7000,
         store_lng: 83.2167,
@@ -1119,6 +1121,10 @@
         getDeliveryConfig() {
             const rawFee = Number(this.storeConfig?.delivery_fee);
             const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+            const rawFeeAp = Number(this.storeConfig?.delivery_fee_ap);
+            const feeAp = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
+            const rawFeeNat = Number(this.storeConfig?.delivery_fee_national);
+            const feeNational = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
             const rawRad = Number(this.storeConfig?.free_radius_km);
             const freeRadiusKm = Number.isFinite(rawRad) && rawRad > 0 ? rawRad : 10;
             const rawLat = Number(this.storeConfig?.store_lat);
@@ -1133,7 +1139,12 @@
                 .map(p => String(p || '').replace(/\D/g, '').slice(0, 6))
                 .filter(p => /^\d{6}$/.test(p));
             const freeSet = new Set(cleanPins.length ? cleanPins : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
-            return { fee, freeSet, freeRadiusKm, storeLat, storeLng };
+            return { fee, feeAp, feeNational, freeSet, freeRadiusKm, storeLat, storeLng };
+        }
+
+        isApPincode(pin) {
+            const n = Number(pin);
+            return Number.isInteger(n) && n >= 515000 && n <= 535999;
         }
 
         haversineKm(lat1, lng1, lat2, lng2) {
@@ -1153,13 +1164,21 @@
                 .trim();
             const cityText = String(addressMeta.city || '').toLowerCase().trim();
 
-            const distantRx = /\b(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|anakapalle|anakapalli|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|sabbavaram|atchutapuram|parawada|kothavalasa|vizianagaram|srikakulam|kakinada|rajahmundry|vijayawada|guntur|hyderabad|tirupati|nellore|kurnool|ongole|eluru|bhimavaram|narsipatnam|tuni|yelamanchili|chintapalli|araku|bangalore|bengaluru|chennai|mumbai|delhi|pune|kolkata|secunderabad)\b/i;
+            const outOfApRx = /\b(hyderabad|secunderabad|telangana|warangal|karimnagar|nizamabad|khammam|mahabubnagar|nalgonda|rangareddy|bangalore|bengaluru|karnataka|mysore|mangalore|chennai|tamil nadu|coimbatore|madurai|mumbai|pune|maharashtra|nagpur|delhi|new delhi|noida|gurgaon|gurugram|kolkata|west bengal|odisha|orissa|bhubaneswar|cuttack|berhampur|kerala|kochi|gujarat|ahmedabad|jaipur|rajasthan|lucknow|patna|bhopal|indore|chandigarh|goa|puducherry|pondicherry)\b/i;
+            const outsideVizagApRx = /\b(anakapalle|anakapalli|narsipatnam|tuni|yelamanchili|chintapalli|araku|paderu|sabbavaram|atchutapuram|kothavalasa|vizianagaram|bobbili|parvathipuram|salur|srikakulam|palasa|amadalavalasa|rajam|kakinada|rajahmundry|rajamahendravaram|amalapuram|peddapuram|vijayawada|guntur|tenali|mangalagiri|machilipatnam|gudivada|nuzvid|eluru|bhimavaram|tadepalligudem|tanuku|palakollu|ongole|chirala|nellore|kavali|gudur|tirupati|chittoor|madanapalle|srikalahasti|kadapa|proddatur|rajampet|kurnool|nandyal|adoni|anantapur|hindupur|dharmavaram|kadiri|tadpatri)\b/i;
+            const vizagFarRx = /\b(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|parawada)\b/i;
             const localAreaRx = /\b(gajuwaka|old gajuwaka|new gajuwaka|indira nagar|malkapuram|kurmannapalem|duvvada|pedagantyada|ukkunagaram|steel plant|scindia|sriharipuram|mindi|bhpv|sheela nagar|vadlapudi|gangavaram|auto nagar|coromandel|dockyard|gandhigram|chaitanya nagar|chinagantyada|kanithi)\b/i;
             const localCityOk = !cityText || /\b(visakhapatnam|vizag|gajuwaka|duvvada|ukkunagaram|malkapuram|kurmannapalem|pedagantyada)\b/i.test(cityText);
 
             if (!text) return { status: 'incomplete', isLocal: false, reason: '' };
-            if (distantRx.test(text) || !localCityOk) {
-                return { status: 'far', isLocal: false, reason: 'Entered city/area is outside the 10 km Old Gajuwaka free zone.' };
+            if (outOfApRx.test(text)) {
+                return { status: 'out_ap', isLocal: false, reason: 'Outside Andhra Pradesh delivery zone.' };
+            }
+            if (outsideVizagApRx.test(text)) {
+                return { status: 'ap_outside_vizag', isLocal: false, reason: 'Within Andhra Pradesh (outside Visakhapatnam).' };
+            }
+            if (vizagFarRx.test(text) || !localCityOk) {
+                return { status: 'vizag_far', isLocal: false, reason: 'Outside the 10 km Old Gajuwaka free zone.' };
             }
             if (localAreaRx.test(text)) {
                 return { status: 'local', isLocal: true, reason: '' };
@@ -1168,34 +1187,69 @@
         }
 
         getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY', addressMeta = null) {
-            const { fee, freeSet, freeRadiusKm } = this.getDeliveryConfig();
+            const { fee, feeAp, feeNational, freeSet, freeRadiusKm } = this.getDeliveryConfig();
             if (deliveryType === 'STORE_PICKUP') {
-                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
+                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
             }
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
             const hasPin = /^\d{6}$/.test(clean);
             const addrCheck = addressMeta ? this.evaluateAddressFreeZone(addressMeta) : null;
+            const poInfo = hasPin ? this._pinLookupCache?.get(clean) : null;
+            const poStateOutAp = Boolean(poInfo?.state && poInfo.state.toLowerCase() !== 'andhra pradesh');
+            const isApPin = hasPin && this.isApPincode(clean);
+            const gpsGranted = Boolean(this.gpsState && this.gpsState.status === 'granted' && Number.isFinite(this.gpsState.distanceKm));
+            const dist = gpsGranted ? this.gpsState.distanceKm : null;
 
-            // 1. If browser GPS was granted, distance is the primary source of truth
-            if (this.gpsState && this.gpsState.status === 'granted' && Number.isFinite(this.gpsState.distanceKm)) {
-                const dist = this.gpsState.distanceKm;
-                if (dist > freeRadiusKm) {
+            // Tier 4: Outside Andhra Pradesh -> ₹199
+            if ((addrCheck && addrCheck.status === 'out_ap') || (hasPin && !isApPin) || poStateOutAp) {
+                return {
+                    fee: feeNational,
+                    configuredFee: fee,
+                    feeAp,
+                    feeNational,
+                    isFree: false,
+                    isLocalFree: false,
+                    validPin: hasPin,
+                    pincode: clean,
+                    reason: `Outside Andhra Pradesh delivery (${hasPin ? clean : 'National Courier'})`
+                };
+            }
+
+            // Tier 3: Outside Visakhapatnam, within Andhra Pradesh -> ₹99
+            if ((addrCheck && addrCheck.status === 'ap_outside_vizag') || (hasPin && isApPin && !clean.startsWith('530')) || (gpsGranted && dist > 45)) {
+                return {
+                    fee: feeAp,
+                    configuredFee: fee,
+                    feeAp,
+                    feeNational,
+                    isFree: false,
+                    isLocalFree: false,
+                    validPin: hasPin,
+                    pincode: clean,
+                    reason: `Andhra Pradesh delivery outside Visakhapatnam (${hasPin ? clean : 'AP Courier'})`
+                };
+            }
+
+            // Tier 1 / 2 inside Visakhapatnam: GPS <= 10km -> Free, > 10km -> ₹49
+            if (gpsGranted) {
+                if (dist > freeRadiusKm || (addrCheck && addrCheck.status === 'vizag_far')) {
                     return {
                         fee,
                         configuredFee: fee,
+                        feeAp,
+                        feeNational,
                         isFree: false,
                         isLocalFree: false,
                         validPin: hasPin,
                         pincode: clean,
-                        reason: `Your GPS location is ${dist.toFixed(1)} km from Old Gajuwaka (> ${freeRadiusKm} km)`
+                        reason: `Visakhapatnam delivery (${dist.toFixed(1)} km from Old Gajuwaka, > ${freeRadiusKm} km)`
                     };
-                }
-                if (addrCheck && addrCheck.status === 'far') {
-                    return { fee, configuredFee: fee, isFree: false, isLocalFree: false, validPin: hasPin, pincode: clean, reason: addrCheck.reason };
                 }
                 return {
                     fee: 0,
                     configuredFee: fee,
+                    feeAp,
+                    feeNational,
                     isFree: true,
                     isLocalFree: true,
                     validPin: true,
@@ -1205,25 +1259,25 @@
             }
 
             if (!hasPin) {
-                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: false, validPin: false, pincode: clean, reason: '' };
+                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: false, validPin: false, pincode: clean, reason: '' };
             }
 
-            // 2. Without GPS, require BOTH free pincode AND non-far / local address match
-            if (!freeSet.has(clean)) {
-                return { fee, configuredFee: fee, isFree: false, isLocalFree: false, validPin: true, pincode: clean, reason: `PIN ${clean} is outside our local free zone` };
+            // Without GPS inside 530xxx: Free only if free-zone PIN + local Gajuwaka area
+            if (freeSet.has(clean) && (!addrCheck || addrCheck.status === 'local')) {
+                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: clean, reason: `Free local delivery (${clean})` };
             }
-            if (addrCheck && addrCheck.status !== 'local') {
-                return {
-                    fee,
-                    configuredFee: fee,
-                    isFree: false,
-                    isLocalFree: false,
-                    validPin: true,
-                    pincode: clean,
-                    reason: addrCheck.reason || 'Allow GPS location or include your local Gajuwaka-side area for free delivery'
-                };
-            }
-            return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: clean, reason: `Free local delivery (${clean})` };
+
+            return {
+                fee,
+                configuredFee: fee,
+                feeAp,
+                feeNational,
+                isFree: false,
+                isLocalFree: false,
+                validPin: true,
+                pincode: clean,
+                reason: (addrCheck && addrCheck.reason) || `Visakhapatnam delivery (${clean})`
+            };
         }
 
         calculateSummary(items, couponCode, options = {}) {
@@ -1307,13 +1361,14 @@
             }
 
             const savedPin = (this.addresses[0]?.pincode || localStorage.getItem('mkart_mob_pincode') || '').replace(/\D/g, '').slice(0, 6);
-            const summary = this.calculateSummary(this.cart, this.appliedCoupon, /^\d{6}$/.test(savedPin) ? { deliveryType: 'HOME_DELIVERY', pincode: savedPin } : {});
+            const summary = this.calculateSummary(this.cart, this.appliedCoupon, /^\d{6}$/.test(savedPin) ? { deliveryType: 'HOME_DELIVERY', pincode: savedPin, addressMeta: this.addresses[0] || null } : {});
             const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
+            const delCfg = this.getDeliveryConfig();
             const deliveryRowHtml = /^\d{6}$/.test(savedPin)
                 ? (summary.deliveryFee > 0
                     ? `<div class="mk-summary-row"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`
                     : `<div class="mk-summary-row is-green"><span>Delivery Charges (${this.escapeHtml(savedPin)})</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>Free near 530026 (${this.formatPrice(summary.configuredDeliveryFee)} other pins)</span></div>`;
+                : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>Free near 530026 • ₹${delCfg.fee} Vizag • ₹${delCfg.feeAp} AP • ₹${delCfg.feeNational} India</span></div>`;
 
             body.innerHTML = `
                 ${this.cart.map(item => `
@@ -1529,9 +1584,9 @@
         checkPincodeText(pincode, addressMeta = null) {
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
             const info = this.getDeliveryFeeInfo(clean, this.deliveryType || 'HOME_DELIVERY', addressMeta || this.formData);
-            const { fee, freeRadiusKm } = this.getDeliveryConfig();
+            const { fee, feeAp, feeNational, freeRadiusKm } = this.getDeliveryConfig();
             if (!/^\d{6}$/.test(clean)) {
-                return { valid: false, fee: 0, text: `Enter your 6-digit PIN code & allow location (Free within ${freeRadiusKm} km of 530026 • ${this.formatPrice(fee)} outside).` };
+                return { valid: false, fee: 0, text: `Enter 6-digit PIN (Free ≤${freeRadiusKm} km of 530026 • ₹${fee} Vizag • ₹${feeAp} AP • ₹${feeNational} Outside AP).` };
             }
             const poInfo = this._pinLookupCache?.get(clean);
             const poHint = poInfo?.district ? ` [${poInfo.name}, ${poInfo.district}]` : '';
@@ -2010,7 +2065,7 @@
 
             if (this.checkoutStep === 1) {
                 const pinCheck = this.checkPincodeText(this.formData.pincode, this.formData);
-                const { fee, freeRadiusKm } = this.getDeliveryConfig();
+                const { fee, feeAp, feeNational, freeRadiusKm } = this.getDeliveryConfig();
                 const gps = this.gpsState || { status: 'idle' };
                 const gpsOk = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm <= freeRadiusKm;
                 const gpsFar = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm > freeRadiusKm;
@@ -2036,7 +2091,7 @@
                             <input type="radio" name="mkDeliveryType" value="HOME_DELIVERY" ${this.deliveryType === 'HOME_DELIVERY' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Home Delivery</span>
-                                <span class="mk-option-sub">Free within ${freeRadiusKm} km of 530026 &bull; ₹${fee} outside</span>
+                                <span class="mk-option-sub">Free ≤${freeRadiusKm} km &bull; ₹${fee} Vizag &bull; ₹${feeAp} AP &bull; ₹${feeNational} Outside AP</span>
                             </div>
                         </label>
                         <label class="mk-option-card ${this.deliveryType === 'STORE_PICKUP' ? 'is-selected' : ''}">

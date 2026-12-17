@@ -370,6 +370,8 @@ DECLARE
     v_pincode TEXT := '';
     v_free_pins JSONB := '["530026","530011","530012","530014","530015","530031","530032","530044","530046"]'::jsonb;
     v_delivery_fee_cfg NUMERIC := 49;
+    v_delivery_fee_ap_cfg NUMERIC := 99;
+    v_delivery_fee_nat_cfg NUMERIC := 199;
     v_store_lat DOUBLE PRECISION := 17.7000;
     v_store_lng DOUBLE PRECISION := 83.2167;
     v_free_radius_km DOUBLE PRECISION := 10.0;
@@ -377,7 +379,11 @@ DECLARE
     v_gps_lng DOUBLE PRECISION := NULL;
     v_dist_km DOUBLE PRECISION := NULL;
     v_addr_norm TEXT := '';
-    v_has_far_area BOOLEAN := FALSE;
+    v_pin_num INTEGER := 0;
+    v_is_ap_pin BOOLEAN := FALSE;
+    v_has_out_ap_area BOOLEAN := FALSE;
+    v_has_ap_out_vizag BOOLEAN := FALSE;
+    v_has_vizag_far BOOLEAN := FALSE;
     v_has_local_area BOOLEAN := FALSE;
     v_delivery_fee NUMERIC := 0;
     v_final_total NUMERIC;
@@ -415,6 +421,12 @@ BEGIN
         IF (v_cfg ? 'delivery_fee') AND COALESCE(v_cfg ->> 'delivery_fee', '') ~ '^\d+(\.\d+)?$' THEN
             v_delivery_fee_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee')::NUMERIC);
         END IF;
+        IF (v_cfg ? 'delivery_fee_ap') AND COALESCE(v_cfg ->> 'delivery_fee_ap', '') ~ '^\d+(\.\d+)?$' THEN
+            v_delivery_fee_ap_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee_ap')::NUMERIC);
+        END IF;
+        IF (v_cfg ? 'delivery_fee_national') AND COALESCE(v_cfg ->> 'delivery_fee_national', '') ~ '^\d+(\.\d+)?$' THEN
+            v_delivery_fee_nat_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee_national')::NUMERIC);
+        END IF;
         IF (v_cfg ? 'store_lat') AND COALESCE(v_cfg ->> 'store_lat', '') ~ '^-?\d+(\.\d+)?$' THEN
             v_store_lat := (v_cfg ->> 'store_lat')::DOUBLE PRECISION;
         END IF;
@@ -444,18 +456,31 @@ BEGIN
     END IF;
 
     v_addr_norm := trim(regexp_replace(lower(v_address), '[^a-z0-9\s]+', ' ', 'g'));
-    v_has_far_area := v_addr_norm ~ '\y(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|anakapalle|anakapalli|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|sabbavaram|atchutapuram|parawada|kothavalasa|vizianagaram|srikakulam|kakinada|rajahmundry|vijayawada|guntur|hyderabad|tirupati|nellore|kurnool|ongole|eluru|bhimavaram|narsipatnam|tuni|yelamanchili|chintapalli|araku|bangalore|bengaluru|chennai|mumbai|delhi|pune|kolkata|secunderabad)\y';
+    v_has_out_ap_area := v_addr_norm ~ '\y(hyderabad|secunderabad|telangana|warangal|karimnagar|nizamabad|khammam|mahabubnagar|nalgonda|rangareddy|bangalore|bengaluru|karnataka|mysore|mangalore|chennai|tamil nadu|coimbatore|madurai|mumbai|pune|maharashtra|nagpur|delhi|new delhi|noida|gurgaon|gurugram|kolkata|west bengal|odisha|orissa|bhubaneswar|cuttack|berhampur|kerala|kochi|gujarat|ahmedabad|jaipur|rajasthan|lucknow|patna|bhopal|indore|chandigarh|goa|puducherry|pondicherry)\y';
+    v_has_ap_out_vizag := v_addr_norm ~ '\y(anakapalle|anakapalli|narsipatnam|tuni|yelamanchili|chintapalli|araku|paderu|sabbavaram|atchutapuram|kothavalasa|vizianagaram|bobbili|parvathipuram|salur|srikakulam|palasa|amadalavalasa|rajam|kakinada|rajahmundry|rajamahendravaram|amalapuram|peddapuram|vijayawada|guntur|tenali|mangalagiri|machilipatnam|gudivada|nuzvid|eluru|bhimavaram|tadepalligudem|tanuku|palakollu|ongole|chirala|nellore|kavali|gudur|tirupati|chittoor|madanapalle|srikalahasti|kadapa|proddatur|rajampet|kurnool|nandyal|adoni|anantapur|hindupur|dharmavaram|kadiri|tadpatri)\y';
+    v_has_vizag_far := v_addr_norm ~ '\y(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|parawada)\y';
     v_has_local_area := v_addr_norm ~ '\y(gajuwaka|old gajuwaka|new gajuwaka|indira nagar|malkapuram|kurmannapalem|duvvada|pedagantyada|ukkunagaram|steel plant|scindia|sriharipuram|mindi|bhpv|sheela nagar|vadlapudi|gangavaram|auto nagar|coromandel|dockyard|gandhigram|chaitanya nagar|chinagantyada|kanithi)\y';
 
+    IF length(v_pincode) = 6 THEN
+        v_pin_num := v_pincode::INTEGER;
+        v_is_ap_pin := (v_pin_num BETWEEN 515000 AND 535999);
+    END IF;
+
     IF v_delivery = 'HOME_DELIVERY' THEN
-        IF v_dist_km IS NOT NULL THEN
-            IF v_dist_km > v_free_radius_km OR v_has_far_area THEN
+        IF v_has_out_ap_area OR (length(v_pincode) = 6 AND NOT v_is_ap_pin) THEN
+            v_delivery_fee := v_delivery_fee_nat_cfg;
+        ELSIF v_has_ap_out_vizag OR (length(v_pincode) = 6 AND v_is_ap_pin AND left(v_pincode, 3) <> '530') OR (v_dist_km IS NOT NULL AND v_dist_km > 45.0) THEN
+            v_delivery_fee := v_delivery_fee_ap_cfg;
+        ELSIF v_dist_km IS NOT NULL THEN
+            IF v_dist_km > v_free_radius_km OR v_has_vizag_far THEN
                 v_delivery_fee := v_delivery_fee_cfg;
             ELSE
                 v_delivery_fee := 0;
             END IF;
         ELSE
-            IF length(v_pincode) <> 6 OR NOT (v_free_pins ? v_pincode) OR v_has_far_area OR NOT v_has_local_area THEN
+            IF length(v_pincode) = 6 AND (v_free_pins ? v_pincode) AND NOT v_has_vizag_far AND v_has_local_area THEN
+                v_delivery_fee := 0;
+            ELSE
                 v_delivery_fee := v_delivery_fee_cfg;
             END IF;
         END IF;
@@ -600,6 +625,8 @@ VALUES (
       "merchant_upi_id": "Vyapar.175694221031@hdfcbank",
       "merchant_code": "8999",
       "delivery_fee": 49,
+      "delivery_fee_ap": 99,
+      "delivery_fee_national": 199,
       "free_radius_km": 10,
       "store_lat": 17.7000,
       "store_lng": 83.2167,

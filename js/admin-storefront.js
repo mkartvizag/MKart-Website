@@ -17,6 +17,8 @@
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
         delivery_fee: 49,
+        delivery_fee_ap: 99,
+        delivery_fee_national: 199,
         free_radius_km: 10,
         store_lat: 17.7000,
         store_lng: 83.2167,
@@ -90,6 +92,8 @@
         setVal('acEmail', c.store_email || 'sales@mkartvizag.in');
         setVal('acAddress', c.store_address || '');
         setVal('acDeliveryFee', c.delivery_fee !== undefined && c.delivery_fee !== null ? Number(c.delivery_fee) : 49);
+        setVal('acDeliveryFeeAp', c.delivery_fee_ap !== undefined && c.delivery_fee_ap !== null ? Number(c.delivery_fee_ap) : 99);
+        setVal('acDeliveryFeeNational', c.delivery_fee_national !== undefined && c.delivery_fee_national !== null ? Number(c.delivery_fee_national) : 199);
         setVal('acFreeRadiusKm', c.free_radius_km !== undefined && c.free_radius_km !== null ? Number(c.free_radius_km) : 10);
         setVal('acStoreLat', c.store_lat !== undefined && c.store_lat !== null ? Number(c.store_lat) : 17.7000);
         setVal('acStoreLng', c.store_lng !== undefined && c.store_lng !== null ? Number(c.store_lng) : 83.2167);
@@ -388,6 +392,10 @@
         currentAppConfig.store_address = document.getElementById('acAddress')?.value.trim() || '';
         const rawFee = Number(document.getElementById('acDeliveryFee')?.value);
         currentAppConfig.delivery_fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+        const rawFeeAp = Number(document.getElementById('acDeliveryFeeAp')?.value);
+        currentAppConfig.delivery_fee_ap = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
+        const rawFeeNat = Number(document.getElementById('acDeliveryFeeNational')?.value);
+        currentAppConfig.delivery_fee_national = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
         const rawRad = Number(document.getElementById('acFreeRadiusKm')?.value);
         currentAppConfig.free_radius_km = Number.isFinite(rawRad) && rawRad > 0 ? rawRad : 10;
         const rawLat = Number(document.getElementById('acStoreLat')?.value);
