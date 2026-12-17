@@ -370,6 +370,15 @@ DECLARE
     v_pincode TEXT := '';
     v_free_pins JSONB := '["530026","530011","530012","530014","530015","530031","530032","530044","530046"]'::jsonb;
     v_delivery_fee_cfg NUMERIC := 49;
+    v_store_lat DOUBLE PRECISION := 17.7000;
+    v_store_lng DOUBLE PRECISION := 83.2167;
+    v_free_radius_km DOUBLE PRECISION := 10.0;
+    v_gps_lat DOUBLE PRECISION := NULL;
+    v_gps_lng DOUBLE PRECISION := NULL;
+    v_dist_km DOUBLE PRECISION := NULL;
+    v_addr_norm TEXT := '';
+    v_has_far_area BOOLEAN := FALSE;
+    v_has_local_area BOOLEAN := FALSE;
     v_delivery_fee NUMERIC := 0;
     v_final_total NUMERIC;
     v_inserted public.orders%ROWTYPE;
@@ -406,14 +415,49 @@ BEGIN
         IF (v_cfg ? 'delivery_fee') AND COALESCE(v_cfg ->> 'delivery_fee', '') ~ '^\d+(\.\d+)?$' THEN
             v_delivery_fee_cfg := GREATEST(0, (v_cfg ->> 'delivery_fee')::NUMERIC);
         END IF;
+        IF (v_cfg ? 'store_lat') AND COALESCE(v_cfg ->> 'store_lat', '') ~ '^-?\d+(\.\d+)?$' THEN
+            v_store_lat := (v_cfg ->> 'store_lat')::DOUBLE PRECISION;
+        END IF;
+        IF (v_cfg ? 'store_lng') AND COALESCE(v_cfg ->> 'store_lng', '') ~ '^-?\d+(\.\d+)?$' THEN
+            v_store_lng := (v_cfg ->> 'store_lng')::DOUBLE PRECISION;
+        END IF;
+        IF (v_cfg ? 'free_radius_km') AND COALESCE(v_cfg ->> 'free_radius_km', '') ~ '^\d+(\.\d+)?$' THEN
+            v_free_radius_km := GREATEST(0.5, (v_cfg ->> 'free_radius_km')::DOUBLE PRECISION);
+        END IF;
         IF jsonb_typeof(v_cfg -> 'free_delivery_pincodes') = 'array' AND jsonb_array_length(v_cfg -> 'free_delivery_pincodes') > 0 THEN
             v_free_pins := v_cfg -> 'free_delivery_pincodes';
         END IF;
     END IF;
 
+    IF (p_order ? 'gps_lat') AND (p_order ? 'gps_lng')
+       AND COALESCE(p_order ->> 'gps_lat', '') ~ '^-?\d+(\.\d+)?$'
+       AND COALESCE(p_order ->> 'gps_lng', '') ~ '^-?\d+(\.\d+)?$' THEN
+        v_gps_lat := (p_order ->> 'gps_lat')::DOUBLE PRECISION;
+        v_gps_lng := (p_order ->> 'gps_lng')::DOUBLE PRECISION;
+        IF v_gps_lat BETWEEN -90 AND 90 AND v_gps_lng BETWEEN -180 AND 180 THEN
+            v_dist_km := 6371.0 * 2.0 * asin(sqrt(LEAST(1.0,
+                power(sin(radians((v_gps_lat - v_store_lat) / 2.0)), 2) +
+                cos(radians(v_store_lat)) * cos(radians(v_gps_lat)) *
+                power(sin(radians((v_gps_lng - v_store_lng) / 2.0)), 2)
+            )));
+        END IF;
+    END IF;
+
+    v_addr_norm := trim(regexp_replace(lower(v_address), '[^a-z0-9\s]+', ' ', 'g'));
+    v_has_far_area := v_addr_norm ~ '\y(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|anakapalle|anakapalli|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|sabbavaram|atchutapuram|parawada|kothavalasa|vizianagaram|srikakulam|kakinada|rajahmundry|vijayawada|guntur|hyderabad|tirupati|nellore|kurnool|ongole|eluru|bhimavaram|narsipatnam|tuni|yelamanchili|chintapalli|araku|bangalore|bengaluru|chennai|mumbai|delhi|pune|kolkata|secunderabad)\y';
+    v_has_local_area := v_addr_norm ~ '\y(gajuwaka|old gajuwaka|new gajuwaka|indira nagar|malkapuram|kurmannapalem|duvvada|pedagantyada|ukkunagaram|steel plant|scindia|sriharipuram|mindi|bhpv|sheela nagar|vadlapudi|gangavaram|auto nagar|coromandel|dockyard|gandhigram|chaitanya nagar|chinagantyada|kanithi)\y';
+
     IF v_delivery = 'HOME_DELIVERY' THEN
-        IF length(v_pincode) <> 6 OR NOT (v_free_pins ? v_pincode) THEN
-            v_delivery_fee := v_delivery_fee_cfg;
+        IF v_dist_km IS NOT NULL THEN
+            IF v_dist_km > v_free_radius_km OR v_has_far_area THEN
+                v_delivery_fee := v_delivery_fee_cfg;
+            ELSE
+                v_delivery_fee := 0;
+            END IF;
+        ELSE
+            IF length(v_pincode) <> 6 OR NOT (v_free_pins ? v_pincode) OR v_has_far_area OR NOT v_has_local_area THEN
+                v_delivery_fee := v_delivery_fee_cfg;
+            END IF;
         END IF;
     END IF;
 
@@ -556,6 +600,9 @@ VALUES (
       "merchant_upi_id": "Vyapar.175694221031@hdfcbank",
       "merchant_code": "8999",
       "delivery_fee": 49,
+      "free_radius_km": 10,
+      "store_lat": 17.7000,
+      "store_lng": 83.2167,
       "free_delivery_pincodes": ["530026", "530011", "530012", "530014", "530015", "530031", "530032", "530044", "530046"],
       "latest_version_code": 3,
       "latest_version_name": "2.0.1",

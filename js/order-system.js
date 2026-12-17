@@ -33,6 +33,9 @@
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
         delivery_fee: 49,
+        free_radius_km: 10,
+        store_lat: 17.7000,
+        store_lng: 83.2167,
         free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
         live_pill: {
             enabled: false,
@@ -76,6 +79,9 @@
             this.pendingOrderId = '';
             this.confirmedOrder = null;
             this.isSubmitting = false;
+            this.gpsState = { status: 'idle', lat: null, lng: null, distanceKm: null, error: '' };
+            this._gpsAutoPrompted = false;
+            this._pinLookupCache = new Map();
 
             this.injectDomShell();
             this.injectHeaderTools();
@@ -1113,6 +1119,12 @@
         getDeliveryConfig() {
             const rawFee = Number(this.storeConfig?.delivery_fee);
             const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+            const rawRad = Number(this.storeConfig?.free_radius_km);
+            const freeRadiusKm = Number.isFinite(rawRad) && rawRad > 0 ? rawRad : 10;
+            const rawLat = Number(this.storeConfig?.store_lat);
+            const storeLat = Number.isFinite(rawLat) && rawLat !== 0 ? rawLat : 17.7000;
+            const rawLng = Number(this.storeConfig?.store_lng);
+            const storeLng = Number.isFinite(rawLng) && rawLng !== 0 ? rawLng : 83.2167;
             const rawPins = this.storeConfig?.free_delivery_pincodes;
             const pinList = Array.isArray(rawPins)
                 ? rawPins
@@ -1121,27 +1133,97 @@
                 .map(p => String(p || '').replace(/\D/g, '').slice(0, 6))
                 .filter(p => /^\d{6}$/.test(p));
             const freeSet = new Set(cleanPins.length ? cleanPins : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
-            return { fee, freeSet };
+            return { fee, freeSet, freeRadiusKm, storeLat, storeLng };
         }
 
-        getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY') {
-            const { fee, freeSet } = this.getDeliveryConfig();
+        haversineKm(lat1, lng1, lat2, lng2) {
+            const toRad = d => (d * Math.PI) / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLng = toRad(lng2 - lng1);
+            const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+            return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
+        }
+
+        evaluateAddressFreeZone(addressMeta = {}) {
+            const text = `${addressMeta.addressLine || ''} ${addressMeta.landmark || ''} ${addressMeta.area || ''} ${addressMeta.city || ''}`
+                .toLowerCase()
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const cityText = String(addressMeta.city || '').toLowerCase().trim();
+
+            const distantRx = /\b(madhurawada|rushikonda|yendada|kommadi|bheemili|bhimili|anakapalle|anakapalli|pendurthi|mvp|seethammadhara|maddilapalem|siripuram|rk beach|beach road|lawsons bay|jagadamba|dwaraka|asilmetta|akkayyapalem|simhachalam|gopalapatnam|nad|marripalem|kapparada|tagarapuvalasa|sabbavaram|atchutapuram|parawada|kothavalasa|vizianagaram|srikakulam|kakinada|rajahmundry|vijayawada|guntur|hyderabad|tirupati|nellore|kurnool|ongole|eluru|bhimavaram|narsipatnam|tuni|yelamanchili|chintapalli|araku|bangalore|bengaluru|chennai|mumbai|delhi|pune|kolkata|secunderabad)\b/i;
+            const localAreaRx = /\b(gajuwaka|old gajuwaka|new gajuwaka|indira nagar|malkapuram|kurmannapalem|duvvada|pedagantyada|ukkunagaram|steel plant|scindia|sriharipuram|mindi|bhpv|sheela nagar|vadlapudi|gangavaram|auto nagar|coromandel|dockyard|gandhigram|chaitanya nagar|chinagantyada|kanithi)\b/i;
+            const localCityOk = !cityText || /\b(visakhapatnam|vizag|gajuwaka|duvvada|ukkunagaram|malkapuram|kurmannapalem|pedagantyada)\b/i.test(cityText);
+
+            if (!text) return { status: 'incomplete', isLocal: false, reason: '' };
+            if (distantRx.test(text) || !localCityOk) {
+                return { status: 'far', isLocal: false, reason: 'Entered city/area is outside the 10 km Old Gajuwaka free zone.' };
+            }
+            if (localAreaRx.test(text)) {
+                return { status: 'local', isLocal: true, reason: '' };
+            }
+            return { status: 'unverified', isLocal: false, reason: 'Allow GPS location or enter your Gajuwaka-area locality to confirm free delivery.' };
+        }
+
+        getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY', addressMeta = null) {
+            const { fee, freeSet, freeRadiusKm } = this.getDeliveryConfig();
             if (deliveryType === 'STORE_PICKUP') {
-                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: '530026' };
+                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
             }
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
-            if (!/^\d{6}$/.test(clean)) {
-                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: false, validPin: false, pincode: clean };
+            const hasPin = /^\d{6}$/.test(clean);
+            const addrCheck = addressMeta ? this.evaluateAddressFreeZone(addressMeta) : null;
+
+            // 1. If browser GPS was granted, distance is the primary source of truth
+            if (this.gpsState && this.gpsState.status === 'granted' && Number.isFinite(this.gpsState.distanceKm)) {
+                const dist = this.gpsState.distanceKm;
+                if (dist > freeRadiusKm) {
+                    return {
+                        fee,
+                        configuredFee: fee,
+                        isFree: false,
+                        isLocalFree: false,
+                        validPin: hasPin,
+                        pincode: clean,
+                        reason: `Your GPS location is ${dist.toFixed(1)} km from Old Gajuwaka (> ${freeRadiusKm} km)`
+                    };
+                }
+                if (addrCheck && addrCheck.status === 'far') {
+                    return { fee, configuredFee: fee, isFree: false, isLocalFree: false, validPin: hasPin, pincode: clean, reason: addrCheck.reason };
+                }
+                return {
+                    fee: 0,
+                    configuredFee: fee,
+                    isFree: true,
+                    isLocalFree: true,
+                    validPin: true,
+                    pincode: clean,
+                    reason: `GPS verified ${dist.toFixed(1)} km from Old Gajuwaka (≤ ${freeRadiusKm} km)`
+                };
             }
-            const isLocalFree = freeSet.has(clean);
-            return {
-                fee: isLocalFree ? 0 : fee,
-                configuredFee: fee,
-                isFree: isLocalFree,
-                isLocalFree,
-                validPin: true,
-                pincode: clean
-            };
+
+            if (!hasPin) {
+                return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: false, validPin: false, pincode: clean, reason: '' };
+            }
+
+            // 2. Without GPS, require BOTH free pincode AND non-far / local address match
+            if (!freeSet.has(clean)) {
+                return { fee, configuredFee: fee, isFree: false, isLocalFree: false, validPin: true, pincode: clean, reason: `PIN ${clean} is outside our local free zone` };
+            }
+            if (addrCheck && addrCheck.status !== 'local') {
+                return {
+                    fee,
+                    configuredFee: fee,
+                    isFree: false,
+                    isLocalFree: false,
+                    validPin: true,
+                    pincode: clean,
+                    reason: addrCheck.reason || 'Allow GPS location or include your local Gajuwaka-side area for free delivery'
+                };
+            }
+            return { fee: 0, configuredFee: fee, isFree: true, isLocalFree: true, validPin: true, pincode: clean, reason: `Free local delivery (${clean})` };
         }
 
         calculateSummary(items, couponCode, options = {}) {
@@ -1157,7 +1239,7 @@
                 : { isValid: false, code: '', discountAmount: 0, message: '' };
             const couponDiscount = couponEval.isValid ? couponEval.discountAmount : 0;
             const deliveryInfo = options.deliveryType
-                ? this.getDeliveryFeeInfo(options.pincode, options.deliveryType)
+                ? this.getDeliveryFeeInfo(options.pincode, options.deliveryType, options.addressMeta || null)
                 : { fee: 0, configuredFee: this.getDeliveryConfig().fee, isFree: true, isLocalFree: false, validPin: false };
             const deliveryFee = totalSelling > 0 ? deliveryInfo.fee : 0;
             const finalPayable = Math.max(0, totalSelling - couponDiscount) + deliveryFee;
@@ -1353,12 +1435,13 @@
                 addressLine: firstAddr.addressLine || '',
                 landmark: firstAddr.landmark || '',
                 area: firstAddr.area || '',
-                city: firstAddr.city || 'Visakhapatnam',
-                pincode: firstAddr.pincode || '530026',
+                city: firstAddr.city || '',
+                pincode: firstAddr.pincode || '',
                 saveAddress: true,
                 utrRef: ''
             };
             this.checkoutError = '';
+            this._gpsAutoPrompted = false;
 
             this.renderCheckout();
             const dlg = document.getElementById('mkCheckoutDialog');
@@ -1366,21 +1449,96 @@
                 if (typeof dlg.showModal === 'function') dlg.showModal();
                 else dlg.setAttribute('open', 'open');
             }
+            if (this.deliveryType === 'HOME_DELIVERY' && this.gpsState.status === 'idle') {
+                this._gpsAutoPrompted = true;
+                this.requestDeliveryLocation(true);
+            }
         }
 
-        checkPincodeText(pincode) {
+        requestDeliveryLocation(silent = false) {
+            if (!('geolocation' in navigator)) {
+                this.gpsState = { status: 'denied', lat: null, lng: null, distanceKm: null, error: 'GPS not supported on this browser.' };
+                if (this.checkoutStep === 1) this.renderCheckout();
+                return;
+            }
+            this.gpsState = { ...this.gpsState, status: 'checking', error: '' };
+            if (this.checkoutStep === 1) this.renderCheckout();
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    const { storeLat, storeLng } = this.getDeliveryConfig();
+                    const distanceKm = this.haversineKm(storeLat, storeLng, lat, lng);
+                    this.gpsState = { status: 'granted', lat, lng, distanceKm, error: '' };
+                    if (this.checkoutStep === 1) this.renderCheckout();
+                },
+                (err) => {
+                    const msg = err?.code === 1
+                        ? 'Location permission denied. Delivery fee is verified from your typed area & PIN.'
+                        : 'Could not detect GPS location. Delivery fee is verified from your typed area & PIN.';
+                    this.gpsState = { status: 'denied', lat: null, lng: null, distanceKm: null, error: msg };
+                    if (!silent) this.showToast(msg);
+                    if (this.checkoutStep === 1) this.renderCheckout();
+                },
+                { enableHighAccuracy: true, timeout: 9000, maximumAge: 120000 }
+            );
+        }
+
+        async lookupIndiaPostArea(pin) {
+            if (!/^\d{6}$/.test(pin) || this._pinLookupCache.has(pin)) return;
+            this._pinLookupCache.set(pin, null);
+            try {
+                const res = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const entry = Array.isArray(data) ? data[0] : null;
+                if (entry?.Status === 'Success' && Array.isArray(entry.PostOffice) && entry.PostOffice[0]) {
+                    const po = entry.PostOffice[0];
+                    this._pinLookupCache.set(pin, { district: po.District || '', state: po.State || '', name: po.Name || '' });
+                    if (this.checkoutStep === 1 && this.formData.pincode === pin) {
+                        this.updateStep1DeliveryNotice();
+                    }
+                }
+            } catch (_) {}
+        }
+
+        updateStep1DeliveryNotice() {
+            const note = document.getElementById('mkPincodeNotice');
+            const nextBtn = document.getElementById('mkContinuePaymentBtn');
+            const pin = (this.formData.pincode || '').replace(/\D/g, '').slice(0, 6);
+            const activeCheckoutCoupon = (this.checkoutCouponCode !== undefined)
+                ? this.checkoutCouponCode
+                : (this.checkoutWasFromCart ? this.appliedCoupon : '');
+            if (note) {
+                const res = this.checkPincodeText(pin, this.formData);
+                note.textContent = res.text;
+                note.className = `mk-pincode-note ${res.valid ? '' : 'is-warn'}`;
+            }
+            if (nextBtn) {
+                const liveSummary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
+                    deliveryType: this.deliveryType,
+                    paymentMethod: null,
+                    pincode: pin,
+                    addressMeta: this.formData
+                });
+                nextBtn.innerHTML = `Continue to Payment (${this.formatPrice(liveSummary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>`;
+            }
+        }
+
+        checkPincodeText(pincode, addressMeta = null) {
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
-            const { fee, freeSet } = this.getDeliveryConfig();
+            const info = this.getDeliveryFeeInfo(clean, this.deliveryType || 'HOME_DELIVERY', addressMeta || this.formData);
+            const { fee, freeRadiusKm } = this.getDeliveryConfig();
             if (!/^\d{6}$/.test(clean)) {
-                return { valid: false, fee: 0, text: `Enter a valid 6-digit PIN code (Free near 530026 • ${this.formatPrice(fee)} for other areas).` };
+                return { valid: false, fee: 0, text: `Enter your 6-digit PIN code & allow location (Free within ${freeRadiusKm} km of 530026 • ${this.formatPrice(fee)} outside).` };
             }
-            if (freeSet.has(clean)) {
-                return { valid: true, fee: 0, text: `✅ Free Local Delivery available for ${clean} (Same-Day / 15-Min Pickup near Old Gajuwaka).` };
+            const poInfo = this._pinLookupCache?.get(clean);
+            const poHint = poInfo?.district ? ` [${poInfo.name}, ${poInfo.district}]` : '';
+            if (info.isLocalFree) {
+                return { valid: true, fee: 0, text: `✅ Free Local Delivery (${info.reason || clean})${poHint}.` };
             }
-            if (clean.startsWith('530')) {
-                return { valid: true, fee, text: `🚚 Vizag Delivery (${clean}) — ${this.formatPrice(fee)} delivery charge auto-added (outside 10 km free zone).` };
-            }
-            return { valid: true, fee, text: `🚚 Pan-India Courier to ${clean} — ${this.formatPrice(fee)} delivery charge auto-added (2–4 days).` };
+            return { valid: true, fee: info.fee, text: `🚚 ${info.reason || `Delivery to ${clean}`}${poHint} — ${this.formatPrice(info.fee)} delivery fee added.` };
         }
 
         stopUpiTicker() {
@@ -1426,7 +1584,8 @@
             const summary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
                 deliveryType: this.deliveryType,
                 paymentMethod: this.paymentMethod,
-                pincode: this.formData.pincode
+                pincode: this.formData.pincode,
+                addressMeta: this.formData
             });
 
             return {
@@ -1829,7 +1988,8 @@
             const summary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
                 deliveryType: this.deliveryType,
                 paymentMethod: this.checkoutStep === 1 ? null : this.paymentMethod,
-                pincode: this.formData.pincode
+                pincode: this.formData.pincode,
+                addressMeta: this.formData
             });
             const stepperHtml = `
                 <div class="mk-stepper">
@@ -1849,7 +2009,24 @@
             `;
 
             if (this.checkoutStep === 1) {
-                const pinCheck = this.checkPincodeText(this.formData.pincode);
+                const pinCheck = this.checkPincodeText(this.formData.pincode, this.formData);
+                const { fee, freeRadiusKm } = this.getDeliveryConfig();
+                const gps = this.gpsState || { status: 'idle' };
+                const gpsOk = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm <= freeRadiusKm;
+                const gpsFar = gps.status === 'granted' && Number.isFinite(gps.distanceKm) && gps.distanceKm > freeRadiusKm;
+                const gpsBoxBg = gpsOk ? '#f0fdf4' : (gpsFar ? '#fff7ed' : '#eff6ff');
+                const gpsBoxBorder = gpsOk ? '#bbf7d0' : (gpsFar ? '#fed7aa' : '#bfdbfe');
+                const gpsBoxColor = gpsOk ? '#166534' : (gpsFar ? '#9a3412' : '#1e40af');
+                const gpsLabel = gps.status === 'checking'
+                    ? 'Detecting your live GPS location...'
+                    : (gpsOk
+                        ? `GPS Verified: ${gps.distanceKm.toFixed(1)} km from Old Gajuwaka (Within ${freeRadiusKm} km — FREE Delivery!)`
+                        : (gpsFar
+                            ? `GPS Location: ${gps.distanceKm.toFixed(1)} km from Old Gajuwaka (> ${freeRadiusKm} km — ₹${fee} delivery applies)`
+                            : (gps.status === 'denied'
+                                ? `Location permission blocked. Allow GPS to verify ${freeRadiusKm} km FREE delivery, or ₹${fee} applies outside Gajuwaka.`
+                                : `Allow Location Permission to unlock FREE delivery within ${freeRadiusKm} km of 530026.`)));
+
                 body.innerHTML = `
                     ${stepperHtml}
 
@@ -1859,14 +2036,14 @@
                             <input type="radio" name="mkDeliveryType" value="HOME_DELIVERY" ${this.deliveryType === 'HOME_DELIVERY' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Home Delivery</span>
-                                <span class="mk-option-sub">Pan-India Courier / Same-Day in Visakhapatnam</span>
+                                <span class="mk-option-sub">Free within ${freeRadiusKm} km of 530026 &bull; ₹${fee} outside</span>
                             </div>
                         </label>
                         <label class="mk-option-card ${this.deliveryType === 'STORE_PICKUP' ? 'is-selected' : ''}">
                             <input type="radio" name="mkDeliveryType" value="STORE_PICKUP" ${this.deliveryType === 'STORE_PICKUP' ? 'checked' : ''}>
                             <div>
                                 <span class="mk-option-title">Store Pickup (15 Mins)</span>
-                                <span class="mk-option-sub">Old Gajuwaka Main Road Shop</span>
+                                <span class="mk-option-sub">Old Gajuwaka Main Road Shop &bull; Always FREE</span>
                             </div>
                         </label>
                     </div>
@@ -1910,6 +2087,12 @@
                                     <div><strong>Pickup Location:</strong> ${this.escapeHtml(this.storeConfig.store_address)}</div>
                                 </div>
                             ` : `
+                                <div style="background:${gpsBoxBg};border:1px solid ${gpsBoxBorder};color:${gpsBoxColor};border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:0.78rem;font-weight:700;">
+                                    <span style="flex:1;min-width:180px;"><i class="fa-solid ${gps.status === 'checking' ? 'fa-spinner fa-spin' : 'fa-location-crosshairs'}"></i> ${this.escapeHtml(gpsLabel)}</span>
+                                    <button type="button" id="mkDetectGpsBtn" class="mk-btn-outline" style="padding:5px 10px;font-size:0.72rem;background:#fff;">
+                                        <i class="fa-solid fa-crosshairs"></i> ${gps.status === 'granted' ? 'Re-check GPS' : 'Allow Location'}
+                                    </button>
+                                </div>
                                 <div class="mk-field">
                                     <label for="mkAddrLine">House No. / Flat / Street *</label>
                                     <input id="mkAddrLine" type="text" value="${this.escapeHtml(this.formData.addressLine)}" placeholder="Door No, Building, Street">
@@ -1921,16 +2104,16 @@
                                 <div class="mk-form-row-2">
                                     <div class="mk-field">
                                         <label for="mkArea">Area / Colony *</label>
-                                        <input id="mkArea" type="text" value="${this.escapeHtml(this.formData.area)}" placeholder="Locality / Area">
+                                        <input id="mkArea" type="text" value="${this.escapeHtml(this.formData.area)}" placeholder="e.g. Old Gajuwaka, MVP Colony">
                                     </div>
                                     <div class="mk-field">
                                         <label for="mkCity">City *</label>
-                                        <input id="mkCity" type="text" value="${this.escapeHtml(this.formData.city)}" placeholder="City">
+                                        <input id="mkCity" type="text" value="${this.escapeHtml(this.formData.city)}" placeholder="e.g. Visakhapatnam">
                                     </div>
                                 </div>
                                 <div class="mk-field">
                                     <label for="mkPincode">6-Digit Pincode *</label>
-                                    <input id="mkPincode" type="tel" maxlength="6" value="${this.escapeHtml(this.formData.pincode)}" placeholder="530026">
+                                    <input id="mkPincode" type="tel" maxlength="6" value="${this.escapeHtml(this.formData.pincode)}" placeholder="Enter 6-digit PIN">
                                 </div>
                                 <div id="mkPincodeNotice" class="mk-pincode-note ${pinCheck.valid ? '' : 'is-warn'}">${this.escapeHtml(pinCheck.text)}</div>
                                 <label class="mk-check-row">
@@ -1955,7 +2138,16 @@
                         this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
                         this.checkoutError = '';
                         this.renderCheckout();
+                        if (this.deliveryType === 'HOME_DELIVERY' && this.gpsState.status === 'idle' && !this._gpsAutoPrompted) {
+                            this._gpsAutoPrompted = true;
+                            this.requestDeliveryLocation(true);
+                        }
                     });
+                });
+
+                document.getElementById('mkDetectGpsBtn')?.addEventListener('click', () => {
+                    this.syncFormDraft();
+                    this.requestDeliveryLocation(false);
                 });
 
                 body.querySelectorAll('[data-pick-addr]').forEach(btn => {
@@ -1967,25 +2159,19 @@
                     });
                 });
 
+                const onAddrFieldEdit = () => {
+                    this.syncFormDraft();
+                    const pin = (this.formData.pincode || '').replace(/\D/g, '').slice(0, 6);
+                    if (/^\d{6}$/.test(pin)) this.lookupIndiaPostArea(pin);
+                    this.updateStep1DeliveryNotice();
+                };
+
                 document.getElementById('mkPincode')?.addEventListener('input', (e) => {
-                    const digits = e.target.value.replace(/\D/g, '').slice(0, 6);
-                    e.target.value = digits;
-                    this.formData.pincode = digits;
-                    const note = document.getElementById('mkPincodeNotice');
-                    if (note) {
-                        const res = this.checkPincodeText(digits);
-                        note.textContent = res.text;
-                        note.className = `mk-pincode-note ${res.valid ? '' : 'is-warn'}`;
-                    }
-                    const nextBtn = document.getElementById('mkContinuePaymentBtn');
-                    if (nextBtn) {
-                        const liveSummary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
-                            deliveryType: this.deliveryType,
-                            paymentMethod: null,
-                            pincode: digits
-                        });
-                        nextBtn.innerHTML = `Continue to Payment (${this.formatPrice(liveSummary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>`;
-                    }
+                    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                    onAddrFieldEdit();
+                });
+                ['mkArea', 'mkCity', 'mkAddrLine', 'mkLandmark'].forEach(id => {
+                    document.getElementById(id)?.addEventListener('input', onAddrFieldEdit);
                 });
 
                 document.getElementById('mkPhone')?.addEventListener('input', (e) => {
@@ -2274,9 +2460,18 @@
             if (chk) this.formData.saveAddress = chk.checked;
         }
 
-        async pushOrderToCloud(payload, couponCode = '', pincode = '') {
+        async pushOrderToCloud(payload, couponCode = '', pincode = '', gpsCoords = null) {
             this.lastCloudOrderError = '';
             try {
+                const orderEnvelope = {
+                    ...payload,
+                    coupon_code: couponCode || '',
+                    pincode: pincode || ''
+                };
+                if (gpsCoords && Number.isFinite(gpsCoords.lat) && Number.isFinite(gpsCoords.lng)) {
+                    orderEnvelope.gps_lat = gpsCoords.lat;
+                    orderEnvelope.gps_lng = gpsCoords.lng;
+                }
                 // Prefer secure RPC; fallback to direct orders table if RPC is not yet created
                 let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/place_mkart_order`, {
                     method: 'POST',
@@ -2285,13 +2480,7 @@
                         'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({
-                        p_order: {
-                            ...payload,
-                            coupon_code: couponCode || '',
-                            pincode: pincode || ''
-                        }
-                    })
+                    body: JSON.stringify({ p_order: orderEnvelope })
                 });
                 if (res.status === 404) {
                     res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}`, {
@@ -2331,7 +2520,10 @@
                 payload.payment_status = 'Payment Pending (PayU)';
 
                 const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
-                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '', orderPin);
+                const gpsCoords = (this.gpsState?.status === 'granted' && Number.isFinite(this.gpsState.lat) && Number.isFinite(this.gpsState.lng))
+                    ? { lat: this.gpsState.lat, lng: this.gpsState.lng }
+                    : null;
+                const cloudSynced = await this.pushOrderToCloud(payload, summary?.couponCode || '', orderPin, gpsCoords);
                 if (!cloudSynced) {
                     throw new Error(this.lastCloudOrderError || 'Could not create order in cloud. Please try again.');
                 }
@@ -2590,7 +2782,10 @@
             };
 
             const orderPin = this.deliveryType === 'STORE_PICKUP' ? '530026' : (this.formData.pincode || '').trim();
-            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '', orderPin);
+            const gpsCoords = (this.gpsState?.status === 'granted' && Number.isFinite(this.gpsState.lat) && Number.isFinite(this.gpsState.lng))
+                ? { lat: this.gpsState.lat, lng: this.gpsState.lng }
+                : null;
+            const cloudSynced = await this.pushOrderToCloud(payload, summary.couponCode || '', orderPin, gpsCoords);
 
             const cleanPhone = payload.phone.replace(/\D/g, '').slice(-10);
             if (/^\d{10}$/.test(cleanPhone)) {

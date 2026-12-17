@@ -267,6 +267,9 @@
                             </div>
                             <div class="form-grid">
                                 <div class="form-group"><label>Outside-Zone Delivery Fee (₹)</label><input type="number" min="0" id="acDeliveryFee" class="form-control" placeholder="49"></div>
+                                <div class="form-group"><label>Free GPS Radius (km)</label><input type="number" min="1" step="0.5" id="acFreeRadiusKm" class="form-control" placeholder="10"></div>
+                                <div class="form-group"><label>Shop Latitude</label><input type="number" step="0.0001" id="acStoreLat" class="form-control" placeholder="17.7000"></div>
+                                <div class="form-group"><label>Shop Longitude</label><input type="number" step="0.0001" id="acStoreLng" class="form-control" placeholder="83.2167"></div>
                                 <div class="form-group" style="grid-column:1 / -1;"><label>Free Delivery Nearby PIN Codes (comma-separated)</label><input type="text" id="acFreeDeliveryPins" class="form-control"></div>
                             </div>
                             <details style="margin-top:12px;">
@@ -560,6 +563,6 @@
     <script src="js/admin-core.js?v=20261217b"></script>
     <script src="js/admin-orders.js?v=20261217b"></script>
     <script src="js/admin-inventory.js?v=20261217b"></script>
-    <script src="js/admin-storefront.js?v=20261217b"></script>
+    <script src="js/admin-storefront.js?v=20261217e"></script>
 </body>
 </html>
