@@ -1535,14 +1535,20 @@
                 note.textContent = res.text;
                 note.className = `mk-pincode-note ${res.valid ? '' : 'is-warn'}`;
             }
-            if (nextBtn) {
+            if (nextBtn || document.getElementById('mkMcoPayBtn')) {
                 const liveSummary = this.calculateSummary(this.checkoutItems, activeCheckoutCoupon, {
                     deliveryType: this.deliveryType,
                     paymentMethod: null,
                     pincode: pin,
                     addressMeta: this.formData
                 });
-                nextBtn.innerHTML = `Continue to Payment (${this.formatPrice(liveSummary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>`;
+                if (nextBtn) {
+                    nextBtn.innerHTML = `Continue to Payment (${this.formatPrice(liveSummary.finalPayable)}) <i class="fa-solid fa-arrow-right"></i>`;
+                }
+                const mcoPayBtn = document.getElementById('mkMcoPayBtn');
+                if (mcoPayBtn) mcoPayBtn.textContent = this.mobilePayButtonText(liveSummary);
+                const mcoTotal = document.getElementById('mkMcoTotalPayable');
+                if (mcoTotal) mcoTotal.textContent = this.formatPrice(liveSummary.finalPayable);
             }
         }
 
@@ -1986,19 +1992,564 @@
             this.upiTimerInterval = setInterval(updateDomTick, 1000);
         }
 
+        isMobileCheckout() {
+            try { return window.matchMedia('(max-width: 768px)').matches; }
+            catch (_) { return window.innerWidth <= 768; }
+        }
+
+        mobilePayButtonText(summary) {
+            if (this.isSubmitting) return this.paymentMethod === 'PAYU' ? 'Opening PayU…' : 'Placing Order…';
+            const amount = this.formatPrice(summary?.finalPayable || 0);
+            return this.paymentMethod === 'PAY_AT_STORE' ? `Reserve Order (${amount})` : `Pay ${amount}`;
+        }
+
+        validateCheckoutAddress() {
+            const fd = this.formData || {};
+            if (!String(fd.fullName || '').trim()) return 'Please enter your Full Name.';
+            if (!/^\d{10}$/.test(String(fd.phone || '').trim())) return 'Please enter a valid 10-digit mobile number.';
+            if (this.deliveryType !== 'STORE_PICKUP') {
+                if (!String(fd.addressLine || '').trim() || !String(fd.area || '').trim() || !String(fd.city || '').trim()) {
+                    return 'Please fill House/Street, Area, and City.';
+                }
+                if (!/^\d{6}$/.test(String(fd.pincode || '').trim())) return 'Please enter a valid 6-digit Pincode.';
+            }
+            return '';
+        }
+
+        saveMobileCheckoutAddress() {
+            if (this.deliveryType === 'STORE_PICKUP' || !this.formData.saveAddress) return;
+            const addr = {
+                label: this._mcoAddrLabel || 'Home',
+                fullName: String(this.formData.fullName || '').trim(),
+                phone: String(this.formData.phone || '').trim(),
+                email: String(this.formData.email || '').trim(),
+                addressLine: String(this.formData.addressLine || '').trim(),
+                landmark: String(this.formData.landmark || '').trim(),
+                area: String(this.formData.area || '').trim(),
+                city: String(this.formData.city || '').trim(),
+                pincode: String(this.formData.pincode || '').trim()
+            };
+            this.addresses = [addr, ...this.addresses.filter(a => a.addressLine !== addr.addressLine)].slice(0, 4);
+            this.saveJson(STORAGE_KEYS.addresses, this.addresses);
+        }
+
+        syncMobileCheckoutToCart() {
+            if (!this.checkoutWasFromCart) return;
+            this.cart = this.checkoutItems.map(i => ({ ...i }));
+            this.saveJson(STORAGE_KEYS.cart, this.cart);
+            if (typeof this.updateBagBadges === 'function') this.updateBagBadges();
+        }
+
+        renderMobileCheckout(body, summary, activeCheckoutCoupon, prevScroll) {
+            if (this.paymentMethod === 'CASH_ON_DELIVERY' || (this.paymentMethod === 'PAY_AT_STORE' && this.deliveryType === 'HOME_DELIVERY')) {
+                this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
+            } else if (this.paymentMethod === 'UPI_DIRECT') {
+                this.paymentMethod = 'PAYU';
+            }
+
+            const esc = s => this.escapeHtml(String(s ?? ''));
+            const isPickup = this.deliveryType === 'STORE_PICKUP';
+            const fd = this.formData || {};
+            const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
+            const addrLabel = this._mcoAddrLabel
+                || (this.addresses.find(a => a.addressLine && a.addressLine === fd.addressLine) || {}).label
+                || 'Home';
+            const hasAddress = isPickup
+                ? (String(fd.fullName || '').trim() && String(fd.phone || '').trim())
+                : (String(fd.fullName || '').trim() && String(fd.phone || '').trim() && String(fd.addressLine || '').trim() && String(fd.area || '').trim() && String(fd.city || '').trim() && /^\d{6}$/.test(String(fd.pincode || '').trim()));
+            const addrTitle = isPickup
+                ? 'Store Pickup (15 Mins)'
+                : (hasAddress ? `Deliver to ${esc(fd.fullName)} · ${esc(addrLabel)}` : 'Select delivery address');
+            const addrSub = isPickup
+                ? esc(this.storeConfig.store_address)
+                : (hasAddress
+                    ? esc([fd.addressLine, fd.area, fd.city, fd.pincode].filter(Boolean).join(', '))
+                    : 'Tap to add your delivery address');
+
+            const catalog = this.getRecCatalog();
+            const checkoutIds = new Set(this.checkoutItems.map(i => i.productId));
+            const cartCats = new Set(this.checkoutItems.map(i => (catalog.find(p => p.id === i.productId) || {}).category).filter(Boolean));
+            const recs = catalog
+                .filter(p => p && p.id && !checkoutIds.has(p.id) && p.stock_status !== 'out_of_stock')
+                .sort((a, b) => {
+                    const ca = cartCats.has(a.category) ? 0 : 1;
+                    const cb = cartCats.has(b.category) ? 0 : 1;
+                    if (ca !== cb) return ca - cb;
+                    return Number(b.discount_percent || 0) - Number(a.discount_percent || 0);
+                })
+                .slice(0, 6);
+
+            const paymentOptions = [
+                { id: 'PAYU', title: 'Pay Online via PayU', sub: 'UPI, Cards, NetBanking & Wallets', disabled: false },
+                { id: 'PAY_AT_STORE', title: 'Pay at Gajuwaka Store', sub: isPickup ? 'Reserve now & pay during pickup' : 'Switch to Store Pickup to pay at counter', disabled: !isPickup, badge: isPickup ? '' : 'Pickup Only' }
+            ];
+            const payMethodLabel = this.paymentMethod === 'PAY_AT_STORE' ? 'Pay at Store' : 'PayU Online';
+            const payMethodSub = this.paymentMethod === 'PAY_AT_STORE' ? 'Pay during store pickup' : 'UPI, Cards, NetBanking';
+            const couponOpen = Boolean(summary.couponCode || this._mcoCouponOpen);
+            const pinCheck = this.checkPincodeText(fd.pincode, fd);
+            const sheet = this._mcoSheet || null;
+            const addrMode = this._mcoAddrMode === 'form' ? 'form' : 'list';
+
+            body.innerHTML = `
+                <div class="mk-mco">
+                    <div class="mk-mco-scroll" id="mkMcoScroll">
+                        <button type="button" class="mk-mco-addr" id="mkMcoAddrBtn">
+                            <span class="mk-mco-addr-ico"><i class="fa-solid fa-location-dot"></i></span>
+                            <span class="mk-mco-addr-txt">
+                                <strong>${addrTitle}</strong>
+                                <small>${addrSub}</small>
+                            </span>
+                            <i class="fa-solid fa-chevron-down mk-mco-addr-chev"></i>
+                        </button>
+
+                        <section class="mk-mco-card">
+                            <div class="mk-mco-card-head">
+                                <span>Cart Items (${this.checkoutItems.length})</span>
+                                <small>${this.checkoutItems.reduce((n, i) => n + i.quantity, 0)} pcs</small>
+                            </div>
+                            ${this.checkoutItems.map((item, idx) => `
+                                <div class="mk-mco-item">
+                                    <img src="${esc(item.image)}" alt="${esc(item.title)}">
+                                    <div class="mk-mco-item-info">
+                                        <div class="mk-mco-item-title">${esc(item.title)}</div>
+                                        <div class="mk-mco-item-price">
+                                            <strong>${this.formatPrice(item.sellingPrice)}</strong>
+                                            ${item.mrp > item.sellingPrice ? `<s>${this.formatPrice(item.mrp)}</s>` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="mk-mco-qty">
+                                        <button type="button" data-mco-dec="${idx}" aria-label="Decrease quantity">−</button>
+                                        <span>${item.quantity}</span>
+                                        <button type="button" data-mco-inc="${idx}" aria-label="Increase quantity">+</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </section>
+
+                        ${recs.length ? `
+                        <section class="mk-mco-recs">
+                            <div class="mk-mco-recs-head">You may also like</div>
+                            <div class="mk-mco-recs-rail">
+                                ${recs.map(p => `
+                                    <div class="mk-mco-rec">
+                                        <img src="${esc(this.resolveProductImage(p))}" alt="${esc(p.title)}">
+                                        <div class="mk-mco-rec-title">${esc(p.title)}</div>
+                                        <div class="mk-mco-rec-price">
+                                            <strong>${this.formatPrice(p.selling_price)}</strong>
+                                            ${Number(p.mrp || 0) > Number(p.selling_price || 0) ? `<s>${this.formatPrice(p.mrp)}</s>` : ''}
+                                        </div>
+                                        <button type="button" class="mk-mco-rec-add" data-mco-add="${esc(p.id)}">Add</button>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </section>
+                        ` : ''}
+
+                        <section class="mk-mco-card mk-mco-coupons">
+                            <div class="mk-mco-savings-label">SAVINGS CORNER</div>
+                            <details class="mk-offers-acc mk-mco-coupon-acc" id="mkMcoCouponAcc" ${couponOpen ? 'open' : ''}>
+                                <summary class="mk-offers-head">
+                                    <span class="mk-offers-ico"><i class="fa-solid fa-ticket"></i></span>
+                                    <span class="mk-offers-titles">
+                                        <strong>${summary.couponCode ? `Coupon applied: ${esc(summary.couponCode)}` : 'Apply Coupon'}</strong>
+                                        <small>${summary.couponCode
+                                            ? (summary.couponMessage ? esc(summary.couponMessage) : 'Tap to view or change')
+                                            : (activeCoupons.length ? `${activeCoupons.length} offer${activeCoupons.length > 1 ? 's' : ''} available — tap to view` : 'No offers right now')}</small>
+                                    </span>
+                                    <i class="fa-solid fa-chevron-down mk-offers-chevron"></i>
+                                </summary>
+                                <div class="mk-offers-body">
+                                    ${activeCoupons.length ? `
+                                        <div class="mk-coupon-chips" style="margin-bottom: 6px;">
+                                            ${activeCoupons.map(c => {
+                                                const ruleHint = this.formatCouponRuleHint(c);
+                                                return `
+                                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-checkout-coupon-chip="${esc(c.code)}">
+                                                    <span>${esc(c.code)} &bull; ${esc(c.title)}</span>
+                                                    ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.85;">${esc(ruleHint)}</small>` : ''}
+                                                </button>
+                                                `;
+                                            }).join('')}
+                                        </div>
+                                    ` : ''}
+                                    <div class="mk-coupon-input-row">
+                                        <input type="text" id="mkCheckoutCouponInput" value="${esc(activeCheckoutCoupon)}" placeholder="Apply coupon code">
+                                        <button type="button" class="mk-coupon-apply-btn" id="mkApplyCheckoutCouponBtn">Apply</button>
+                                    </div>
+                                    ${activeCheckoutCoupon && summary.couponMessage ? `
+                                        <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${esc(summary.couponMessage)}</div>
+                                    ` : ''}
+                                </div>
+                            </details>
+                        </section>
+
+                        <section class="mk-mco-card mk-mco-bill">
+                            <div class="mk-mco-card-head"><span>Bill Details</span></div>
+                            <div class="mk-summary-rows">
+                                <div class="mk-summary-row"><span>Total MRP</span><span>${this.formatPrice(summary.totalMrp)}</span></div>
+                                <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.formatPrice(summary.totalDiscount)}</span></div>
+                                ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${esc(summary.couponCode)})</span><span>-${this.formatPrice(summary.couponDiscount)}</span></div>` : ''}
+                                ${isPickup ? `
+                                    <div class="mk-summary-row is-green"><span>Delivery Charges (Store Pickup)</span><span>FREE</span></div>
+                                ` : `
+                                    <div class="mk-summary-row"><span>Delivery Charges</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>
+                                `}
+                                <div class="mk-summary-row is-total">
+                                    <span>Total Payable</span>
+                                    <span id="mkMcoTotalPayable">${this.formatPrice(summary.finalPayable)}</span>
+                                </div>
+                            </div>
+                        </section>
+
+                        ${this.checkoutError ? `<div class="mk-form-error mk-mco-error">${esc(this.checkoutError)}</div>` : ''}
+                    </div>
+
+                    <div class="mk-mco-footer">
+                        <button type="button" class="mk-mco-paymethod" id="mkMcoPayMethodBtn">
+                            <span class="mk-mco-paymethod-top">PAY USING <i class="fa-solid fa-caret-up"></i></span>
+                            <strong>${payMethodLabel}</strong>
+                            <small>${payMethodSub}</small>
+                        </button>
+                        <button type="button" class="mk-mco-paybtn" id="mkMcoPayBtn" ${this.isSubmitting ? 'disabled' : ''}>
+                            ${this.isSubmitting ? '<i class="fa-solid fa-spinner fa-spin"></i> ' : ''}${this.mobilePayButtonText(summary)}
+                        </button>
+                    </div>
+
+                    ${sheet ? `<div class="mk-mco-sheet-backdrop" data-mco-close-sheet></div>` : ''}
+
+                    ${sheet === 'addr' ? `
+                    <div class="mk-mco-sheet is-open" role="dialog" aria-modal="true" aria-label="Select delivery address">
+                        <div class="mk-mco-sheet-grab"></div>
+                        <div class="mk-mco-sheet-head">
+                            <strong>${addrMode === 'form' ? 'Add New Address' : 'Select Delivery Address'}</strong>
+                            <button type="button" class="mk-mco-sheet-close" data-mco-close-sheet aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="mk-mco-sheet-body">
+                            <div class="mk-mco-dtype-tabs">
+                                <button type="button" data-mco-dtype="HOME_DELIVERY" class="${!isPickup ? 'is-active' : ''}"><i class="fa-solid fa-house"></i> Home Delivery</button>
+                                <button type="button" data-mco-dtype="STORE_PICKUP" class="${isPickup ? 'is-active' : ''}"><i class="fa-solid fa-store"></i> Store Pickup (15 Mins)</button>
+                            </div>
+                            ${addrMode === 'form' ? `
+                                <div class="mk-mco-addr-form">
+                                    <div class="mk-field">
+                                        <label for="mkFullName">Full Name *</label>
+                                        <input id="mkFullName" type="text" value="${esc(fd.fullName)}" placeholder="Enter your full name">
+                                    </div>
+                                    <div class="mk-field">
+                                        <label for="mkPhone">10-Digit Mobile / WhatsApp Number *</label>
+                                        <input id="mkPhone" type="tel" maxlength="10" value="${esc(fd.phone)}" placeholder="e.g. 9876543210">
+                                    </div>
+                                    <div class="mk-field">
+                                        <label for="mkEmail">Email (Optional, for PayU receipt)</label>
+                                        <input id="mkEmail" type="email" value="${esc(fd.email || '')}" placeholder="name@example.com">
+                                    </div>
+                                    ${isPickup ? `
+                                        <div class="mk-store-pickup-box">
+                                            <i class="fa-solid fa-store"></i>
+                                            <div><strong>Pickup Location:</strong> ${esc(this.storeConfig.store_address)}</div>
+                                        </div>
+                                    ` : `
+                                        <div class="mk-field">
+                                            <label for="mkAddrLine">House No. / Flat / Street *</label>
+                                            <input id="mkAddrLine" type="text" value="${esc(fd.addressLine)}" placeholder="Door No, Building, Street">
+                                        </div>
+                                        <div class="mk-field">
+                                            <label for="mkLandmark">Landmark (Optional)</label>
+                                            <input id="mkLandmark" type="text" value="${esc(fd.landmark)}" placeholder="Near school, temple, etc.">
+                                        </div>
+                                        <div class="mk-form-row-2">
+                                            <div class="mk-field">
+                                                <label for="mkArea">Area / Colony *</label>
+                                                <input id="mkArea" type="text" value="${esc(fd.area)}" placeholder="Enter area or locality">
+                                            </div>
+                                            <div class="mk-field">
+                                                <label for="mkCity">City *</label>
+                                                <input id="mkCity" type="text" value="${esc(fd.city)}" placeholder="Enter city or town">
+                                            </div>
+                                        </div>
+                                        <div class="mk-field">
+                                            <label for="mkPincode">6-Digit Pincode *</label>
+                                            <input id="mkPincode" type="tel" maxlength="6" value="${esc(fd.pincode)}" placeholder="Enter 6-digit PIN">
+                                        </div>
+                                        <div id="mkPincodeNotice" class="mk-pincode-note ${pinCheck.valid ? '' : 'is-warn'}">${esc(pinCheck.text)}</div>
+                                        <label class="mk-check-row">
+                                            <input type="checkbox" id="mkSaveAddrChk" ${fd.saveAddress ? 'checked' : ''}>
+                                            <span>Save this address for future orders</span>
+                                        </label>
+                                    `}
+                                    ${this.checkoutError ? `<div class="mk-form-error">${esc(this.checkoutError)}</div>` : ''}
+                                    <button type="button" class="mk-mco-sheet-primary" id="mkMcoSaveAddrBtn">
+                                        ${isPickup ? 'Save &amp; Continue' : 'Save &amp; Deliver Here'}
+                                    </button>
+                                    ${this.addresses.length && !isPickup ? `<button type="button" class="mk-mco-link-btn" id="mkMcoBackToListBtn">Back to saved addresses</button>` : ''}
+                                </div>
+                            ` : `
+                                ${isPickup ? `
+                                    <div class="mk-mco-pickup-box">
+                                        <i class="fa-solid fa-store"></i>
+                                        <div>
+                                            <strong>Old Gajuwaka Store</strong>
+                                            <span>${esc(this.storeConfig.store_address)}</span>
+                                        </div>
+                                    </div>
+                                ` : `
+                                    <div class="mk-mco-saved-list">
+                                        ${this.addresses.length ? this.addresses.map((a, idx) => `
+                                            <button type="button" class="mk-mco-saved-addr" data-mco-pick-addr="${idx}">
+                                                <span class="mk-mco-radio"></span>
+                                                <span class="mk-mco-saved-txt">
+                                                    <strong>${esc(a.label || 'Home')}</strong>
+                                                    <span>${esc([a.fullName, a.addressLine, a.area, a.city, a.pincode].filter(Boolean).join(', '))}</span>
+                                                </span>
+                                            </button>
+                                        `).join('') : `<div class="mk-mco-empty-addr">No saved addresses yet. Add one to continue.</div>`}
+                                    </div>
+                                `}
+                                <button type="button" class="mk-mco-add-addr-btn" id="mkMcoAddAddrBtn"><i class="fa-solid fa-plus"></i> Add New Address</button>
+                            `}
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    ${sheet === 'pay' ? `
+                    <div class="mk-mco-sheet is-open" role="dialog" aria-modal="true" aria-label="Select payment method">
+                        <div class="mk-mco-sheet-grab"></div>
+                        <div class="mk-mco-sheet-head">
+                            <strong>Pay Using</strong>
+                            <button type="button" class="mk-mco-sheet-close" data-mco-close-sheet aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <div class="mk-mco-sheet-body">
+                            <div class="mk-mco-pay-list">
+                                ${paymentOptions.map(opt => `
+                                    <button type="button" class="mk-mco-pay-opt ${this.paymentMethod === opt.id ? 'is-selected' : ''} ${opt.disabled ? 'is-disabled' : ''}" data-mco-pay-method="${opt.id}" ${opt.disabled ? 'disabled' : ''}>
+                                        <span class="mk-mco-radio"></span>
+                                        <span class="mk-mco-saved-txt">
+                                            <strong>${opt.title} ${opt.badge ? `<em>${opt.badge}</em>` : ''}</strong>
+                                            <span>${opt.sub}</span>
+                                        </span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+
+            const rerender = () => this.renderCheckout();
+            const scrollEl = document.getElementById('mkMcoScroll');
+            if (scrollEl) scrollEl.scrollTop = prevScroll || 0;
+
+            document.getElementById('mkMcoAddrBtn')?.addEventListener('click', () => {
+                this.syncFormDraft();
+                this._mcoSheet = 'addr';
+                this._mcoAddrMode = 'list';
+                this.checkoutError = '';
+                rerender();
+            });
+
+            body.querySelectorAll('[data-mco-close-sheet]').forEach(el => {
+                el.addEventListener('click', () => {
+                    this.syncFormDraft();
+                    this._mcoSheet = null;
+                    this.checkoutError = '';
+                    rerender();
+                });
+            });
+
+            body.querySelectorAll('[data-mco-dtype]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.syncFormDraft();
+                    this.deliveryType = btn.getAttribute('data-mco-dtype');
+                    this.paymentMethod = this.deliveryType === 'STORE_PICKUP' ? 'PAY_AT_STORE' : 'PAYU';
+                    this.checkoutError = '';
+                    rerender();
+                });
+            });
+
+            body.querySelectorAll('[data-mco-pick-addr]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const addr = this.addresses[Number(btn.getAttribute('data-mco-pick-addr'))];
+                    if (!addr) return;
+                    this.formData = { ...this.formData, ...addr, saveAddress: true };
+                    this._mcoAddrLabel = addr.label || 'Home';
+                    this._mcoSheet = null;
+                    this.checkoutError = '';
+                    rerender();
+                });
+            });
+
+            document.getElementById('mkMcoAddAddrBtn')?.addEventListener('click', () => {
+                this._mcoAddrMode = 'form';
+                this.checkoutError = '';
+                rerender();
+            });
+
+            document.getElementById('mkMcoBackToListBtn')?.addEventListener('click', () => {
+                this.syncFormDraft();
+                this._mcoAddrMode = 'list';
+                this.checkoutError = '';
+                rerender();
+            });
+
+            const onAddrFieldEdit = () => {
+                this.syncFormDraft();
+                const pin = (this.formData.pincode || '').replace(/\D/g, '').slice(0, 6);
+                if (/^\d{6}$/.test(pin)) this.lookupIndiaPostArea(pin);
+                this.updateStep1DeliveryNotice();
+            };
+            document.getElementById('mkPincode')?.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                onAddrFieldEdit();
+            });
+            ['mkArea', 'mkCity', 'mkAddrLine', 'mkLandmark'].forEach(id => {
+                document.getElementById(id)?.addEventListener('input', onAddrFieldEdit);
+            });
+            document.getElementById('mkPhone')?.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
+                onAddrFieldEdit();
+            });
+            ['mkFullName', 'mkEmail'].forEach(id => {
+                document.getElementById(id)?.addEventListener('input', onAddrFieldEdit);
+            });
+            document.getElementById('mkSaveAddrChk')?.addEventListener('change', () => {
+                this.syncFormDraft();
+            });
+
+            document.getElementById('mkMcoSaveAddrBtn')?.addEventListener('click', () => {
+                this.syncFormDraft();
+                const err = this.validateCheckoutAddress();
+                if (err) {
+                    this.checkoutError = err;
+                    rerender();
+                    return;
+                }
+                this.saveMobileCheckoutAddress();
+                this.checkoutError = '';
+                this._mcoSheet = null;
+                this._mcoAddrMode = 'list';
+                rerender();
+            });
+
+            body.querySelectorAll('[data-mco-dec]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = Number(btn.getAttribute('data-mco-dec'));
+                    const item = this.checkoutItems[idx];
+                    if (!item || item.quantity <= 1) return;
+                    item.quantity -= 1;
+                    this.syncMobileCheckoutToCart();
+                    rerender();
+                });
+            });
+
+            body.querySelectorAll('[data-mco-inc]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = Number(btn.getAttribute('data-mco-inc'));
+                    const item = this.checkoutItems[idx];
+                    if (!item) return;
+                    item.quantity += 1;
+                    this.syncMobileCheckoutToCart();
+                    rerender();
+                });
+            });
+
+            body.querySelectorAll('[data-mco-add]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const pid = btn.getAttribute('data-mco-add');
+                    const product = catalog.find(p => p.id === pid);
+                    if (!product) return;
+                    const existing = this.checkoutItems.find(i => i.productId === pid);
+                    if (existing) existing.quantity += 1;
+                    else this.checkoutItems.push(this.normalizeCartItem(product, 1));
+                    this.syncMobileCheckoutToCart();
+                    rerender();
+                });
+            });
+
+            const acc = document.getElementById('mkMcoCouponAcc');
+            acc?.addEventListener('toggle', () => { this._mcoCouponOpen = acc.open; });
+
+            body.querySelectorAll('[data-checkout-coupon-chip]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const code = btn.getAttribute('data-checkout-coupon-chip') || '';
+                    this.checkoutCouponCode = (this.checkoutCouponCode === code) ? '' : code;
+                    if (this.checkoutWasFromCart) {
+                        this.appliedCoupon = this.checkoutCouponCode;
+                        try { localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon); } catch (_) {}
+                    }
+                    this._mcoCouponOpen = true;
+                    this.checkoutError = '';
+                    rerender();
+                });
+            });
+
+            document.getElementById('mkApplyCheckoutCouponBtn')?.addEventListener('click', () => {
+                this.checkoutCouponCode = (document.getElementById('mkCheckoutCouponInput')?.value || '').trim().toUpperCase();
+                if (this.checkoutWasFromCart) {
+                    this.appliedCoupon = this.checkoutCouponCode;
+                    try { localStorage.setItem(STORAGE_KEYS.coupon, this.appliedCoupon); } catch (_) {}
+                }
+                this._mcoCouponOpen = true;
+                this.checkoutError = '';
+                rerender();
+            });
+
+            document.getElementById('mkMcoPayMethodBtn')?.addEventListener('click', () => {
+                this.syncFormDraft();
+                this._mcoSheet = 'pay';
+                this.checkoutError = '';
+                rerender();
+            });
+
+            body.querySelectorAll('[data-mco-pay-method]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (btn.disabled) return;
+                    this.paymentMethod = btn.getAttribute('data-mco-pay-method');
+                    this._mcoSheet = null;
+                    this.checkoutError = '';
+                    rerender();
+                });
+            });
+
+            document.getElementById('mkMcoPayBtn')?.addEventListener('click', () => {
+                if (this.isSubmitting) return;
+                this.syncFormDraft();
+                const err = this.validateCheckoutAddress();
+                if (err) {
+                    this.checkoutError = err;
+                    this._mcoSheet = 'addr';
+                    this._mcoAddrMode = 'form';
+                    rerender();
+                    return;
+                }
+                this.saveMobileCheckoutAddress();
+                this.checkoutError = '';
+                if (this.paymentMethod === 'PAYU') {
+                    this.startPayuCheckout(summary);
+                } else {
+                    this.submitOrder(summary);
+                }
+            });
+        }
+
         renderCheckout() {
             const titleEl = document.getElementById('mkCheckoutTitle');
             const backBtn = document.getElementById('mkCheckoutBackBtn');
             const body = document.getElementById('mkCheckoutBody');
             if (!body) return;
 
+            const isMobile = this.isMobileCheckout();
+            const prevScroll = body.scrollTop;
+            const dlgEl = document.getElementById('mkCheckoutDialog');
+            if (dlgEl) dlgEl.classList.toggle('mk-mobile-checkout', isMobile && this.checkoutStep !== 3);
+
             if (titleEl) {
                 titleEl.textContent = this.checkoutStep === 1
-                    ? 'Delivery & Pickup'
-                    : (this.checkoutStep === 2 ? 'Payment Options' : 'Order Confirmed');
+                    ? (isMobile ? 'Checkout' : 'Delivery & Pickup')
+                    : (this.checkoutStep === 2 ? (isMobile ? 'Checkout' : 'Payment Options') : 'Order Confirmed');
             }
             if (backBtn) {
-                backBtn.style.display = this.checkoutStep === 2 ? 'inline-flex' : 'none';
+                backBtn.style.display = (this.checkoutStep === 2 && !isMobile) ? 'inline-flex' : 'none';
             }
 
             const activeCheckoutCoupon = (this.checkoutCouponCode !== undefined)
@@ -2010,6 +2561,11 @@
                 pincode: this.formData.pincode,
                 addressMeta: this.formData
             });
+
+            if (isMobile && this.checkoutStep !== 3) {
+                this.renderMobileCheckout(body, summary, activeCheckoutCoupon, prevScroll);
+                return;
+            }
             const stepperHtml = `
                 <div class="mk-stepper">
                     <div class="mk-step-item ${this.checkoutStep > 1 ? 'is-done' : 'is-active'}">
