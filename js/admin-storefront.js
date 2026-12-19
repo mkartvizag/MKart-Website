@@ -16,10 +16,10 @@
         store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
-        delivery_fee: 49,
+        delivery_fee: 99,
         delivery_fee_ap: 99,
         delivery_fee_national: 199,
-        free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
+        free_delivery_pincodes: [],
         latest_version_code: 3,
         latest_version_name: '2.0.1',
         android_update_url: 'https://www.mkartvizag.in/downloads/MKartStore.apk',
@@ -88,11 +88,9 @@
         setVal('acWhatsapp', c.whatsapp_number || '');
         setVal('acEmail', c.store_email || 'sales@mkartvizag.in');
         setVal('acAddress', c.store_address || '');
-        setVal('acDeliveryFee', c.delivery_fee !== undefined && c.delivery_fee !== null ? Number(c.delivery_fee) : 49);
-        setVal('acDeliveryFeeAp', c.delivery_fee_ap !== undefined && c.delivery_fee_ap !== null ? Number(c.delivery_fee_ap) : 99);
-        setVal('acDeliveryFeeNational', c.delivery_fee_national !== undefined && c.delivery_fee_national !== null ? Number(c.delivery_fee_national) : 199);
-        const pins = Array.isArray(c.free_delivery_pincodes) ? c.free_delivery_pincodes : DEFAULT_APP_CONFIG.free_delivery_pincodes;
-        setVal('acFreeDeliveryPins', pins.join(', '));
+        setVal('acDeliveryFee', c.delivery_fee !== undefined && c.delivery_fee !== null ? Math.max(99, Number(c.delivery_fee)) : 99);
+        setVal('acDeliveryFeeAp', c.delivery_fee_ap !== undefined && c.delivery_fee_ap !== null ? Math.max(99, Number(c.delivery_fee_ap)) : 99);
+        setVal('acDeliveryFeeNational', c.delivery_fee_national !== undefined && c.delivery_fee_national !== null ? Math.max(99, Number(c.delivery_fee_national)) : 199);
         setVal('acUpiId', c.merchant_upi_id || '');
         setVal('acMerchantCode', c.merchant_code || '');
 
@@ -385,13 +383,12 @@
         currentAppConfig.store_email = document.getElementById('acEmail')?.value.trim() || 'sales@mkartvizag.in';
         currentAppConfig.store_address = document.getElementById('acAddress')?.value.trim() || '';
         const rawFee = Number(document.getElementById('acDeliveryFee')?.value);
-        currentAppConfig.delivery_fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+        currentAppConfig.delivery_fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.max(99, Math.round(rawFee)) : 99;
         const rawFeeAp = Number(document.getElementById('acDeliveryFeeAp')?.value);
-        currentAppConfig.delivery_fee_ap = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
+        currentAppConfig.delivery_fee_ap = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.max(99, Math.round(rawFeeAp)) : 99;
         const rawFeeNat = Number(document.getElementById('acDeliveryFeeNational')?.value);
-        currentAppConfig.delivery_fee_national = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
-        const parsedPins = (document.getElementById('acFreeDeliveryPins')?.value || '').split(/[\s,;]+/).map(p => p.replace(/\D/g, '').slice(0, 6)).filter(p => /^\d{6}$/.test(p));
-        currentAppConfig.free_delivery_pincodes = parsedPins.length ? Array.from(new Set(parsedPins)) : [...DEFAULT_APP_CONFIG.free_delivery_pincodes];
+        currentAppConfig.delivery_fee_national = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.max(99, Math.round(rawFeeNat)) : 199;
+        currentAppConfig.free_delivery_pincodes = [];
         currentAppConfig.merchant_upi_id = document.getElementById('acUpiId')?.value.trim() || '';
         currentAppConfig.merchant_code = document.getElementById('acMerchantCode')?.value.trim() || '';
 

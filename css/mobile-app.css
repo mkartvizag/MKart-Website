@@ -60,10 +60,9 @@
 
     body.mka-active #mkOrderToast,
     body #mkOrderToast {
-        top: calc(env(safe-area-inset-top, 0px) + 62px);
-        inset: calc(env(safe-area-inset-top, 0px) + 62px) auto auto 50%;
+        inset: auto auto calc(74px + env(safe-area-inset-bottom, 0px)) 50%;
         width: calc(100vw - 20px);
-        max-width: 400px;
+        max-width: 420px;
         min-width: 0;
         z-index: 100090 !important;
     }
@@ -649,6 +648,72 @@
         width: 100%;
         height: 100%;
         object-fit: contain;
+    }
+
+    /* Bag: You May Also Like rail */
+    .mka-rec-section {
+        margin: 0 12px 4px;
+    }
+
+    .mka-rec-card {
+        flex: 0 0 136px;
+        background: #FFFFFF;
+        border: 1px solid var(--mka-border);
+        border-radius: 13px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .mka-rec-title {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #0F172A;
+        line-height: 1.25;
+        min-height: 2.5em;
+        cursor: pointer;
+    }
+
+    .mka-rec-price-row {
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+        flex-wrap: wrap;
+    }
+
+    .mka-rec-price {
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: var(--mka-dark);
+    }
+
+    .mka-rec-mrp {
+        font-size: 0.66rem;
+        color: #475569;
+        text-decoration: line-through;
+    }
+
+    .mka-rec-add {
+        margin-top: auto;
+        border: 1px solid #FCA5A5;
+        background: #FFF1F1;
+        color: var(--mka-red);
+        border-radius: 8px;
+        padding: 6px 8px;
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 800;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+    }
+
+    .mka-rec-add:active {
+        background: var(--mka-red);
+        color: #FFFFFF;
     }
 
     /* Budget & Sort Chips */

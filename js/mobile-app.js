@@ -196,12 +196,9 @@
             const ord = this.getOrder();
             const info = ord?.getDeliveryFeeInfo
                 ? ord.getDeliveryFeeInfo(clean, 'HOME_DELIVERY')
-                : { fee: clean === '530026' ? 0 : 49, isLocalFree: clean === '530026' };
+                : { fee: 99, isLocalFree: false };
             if (clean.length !== 6) {
                 return { valid: false, isExpress: false, shortText: 'Enter 6-digit PIN', detail: 'Enter a valid 6-digit PIN code to check delivery charges.' };
-            }
-            if (info.isLocalFree) {
-                return { valid: true, isExpress: true, shortText: `Free Delivery (${clean})`, detail: `Free delivery available to ${clean}. Free 15-Min Store Pickup also available.` };
             }
             if (clean.startsWith('530')) {
                 return { valid: true, isExpress: true, shortText: `Delivery to ${clean} • ₹${info.fee}`, detail: `Delivering to ${clean} • ₹${info.fee} delivery charge applies.` };
@@ -1012,13 +1009,21 @@
             }
 
             const bagPin = String(ord.addresses?.[0]?.pincode || this.selectedPincode || '').replace(/\D/g, '').slice(0, 6);
-            const summary = ord.calculateSummary(cart, ord.appliedCoupon, /^\d{6}$/.test(bagPin) ? { deliveryType: 'HOME_DELIVERY', pincode: bagPin, addressMeta: ord.addresses?.[0] || null } : {});
+            const summary = ord.calculateSummary(cart, ord.appliedCoupon, { deliveryType: 'HOME_DELIVERY', pincode: bagPin, addressMeta: ord.addresses?.[0] || null });
             const activeCoupons = (ord.storeConfig?.coupons || []).filter(c => c && c.active !== false);
-            const bagDeliveryRow = /^\d{6}$/.test(bagPin)
-                ? (summary.deliveryFee > 0
-                    ? `<div class="mk-summary-row"><span>Delivery</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`
-                    : `<div class="mk-summary-row is-green"><span>Delivery</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row"><span>Delivery</span><span style="color:#64748b;font-weight:700;">Calculated at checkout</span></div>`;
+            const bagDeliveryRow = `<div class="mk-summary-row"><span>Delivery</span><span>+${this.fmtPrice(summary.deliveryFee)}</span></div>`;
+            const bagIds = new Set(cart.map(i => i.productId));
+            const catalog = this.getProducts();
+            const cartCats = new Set(cart.map(i => (catalog.find(p => p.id === i.productId) || {}).category).filter(Boolean));
+            const recs = catalog
+                .filter(p => p && p.id && !bagIds.has(p.id) && p.stock_status !== 'out_of_stock')
+                .sort((a, b) => {
+                    const ca = cartCats.has(a.category) ? 0 : 1;
+                    const cb = cartCats.has(b.category) ? 0 : 1;
+                    if (ca !== cb) return ca - cb;
+                    return Number(b.discount_percent || 0) - Number(a.discount_percent || 0);
+                })
+                .slice(0, 6);
 
             vp.innerHTML = `
                 <div class="mka-stack" style="padding-bottom: 12px;">
@@ -1047,29 +1052,40 @@
 
                     <!-- Coupons -->
                     <div class="mka-panel">
-                        <div style="font-size:0.86rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
-                            <i class="fa-solid fa-ticket" style="color:#E60000;"></i> Apply Coupon
-                        </div>
-                        ${activeCoupons.length ? `
-                            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                                ${activeCoupons.map(c => {
-                                    const ruleHint = typeof ord.formatCouponRuleHint === 'function' ? ord.formatCouponRuleHint(c) : '';
-                                    return `
-                                    <button type="button" class="mka-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-mka-coupon="${this.esc(c.code)}" style="text-align:left;">
-                                        <span>${this.esc(c.code)} &bull; ${this.esc(c.title)}</span>
-                                        ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.8;">${this.esc(ruleHint)}</small>` : ''}
-                                    </button>
-                                    `;
-                                }).join('')}
+                        <details class="mk-offers-acc" ${summary.couponCode ? 'open' : ''}>
+                            <summary class="mk-offers-head">
+                                <span class="mk-offers-ico"><i class="fa-solid fa-ticket"></i></span>
+                                <span class="mk-offers-titles">
+                                    <strong>${summary.couponCode ? `Coupon applied: ${this.esc(summary.couponCode)}` : 'Offers &amp; Coupons'}</strong>
+                                    <small>${summary.couponCode
+                                        ? (summary.couponMessage ? this.esc(summary.couponMessage) : 'Tap to view or change')
+                                        : (activeCoupons.length ? `${activeCoupons.length} offer${activeCoupons.length > 1 ? 's' : ''} available — tap to view` : 'No offers right now')}</small>
+                                </span>
+                                <i class="fa-solid fa-chevron-down mk-offers-chevron"></i>
+                            </summary>
+                            <div class="mk-offers-body">
+                                ${activeCoupons.length ? `
+                                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                                        ${activeCoupons.map(c => {
+                                            const ruleHint = typeof ord.formatCouponRuleHint === 'function' ? ord.formatCouponRuleHint(c) : '';
+                                            return `
+                                            <button type="button" class="mka-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-mka-coupon="${this.esc(c.code)}" style="text-align:left;">
+                                                <span>${this.esc(c.code)} &bull; ${this.esc(c.title)}</span>
+                                                ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.8;">${this.esc(ruleHint)}</small>` : ''}
+                                            </button>
+                                            `;
+                                        }).join('')}
+                                    </div>
+                                ` : ''}
+                                <div class="mk-coupon-input-row">
+                                    <input type="text" id="mkaCouponInput" value="${this.esc(ord.appliedCoupon)}" placeholder="Enter coupon code">
+                                    <button type="button" class="mk-coupon-apply-btn" id="mkaApplyCouponBtn">Apply</button>
+                                </div>
+                                ${summary.couponMessage ? `
+                                    <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.esc(summary.couponMessage)}</div>
+                                ` : ''}
                             </div>
-                        ` : ''}
-                        <div class="mk-coupon-input-row">
-                            <input type="text" id="mkaCouponInput" value="${this.esc(ord.appliedCoupon)}" placeholder="Enter coupon code">
-                            <button type="button" class="mk-coupon-apply-btn" id="mkaApplyCouponBtn">Apply</button>
-                        </div>
-                        ${summary.couponMessage ? `
-                            <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.esc(summary.couponMessage)}</div>
-                        ` : ''}
+                        </details>
                     </div>
 
                     <!-- Price Details -->
@@ -1088,10 +1104,47 @@
                             Proceed to Checkout (${this.fmtPrice(summary.finalPayable)}) &rarr;
                         </button>
                     </div>
+
+                    ${recs.length ? `
+                    <!-- You May Also Like -->
+                    <div class="mka-rec-section">
+                        <div class="mka-section-head" style="padding:0 0 8px;">
+                            <div class="mka-section-title"><i class="fa-solid fa-wand-magic-sparkles" style="color:#E60000;"></i> You may also like</div>
+                            <span style="font-size:0.68rem; font-weight:700; color:#64748B;">Tap + to add</span>
+                        </div>
+                        <div class="mka-h-rail" style="padding:0;">
+                            ${recs.map(r => {
+                                const rPrice = Number(r.selling_price || 0);
+                                const rMrp = Number(r.mrp || 0);
+                                return `
+                                <div class="mka-rec-card">
+                                    <div class="mka-rail-img-box" data-mka-open="${this.esc(r.id)}">
+                                        <img src="${this.esc(this.getImg(r))}" alt="${this.esc(r.title)}" loading="lazy">
+                                    </div>
+                                    <div class="mka-rec-title" data-mka-open="${this.esc(r.id)}">${this.esc(r.title)}</div>
+                                    <div class="mka-rec-price-row">
+                                        <span class="mka-rec-price">${this.fmtPrice(rPrice)}</span>
+                                        ${rMrp > rPrice ? `<span class="mka-rec-mrp">${this.fmtPrice(rMrp)}</span>` : ''}
+                                    </div>
+                                    <button type="button" class="mka-rec-add" data-mka-rec-add="${this.esc(r.id)}"><i class="fa-solid fa-plus"></i> Add to Bag</button>
+                                </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
                 </div>
             `;
 
             vp.querySelectorAll('[data-mka-open]').forEach(el => el.addEventListener('click', () => this.openProductDetailById(el.getAttribute('data-mka-open'))));
+            vp.querySelectorAll('[data-mka-rec-add]').forEach(b => b.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const prod = this.getProducts().find(x => x.id === b.getAttribute('data-mka-rec-add'));
+                if (prod && ord) {
+                    ord.addToCart(prod, 1, false);
+                    this.renderAll();
+                }
+            }));
             vp.querySelectorAll('[data-mka-cart-inc]').forEach(b => b.addEventListener('click', () => { ord.updateCartQty(b.getAttribute('data-mka-cart-inc'), 1); this.renderAll(); }));
             vp.querySelectorAll('[data-mka-cart-dec]').forEach(b => b.addEventListener('click', () => { ord.updateCartQty(b.getAttribute('data-mka-cart-dec'), -1); this.renderAll(); }));
             vp.querySelectorAll('[data-mka-cart-del]').forEach(b => b.addEventListener('click', () => { ord.removeFromCart(b.getAttribute('data-mka-cart-del')); this.renderAll(); }));

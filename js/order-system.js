@@ -32,10 +32,10 @@
         store_address: 'Shop No: 5, Indira Nagar, Old Gajuwaka, Opp Sree Kanya Theater Road, Visakhapatnam - 530026',
         merchant_upi_id: 'Vyapar.175694221031@hdfcbank',
         merchant_code: '8999',
-        delivery_fee: 49,
+        delivery_fee: 99,
         delivery_fee_ap: 99,
         delivery_fee_national: 199,
-        free_delivery_pincodes: ['530026', '530011', '530012', '530014', '530015', '530031', '530032', '530044', '530046'],
+        free_delivery_pincodes: [],
         live_pill: {
             enabled: false,
             id: '',
@@ -441,31 +441,15 @@
                 info: 'fa-solid fa-bell',
                 error: 'fa-solid fa-triangle-exclamation'
             };
-            const tagByTone = {
-                deal: 'FLASH DROP',
-                success: 'MKART STORE',
-                promo: 'OFFER',
-                wish: 'WISHLIST',
-                info: 'LIVE UPDATE',
-                error: 'NOTICE'
-            };
-
             const iconClass = opts.icon || iconByTone[tone];
-            const tag = opts.tag || tagByTone[tone];
             const title = String(opts.title || '');
             const subtitle = String(opts.subtitle || '');
-            const image = String(opts.image || '');
             const ctaText = String(opts.ctaText || '');
 
             el.className = `mk-order-toast is-${tone}`;
-            el.style.setProperty('--mk-pill-duration', `${duration}ms`);
             el.innerHTML = `
-                <div class="mk-pill-media">
-                    ${image ? `<img src="${this.escapeHtml(image)}" alt="" width="38" height="38" style="width:38px;height:38px;object-fit:cover;border-radius:10px;background:#fff;">` : `<i class="${this.escapeHtml(iconClass)}"></i>`}
-                    <span class="mk-pill-dot"></span>
-                </div>
+                <span class="mk-snack-icon" aria-hidden="true"><i class="${this.escapeHtml(iconClass)}"></i></span>
                 <div class="mk-pill-content">
-                    <span class="mk-pill-tag">${this.escapeHtml(tag)}</span>
                     <div class="mk-pill-title">${this.escapeHtml(title)}</div>
                     ${subtitle ? `<div class="mk-pill-sub">${this.escapeHtml(subtitle)}</div>` : ''}
                 </div>
@@ -475,7 +459,6 @@
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
-                <span class="mk-pill-progress"></span>
             `;
 
             const ctaBtn = document.getElementById('mkPillCtaBtn');
@@ -517,7 +500,7 @@
                 el.addEventListener('touchend', (e) => {
                     const dy = (e.changedTouches?.[0]?.clientY || 0) - startY;
                     const dx = (e.changedTouches?.[0]?.clientX || 0) - startX;
-                    if (dy < -18 || Math.abs(dx) > 48) {
+                    if (Math.abs(dy) > 18 || Math.abs(dx) > 48) {
                         this.hideDynamicPill();
                     }
                 }, { passive: true });
@@ -1115,20 +1098,12 @@
 
         getDeliveryConfig() {
             const rawFee = Number(this.storeConfig?.delivery_fee);
-            const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.round(rawFee) : 49;
+            const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Math.max(99, Math.round(rawFee)) : 99;
             const rawFeeAp = Number(this.storeConfig?.delivery_fee_ap);
-            const feeAp = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.round(rawFeeAp) : 99;
+            const feeAp = Number.isFinite(rawFeeAp) && rawFeeAp >= 0 ? Math.max(99, Math.round(rawFeeAp)) : 99;
             const rawFeeNat = Number(this.storeConfig?.delivery_fee_national);
-            const feeNational = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.round(rawFeeNat) : 199;
-            const rawPins = this.storeConfig?.free_delivery_pincodes;
-            const pinList = Array.isArray(rawPins)
-                ? rawPins
-                : (typeof rawPins === 'string' ? rawPins.split(/[\s,;]+/) : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
-            const cleanPins = pinList
-                .map(p => String(p || '').replace(/\D/g, '').slice(0, 6))
-                .filter(p => /^\d{6}$/.test(p));
-            const freeSet = new Set(cleanPins.length ? cleanPins : DEFAULT_STORE_CONFIG.free_delivery_pincodes);
-            return { fee, feeAp, feeNational, freeSet };
+            const feeNational = Number.isFinite(rawFeeNat) && rawFeeNat >= 0 ? Math.max(99, Math.round(rawFeeNat)) : 199;
+            return { fee, feeAp, feeNational };
         }
 
         isApPincode(pin) {
@@ -1167,9 +1142,9 @@
         }
 
         getDeliveryFeeInfo(pincode, deliveryType = 'HOME_DELIVERY', addressMeta = null) {
-            const { fee, feeAp, feeNational, freeSet } = this.getDeliveryConfig();
+            const { fee, feeAp, feeNational } = this.getDeliveryConfig();
             if (deliveryType === 'STORE_PICKUP') {
-                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
+                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: false, validPin: true, pincode: '530026', reason: 'Store Pickup (Always Free)' };
             }
             const clean = String(pincode || '').replace(/\D/g, '').slice(0, 6);
             const hasPin = /^\d{6}$/.test(clean);
@@ -1209,18 +1184,10 @@
             }
 
             if (!hasPin) {
-                if (addrCheck && addrCheck.status === 'vizag_far') {
-                    return { fee, configuredFee: fee, feeAp, feeNational, isFree: false, isLocalFree: false, validPin: false, pincode: clean, reason: addrCheck.reason };
-                }
-                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: false, validPin: false, pincode: clean, reason: '' };
+                return { fee, configuredFee: fee, feeAp, feeNational, isFree: false, isLocalFree: false, validPin: false, pincode: clean, reason: (addrCheck && addrCheck.reason) || 'Standard delivery' };
             }
 
-            // Tier 1: Fixed free-zone PIN codes + matching local area
-            if (freeSet.has(clean) && (!addrCheck || addrCheck.status === 'local')) {
-                return { fee: 0, configuredFee: fee, feeAp, feeNational, isFree: true, isLocalFree: true, validPin: true, pincode: clean, reason: `Free local delivery (${clean})` };
-            }
-
-            // Tier 2: Visakhapatnam outside free PINs (or PIN/area mismatch) -> ₹49
+            // Tier 1/2: Visakhapatnam (including local PIN codes) -> minimum ₹99 delivery fee
             return {
                 fee,
                 configuredFee: fee,
@@ -1290,6 +1257,26 @@
             }
         }
 
+        getRecCatalog() {
+            const live = Array.isArray(window.mkartCatalog?.products) ? window.mkartCatalog.products : [];
+            if (live.length) return live;
+            if (Array.isArray(this._recCatalog) && this._recCatalog.length) return this._recCatalog;
+            if (!this._recCatalogLoading) {
+                this._recCatalogLoading = true;
+                fetch('data/products.json')
+                    .then(r => (r.ok ? r.json() : []))
+                    .then(d => {
+                        this._recCatalog = Array.isArray(d) ? d : (Array.isArray(d?.products) ? d.products : []);
+                        this._recCatalogLoading = false;
+                        if (this.cart.length && document.getElementById('mkCartDrawer')?.classList.contains('is-open')) {
+                            this.renderCart();
+                        }
+                    })
+                    .catch(() => { this._recCatalogLoading = false; });
+            }
+            return [];
+        }
+
         renderCart() {
             const body = document.getElementById('mkCartBody');
             const footer = document.getElementById('mkCartFooter');
@@ -1315,13 +1302,21 @@
             }
 
             const savedPin = (this.addresses[0]?.pincode || localStorage.getItem('mkart_mob_pincode') || '').replace(/\D/g, '').slice(0, 6);
-            const summary = this.calculateSummary(this.cart, this.appliedCoupon, /^\d{6}$/.test(savedPin) ? { deliveryType: 'HOME_DELIVERY', pincode: savedPin, addressMeta: this.addresses[0] || null } : {});
+            const summary = this.calculateSummary(this.cart, this.appliedCoupon, { deliveryType: this.deliveryType || 'HOME_DELIVERY', pincode: savedPin, addressMeta: this.addresses[0] || null });
             const activeCoupons = (this.storeConfig.coupons || []).filter(c => c && c.active !== false);
-            const deliveryRowHtml = /^\d{6}$/.test(savedPin)
-                ? (summary.deliveryFee > 0
-                    ? `<div class="mk-summary-row"><span>Delivery Charges</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`
-                    : `<div class="mk-summary-row is-green"><span>Delivery Charges</span><span>FREE</span></div>`)
-                : `<div class="mk-summary-row"><span>Delivery Charges</span><span style="color:#64748b;font-weight:700;">Calculated at checkout</span></div>`;
+            const deliveryRowHtml = `<div class="mk-summary-row"><span>Delivery Charges</span><span>+${this.formatPrice(summary.deliveryFee)}</span></div>`;
+            const catalog = this.getRecCatalog();
+            const bagIds = new Set(this.cart.map(i => i.productId));
+            const cartCats = new Set(this.cart.map(i => (catalog.find(p => p.id === i.productId) || {}).category).filter(Boolean));
+            const recs = catalog
+                .filter(p => p && p.id && !bagIds.has(p.id) && p.stock_status !== 'out_of_stock')
+                .sort((a, b) => {
+                    const ca = cartCats.has(a.category) ? 0 : 1;
+                    const cb = cartCats.has(b.category) ? 0 : 1;
+                    if (ca !== cb) return ca - cb;
+                    return Number(b.discount_percent || 0) - Number(a.discount_percent || 0);
+                })
+                .slice(0, 6);
 
             body.innerHTML = `
                 ${this.cart.map(item => `
@@ -1348,27 +1343,40 @@
                 `).join('')}
 
                 <div class="mk-panel-card">
-                    <div class="mk-panel-heading"><i class="fa-solid fa-ticket"></i> Apply Coupon</div>
-                    ${activeCoupons.length ? `
-                        <div class="mk-coupon-chips">
-                            ${activeCoupons.map(c => {
-                                const ruleHint = this.formatCouponRuleHint(c);
-                                return `
-                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-coupon-chip="${this.escapeHtml(c.code)}" title="${this.escapeHtml(ruleHint || c.description || '')}">
-                                    <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
-                                    ${ruleHint ? `<small style="display:block;font-size:0.64rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
-                                </button>
-                                `;
-                            }).join('')}
+                    <details class="mk-offers-acc" ${summary.couponCode ? 'open' : ''}>
+                        <summary class="mk-offers-head">
+                            <span class="mk-offers-ico"><i class="fa-solid fa-ticket"></i></span>
+                            <span class="mk-offers-titles">
+                                <strong>${summary.couponCode ? `Coupon applied: ${this.escapeHtml(summary.couponCode)}` : 'Offers &amp; Coupons'}</strong>
+                                <small>${summary.couponCode
+                                    ? (summary.couponMessage ? this.escapeHtml(summary.couponMessage) : 'Tap to view or change')
+                                    : (activeCoupons.length ? `${activeCoupons.length} offer${activeCoupons.length > 1 ? 's' : ''} available — tap to view` : 'No offers right now')}</small>
+                            </span>
+                            <i class="fa-solid fa-chevron-down mk-offers-chevron"></i>
+                        </summary>
+                        <div class="mk-offers-body">
+                            ${activeCoupons.length ? `
+                                <div class="mk-coupon-chips">
+                                    ${activeCoupons.map(c => {
+                                        const ruleHint = this.formatCouponRuleHint(c);
+                                        return `
+                                        <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-coupon-chip="${this.escapeHtml(c.code)}" title="${this.escapeHtml(ruleHint || c.description || '')}">
+                                            <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
+                                            ${ruleHint ? `<small style="display:block;font-size:0.64rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
+                                        </button>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            ` : ''}
+                            <div class="mk-coupon-input-row">
+                                <input type="text" id="mkCouponInput" value="${this.escapeHtml(this.appliedCoupon)}" placeholder="${activeCoupons[0] ? `Enter coupon code (e.g. ${this.escapeHtml(activeCoupons[0].code)})` : 'Enter coupon code'}">
+                                <button type="button" class="mk-coupon-apply-btn" id="mkApplyCouponBtn">Apply</button>
+                            </div>
+                            ${summary.couponMessage ? `
+                                <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
+                            ` : ''}
                         </div>
-                    ` : ''}
-                    <div class="mk-coupon-input-row">
-                        <input type="text" id="mkCouponInput" value="${this.escapeHtml(this.appliedCoupon)}" placeholder="${activeCoupons[0] ? `Enter coupon code (e.g. ${this.escapeHtml(activeCoupons[0].code)})` : 'Enter coupon code'}">
-                        <button type="button" class="mk-coupon-apply-btn" id="mkApplyCouponBtn">Apply</button>
-                    </div>
-                    ${summary.couponMessage ? `
-                        <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
-                    ` : ''}
+                    </details>
                 </div>
 
                 <div class="mk-panel-card">
@@ -1385,15 +1393,54 @@
 
             footer.style.display = 'flex';
             footer.innerHTML = `
-                <div class="mk-footer-total">
-                    <small>Total Payable</small>
-                    <strong>${this.formatPrice(summary.finalPayable)}</strong>
+                <div class="mk-footer-row">
+                    <div class="mk-footer-total">
+                        <small>Total Payable</small>
+                        <strong>${this.formatPrice(summary.finalPayable)}</strong>
+                    </div>
+                    <button type="button" class="mk-btn-primary" id="mkProceedCheckoutBtn" style="flex: 1;">
+                        Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>
+                    </button>
                 </div>
-                <button type="button" class="mk-btn-primary" id="mkProceedCheckoutBtn" style="flex: 1;">
-                    Proceed to Checkout <i class="fa-solid fa-arrow-right"></i>
-                </button>
+                ${recs.length ? `
+                <div class="mk-cart-recs">
+                    <div class="mk-cart-recs-head">
+                        <span><i class="fa-solid fa-wand-magic-sparkles" style="color:#E60000;"></i> You may also like</span>
+                        <small>Tap + to add</small>
+                    </div>
+                    <div class="mk-cart-recs-rail">
+                        ${recs.map(r => {
+                            const rPrice = Number(r.selling_price ?? r.sellingPrice ?? 0);
+                            const rMrp = Number(r.mrp ?? 0);
+                            return `
+                            <div class="mk-cart-rec-card">
+                                <div class="mk-cart-rec-img" data-cart-rec-open="${this.escapeHtml(r.id)}">
+                                    <img src="${this.escapeHtml(this.resolveProductImage(r))}" alt="${this.escapeHtml(r.title || 'Product')}" loading="lazy">
+                                </div>
+                                <div class="mk-cart-rec-title" data-cart-rec-open="${this.escapeHtml(r.id)}">${this.escapeHtml(r.title || 'Product')}</div>
+                                <div class="mk-cart-rec-price-row">
+                                    <strong>${this.formatPrice(rPrice)}</strong>
+                                    ${rMrp > rPrice ? `<small>${this.formatPrice(rMrp)}</small>` : ''}
+                                </div>
+                                <button type="button" class="mk-cart-rec-add" data-cart-rec-add="${this.escapeHtml(r.id)}">+ Add</button>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+                ` : ''}
             `;
 
+            footer.querySelectorAll('[data-cart-rec-add]').forEach(b => b.addEventListener('click', () => {
+                const prod = this.getRecCatalog().find(p => p.id === b.dataset.cartRecAdd);
+                if (prod) this.addToCart(prod, 1, false);
+            }));
+            footer.querySelectorAll('[data-cart-rec-open]').forEach(el => el.addEventListener('click', () => {
+                const pid = el.dataset.cartRecOpen;
+                this.closeCart();
+                if (window.mkartCatalog?.openModal) window.mkartCatalog.openModal(pid);
+                else window.location.href = `product.html?id=${encodeURIComponent(pid)}`;
+            }));
             body.querySelectorAll('[data-qty-inc]').forEach(b => b.addEventListener('click', () => this.updateCartQty(b.dataset.qtyInc, 1)));
             body.querySelectorAll('[data-qty-dec]').forEach(b => b.addEventListener('click', () => this.updateCartQty(b.dataset.qtyDec, -1)));
             body.querySelectorAll('[data-qty-del]').forEach(b => b.addEventListener('click', () => this.removeFromCart(b.dataset.qtyDel)));
@@ -1510,9 +1557,6 @@
             }
             const poInfo = this._pinLookupCache?.get(clean);
             const poHint = poInfo?.district ? ` (${poInfo.name}, ${poInfo.district})` : '';
-            if (info.isLocalFree) {
-                return { valid: true, fee: 0, text: `✅ Free Delivery available for ${clean}${poHint}.` };
-            }
             return { valid: true, fee: info.fee, text: `🚚 Delivery to ${clean}${poHint} — ${this.formatPrice(info.fee)} delivery fee.` };
         }
 
@@ -2204,17 +2248,12 @@
                                     <span>Delivery Charges (Store Pickup)</span>
                                     <span>FREE</span>
                                 </div>
-                            ` : (summary.deliveryFee > 0 ? `
+                            ` : `
                                 <div class="mk-summary-row">
                                     <span>Delivery Charges</span>
                                     <span>+${this.formatPrice(summary.deliveryFee)}</span>
                                 </div>
-                            ` : `
-                                <div class="mk-summary-row is-green">
-                                    <span>Delivery Charges</span>
-                                    <span>FREE</span>
-                                </div>
-                            `)}
+                            `}
                             <div class="mk-summary-row is-total">
                                 <span>Total Payable</span>
                                 <span style="color: #d30000;">${this.formatPrice(summary.finalPayable)}</span>
@@ -2222,26 +2261,40 @@
                         </div>
 
                         <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0;">
-                            ${activeCoupons.length ? `
-                                <div class="mk-coupon-chips" style="margin-bottom: 6px;">
-                                    ${activeCoupons.map(c => {
-                                        const ruleHint = this.formatCouponRuleHint(c);
-                                        return `
-                                        <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-checkout-coupon-chip="${this.escapeHtml(c.code)}">
-                                            <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
-                                            ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
-                                        </button>
-                                        `;
-                                    }).join('')}
+                            <details class="mk-offers-acc" ${summary.couponCode ? 'open' : ''}>
+                                <summary class="mk-offers-head">
+                                    <span class="mk-offers-ico"><i class="fa-solid fa-ticket"></i></span>
+                                    <span class="mk-offers-titles">
+                                        <strong>${summary.couponCode ? `Coupon applied: ${this.escapeHtml(summary.couponCode)}` : 'Offers &amp; Coupons'}</strong>
+                                        <small>${summary.couponCode
+                                            ? (summary.couponMessage ? this.escapeHtml(summary.couponMessage) : 'Tap to view or change')
+                                            : (activeCoupons.length ? `${activeCoupons.length} offer${activeCoupons.length > 1 ? 's' : ''} available — tap to view` : 'No offers right now')}</small>
+                                    </span>
+                                    <i class="fa-solid fa-chevron-down mk-offers-chevron"></i>
+                                </summary>
+                                <div class="mk-offers-body">
+                                    ${activeCoupons.length ? `
+                                        <div class="mk-coupon-chips" style="margin-bottom: 6px;">
+                                            ${activeCoupons.map(c => {
+                                                const ruleHint = this.formatCouponRuleHint(c);
+                                                return `
+                                                <button type="button" class="mk-coupon-chip ${summary.couponCode === c.code ? 'is-active' : ''}" data-checkout-coupon-chip="${this.escapeHtml(c.code)}">
+                                                    <span>${this.escapeHtml(c.code)} &bull; ${this.escapeHtml(c.title)}</span>
+                                                    ${ruleHint ? `<small style="display:block;font-size:0.62rem;font-weight:700;opacity:0.85;">${this.escapeHtml(ruleHint)}</small>` : ''}
+                                                </button>
+                                                `;
+                                            }).join('')}
+                                        </div>
+                                    ` : ''}
+                                    <div class="mk-coupon-input-row">
+                                        <input type="text" id="mkCheckoutCouponInput" value="${this.escapeHtml(activeCheckoutCoupon)}" placeholder="Apply coupon code">
+                                        <button type="button" class="mk-coupon-apply-btn" id="mkApplyCheckoutCouponBtn">Apply</button>
+                                    </div>
+                                    ${activeCheckoutCoupon && summary.couponMessage ? `
+                                        <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
+                                    ` : ''}
                                 </div>
-                            ` : ''}
-                            <div class="mk-coupon-input-row">
-                                <input type="text" id="mkCheckoutCouponInput" value="${this.escapeHtml(activeCheckoutCoupon)}" placeholder="Apply coupon code">
-                                <button type="button" class="mk-coupon-apply-btn" id="mkApplyCheckoutCouponBtn">Apply</button>
-                            </div>
-                            ${activeCheckoutCoupon && summary.couponMessage ? `
-                                <div class="mk-coupon-msg ${summary.couponValid ? 'is-ok' : 'is-err'}">${this.escapeHtml(summary.couponMessage)}</div>
-                            ` : ''}
+                            </details>
                         </div>
                     </div>
 

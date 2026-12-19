@@ -266,10 +266,9 @@
                                 <button type="button" class="btn btn-primary btn-sm" onclick="saveAppConfig()"><i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish</button>
                             </div>
                             <div class="form-grid">
-                                <div class="form-group"><label>Vizag Fee (Outside Free PINs, ₹)</label><input type="number" min="0" id="acDeliveryFee" class="form-control" placeholder="49"></div>
-                                <div class="form-group"><label>Andhra Pradesh Fee (Outside Vizag, ₹)</label><input type="number" min="0" id="acDeliveryFeeAp" class="form-control" placeholder="99"></div>
-                                <div class="form-group"><label>Outside Andhra Pradesh Fee (₹)</label><input type="number" min="0" id="acDeliveryFeeNational" class="form-control" placeholder="199"></div>
-                                <div class="form-group" style="grid-column:1 / -1;"><label>Free Delivery Nearby PIN Codes (comma-separated)</label><input type="text" id="acFreeDeliveryPins" class="form-control"></div>
+                                <div class="form-group"><label>Vizag Fee (Within 10km / Local, ₹)</label><input type="number" min="99" id="acDeliveryFee" class="form-control" placeholder="99"></div>
+                                <div class="form-group"><label>Andhra Pradesh Fee (Outside Vizag, ₹)</label><input type="number" min="99" id="acDeliveryFeeAp" class="form-control" placeholder="99"></div>
+                                <div class="form-group"><label>Outside Andhra Pradesh Fee (₹)</label><input type="number" min="99" id="acDeliveryFeeNational" class="form-control" placeholder="199"></div>
                             </div>
                             <details style="margin-top:12px;">
                                 <summary style="font-size:0.8rem;font-weight:700;color:#64748b;cursor:pointer;">Legacy Mobile App UPI Settings (Optional)</summary>
