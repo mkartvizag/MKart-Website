@@ -541,6 +541,8 @@
             const vp = document.getElementById('mkaViewport');
             if (!vp) return;
             this.stopHeroTimer();
+            vp.classList.toggle('mka-bag-viewport', this.activeTab === 'bag');
+            document.body.classList.toggle('mka-on-bag', this.activeTab === 'bag');
 
             if (this.activeTab === 'home') this.renderHomeTab(vp);
             else if (this.activeTab === 'categories') this.renderCategoriesTab(vp);
@@ -1025,8 +1027,11 @@
                 })
                 .slice(0, 6);
 
+            const billOpen = Boolean(this.bagBillOpen);
+
             vp.innerHTML = `
-                <div class="mka-stack" style="padding-bottom: 12px;">
+                <div class="mka-bag-page">
+                <div class="mka-stack mka-bag-stack">
                     ${cart.map(item => `
                         <div class="mka-panel" style="display:flex; gap:10px; align-items:center;">
                             <img src="${this.esc(item.image)}" alt="${this.esc(item.title)}" data-mka-open="${this.esc(item.productId)}" style="width:72px; height:72px; object-fit:contain; background:#F8FAFC; border-radius:10px; padding:4px; cursor:pointer;">
@@ -1088,23 +1093,6 @@
                         </details>
                     </div>
 
-                    <!-- Price Details -->
-                    <div class="mka-panel">
-                        <div style="font-size:0.86rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
-                            <i class="fa-solid fa-receipt" style="color:#E60000;"></i> Price Details (${summary.totalItems} items)
-                        </div>
-                        <div class="mk-summary-rows">
-                            <div class="mk-summary-row"><span>Total MRP</span><span>${this.fmtPrice(summary.totalMrp)}</span></div>
-                            <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.fmtPrice(summary.totalDiscount)}</span></div>
-                            ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.esc(summary.couponCode)})</span><span>-${this.fmtPrice(summary.couponDiscount)}</span></div>` : ''}
-                            ${bagDeliveryRow}
-                            <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.fmtPrice(summary.finalPayable)}</span></div>
-                        </div>
-                        <button type="button" id="mkaProceedCheckoutBtn" class="mka-detail-btn-primary" style="width:100%; margin-top:12px; padding:12px;">
-                            Proceed to Checkout (${this.fmtPrice(summary.finalPayable)}) &rarr;
-                        </button>
-                    </div>
-
                     ${recs.length ? `
                     <!-- You May Also Like -->
                     <div class="mka-rec-section">
@@ -1133,6 +1121,34 @@
                         </div>
                     </div>
                     ` : ''}
+                </div>
+                <div class="mka-bag-footer">
+                    <button type="button" class="mka-bill-toggle" id="mkaBillToggleBtn" aria-expanded="${billOpen}" aria-controls="mkaBillPanel">
+                        <span class="mka-bill-toggle-left">
+                            <i class="fa-solid fa-receipt"></i>
+                            <span>Price Details</span>
+                            <small>(${summary.totalItems} item${summary.totalItems > 1 ? 's' : ''})</small>
+                        </span>
+                        <span class="mka-bill-toggle-right">
+                            <strong>${this.fmtPrice(summary.finalPayable)}</strong>
+                            <i class="fa-solid fa-chevron-down mka-bill-chevron"></i>
+                        </span>
+                    </button>
+                    <div class="mka-bill-panel ${billOpen ? 'is-open' : ''}" id="mkaBillPanel">
+                        <div class="mka-bill-panel-inner">
+                            <div class="mka-bill-rows mk-summary-rows">
+                                <div class="mk-summary-row"><span>Total MRP</span><span>${this.fmtPrice(summary.totalMrp)}</span></div>
+                                <div class="mk-summary-row is-green"><span>Product Discount</span><span>-${this.fmtPrice(summary.totalDiscount)}</span></div>
+                                ${summary.couponDiscount > 0 ? `<div class="mk-summary-row is-green"><span>Coupon (${this.esc(summary.couponCode)})</span><span>-${this.fmtPrice(summary.couponDiscount)}</span></div>` : ''}
+                                ${bagDeliveryRow}
+                                <div class="mk-summary-row is-total"><span>Total Payable</span><span>${this.fmtPrice(summary.finalPayable)}</span></div>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="mkaProceedCheckoutBtn" class="mka-detail-btn-primary mka-bag-pay-btn">
+                        Proceed to Checkout (${this.fmtPrice(summary.finalPayable)}) &rarr;
+                    </button>
+                </div>
                 </div>
             `;
 
@@ -1167,6 +1183,13 @@
                     });
                 }
                 this.renderBagTab(vp);
+            });
+            document.getElementById('mkaBillToggleBtn')?.addEventListener('click', () => {
+                this.bagBillOpen = !this.bagBillOpen;
+                const btn = document.getElementById('mkaBillToggleBtn');
+                const panel = document.getElementById('mkaBillPanel');
+                btn?.setAttribute('aria-expanded', String(this.bagBillOpen));
+                panel?.classList.toggle('is-open', this.bagBillOpen);
             });
             document.getElementById('mkaProceedCheckoutBtn')?.addEventListener('click', () => ord.proceedCartToCheckout());
         }
