@@ -67,6 +67,10 @@
         z-index: 100090 !important;
     }
 
+    body.mka-active.mka-on-bag #mkOrderToast {
+        bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+    }
+
     /* ----------------------------------------------------------------------
        1. DARK LAUNCH SPLASH SCREEN (Matches MKartLaunchView)
        ---------------------------------------------------------------------- */
@@ -1095,6 +1099,141 @@
     }
 
     /* ----------------------------------------------------------------------
+       BAG TAB: sticky payment bar with Swiggy-style collapsible bill details
+       ---------------------------------------------------------------------- */
+    .mka-viewport.mka-bag-viewport {
+        padding-bottom: 0;
+    }
+
+    .mka-bag-page {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+    }
+
+    .mka-bag-stack {
+        flex: 1 1 auto;
+        padding-bottom: 14px;
+    }
+
+    .mka-bag-footer {
+        position: sticky;
+        bottom: 0;
+        margin-top: auto;
+        background: #FFFFFF;
+        border-top: 1px solid var(--mka-border);
+        box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.08);
+        padding: 8px 12px 10px;
+        z-index: 20;
+    }
+
+    .mka-bill-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #F8FAFC;
+        border: 1px solid var(--mka-border);
+        border-radius: 10px;
+        padding: 9px 10px;
+        font-family: inherit;
+        cursor: pointer;
+        color: var(--mka-dark);
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mka-bill-toggle:hover {
+        background: #F1F5F9;
+    }
+
+    .mka-bill-toggle:focus-visible {
+        outline: 2px solid var(--mka-red);
+        outline-offset: 2px;
+    }
+
+    .mka-bill-toggle-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+
+    .mka-bill-toggle-left i {
+        color: var(--mka-red);
+        font-size: 0.82rem;
+    }
+
+    .mka-bill-toggle-left small {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748B;
+    }
+
+    .mka-bill-toggle-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+    }
+
+    .mka-bill-toggle-right strong {
+        font-size: 0.9rem;
+        font-weight: 800;
+        color: var(--mka-dark);
+    }
+
+    .mka-bill-chevron {
+        font-size: 0.72rem;
+        color: #475569;
+        transition: transform 200ms ease;
+    }
+
+    .mka-bill-toggle[aria-expanded="true"] .mka-bill-chevron {
+        transform: rotate(180deg);
+    }
+
+    .mka-bill-panel {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 220ms ease;
+    }
+
+    .mka-bill-panel.is-open {
+        grid-template-rows: 1fr;
+    }
+
+    .mka-bill-panel-inner {
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    .mka-bill-rows {
+        padding-top: 10px;
+    }
+
+    .mka-bag-pay-btn {
+        width: 100%;
+        margin-top: 8px;
+        padding: 13px 12px;
+        font-size: 0.9rem;
+    }
+
+    .mka-bag-pay-btn:focus-visible {
+        outline: 2px solid var(--mka-dark);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .mka-bill-panel,
+        .mka-bill-chevron {
+            transition: none;
+        }
+    }
+
+    /* ----------------------------------------------------------------------
        7. FULL-SCREEN OVERLAYS: SEARCH & PRODUCT DETAIL
        ---------------------------------------------------------------------- */
     #mkMobSearchOverlay.is-open,
@@ -1206,5 +1345,741 @@
     }
     body.mka-product-page .mobile-toggle {
         color: #FFFFFF !important;
+    }
+
+    /* ----------------------------------------------------------------------
+       SWIGGY-STYLE SINGLE-PAGE MOBILE CHECKOUT
+       ---------------------------------------------------------------------- */
+    dialog.mk-order-dialog.mk-mobile-checkout {
+        width: 100vw;
+        max-width: 100vw;
+        height: 100dvh;
+        max-height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    dialog.mk-order-dialog.mk-mobile-checkout .mk-dialog-shell {
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+    }
+
+    dialog.mk-order-dialog.mk-mobile-checkout .mk-dialog-header {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    }
+
+    dialog.mk-order-dialog.mk-mobile-checkout .mk-dialog-body {
+        padding: 0;
+        gap: 0;
+        overflow: hidden;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .mk-mco {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        background: #F1F5F9;
+        overflow: hidden;
+    }
+
+    .mk-mco-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 10px 10px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .mk-mco-addr {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 14px;
+        padding: 11px 12px;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mk-mco-addr:focus-visible,
+    .mk-mco-paymethod:focus-visible,
+    .mk-mco-paybtn:focus-visible,
+    .mk-mco-sheet-close:focus-visible,
+    .mk-mco-saved-addr:focus-visible,
+    .mk-mco-pay-opt:focus-visible,
+    .mk-mco-add-addr-btn:focus-visible,
+    .mk-mco-sheet-primary:focus-visible,
+    .mk-mco-rec-add:focus-visible,
+    .mk-mco-qty button:focus-visible {
+        outline: 2px solid #E60000;
+        outline-offset: 2px;
+    }
+
+    .mk-mco-addr-ico {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: #FEF2F2;
+        color: #E60000;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 0.9rem;
+    }
+
+    .mk-mco-addr-txt {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .mk-mco-addr-txt strong {
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: #0F172A;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mk-mco-addr-txt small {
+        font-size: 0.74rem;
+        color: #475569;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .mk-mco-addr-chev {
+        color: #64748B;
+        font-size: 0.75rem;
+        flex-shrink: 0;
+    }
+
+    .mk-mco-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 14px;
+        padding: 12px;
+    }
+
+    .mk-mco-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: #0F172A;
+        margin-bottom: 8px;
+    }
+
+    .mk-mco-card-head small {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748B;
+    }
+
+    .mk-mco-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 0;
+        border-top: 1px solid #F1F5F9;
+    }
+
+    .mk-mco-item:first-of-type {
+        border-top: none;
+        padding-top: 2px;
+    }
+
+    .mk-mco-item img {
+        width: 46px;
+        height: 46px;
+        border-radius: 10px;
+        object-fit: cover;
+        background: #F8FAFC;
+        flex-shrink: 0;
+    }
+
+    .mk-mco-item-info {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .mk-mco-item-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #0F172A;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .mk-mco-item-price {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin-top: 3px;
+        font-size: 0.8rem;
+        color: #0F172A;
+    }
+
+    .mk-mco-item-price s {
+        font-size: 0.7rem;
+        color: #64748B;
+    }
+
+    .mk-mco-qty {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        border: 1px solid #E2E8F0;
+        border-radius: 9px;
+        background: #FFFFFF;
+        flex-shrink: 0;
+        overflow: hidden;
+    }
+
+    .mk-mco-qty button {
+        width: 28px;
+        height: 30px;
+        border: none;
+        background: transparent;
+        color: #E60000;
+        font-size: 1rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mk-mco-qty button:hover {
+        background: #FEF2F2;
+    }
+
+    .mk-mco-qty span {
+        min-width: 18px;
+        text-align: center;
+        font-size: 0.8rem;
+        font-weight: 800;
+        color: #0F172A;
+    }
+
+    .mk-mco-recs {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 14px;
+        padding: 12px 0 12px 12px;
+    }
+
+    .mk-mco-recs-head {
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: #0F172A;
+        margin-bottom: 8px;
+    }
+
+    .mk-mco-recs-rail {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding-right: 12px;
+        padding-bottom: 2px;
+    }
+
+    .mk-mco-rec {
+        flex: 0 0 112px;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 7px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        background: #FFFFFF;
+    }
+
+    .mk-mco-rec img {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+        border-radius: 8px;
+        background: #F8FAFC;
+    }
+
+    .mk-mco-rec-title {
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: #0F172A;
+        line-height: 1.25;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 1.75rem;
+    }
+
+    .mk-mco-rec-price {
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+        font-size: 0.74rem;
+        color: #0F172A;
+    }
+
+    .mk-mco-rec-price s {
+        font-size: 0.64rem;
+        color: #64748B;
+    }
+
+    .mk-mco-rec-add {
+        margin-top: 2px;
+        border: 1px solid #E60000;
+        background: #FFFFFF;
+        color: #E60000;
+        border-radius: 8px;
+        padding: 6px 4px;
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mk-mco-rec-add:hover {
+        background: #FEF2F2;
+    }
+
+    .mk-mco-savings-label {
+        font-size: 0.66rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #64748B;
+        margin-bottom: 2px;
+    }
+
+    .mk-mco-coupon-acc {
+        margin-top: 0;
+    }
+
+    .mk-mco-coupon-acc .mk-offers-head {
+        padding: 8px 0;
+    }
+
+    .mk-mco-coupon-acc .mk-offers-body {
+        padding: 0 0 4px;
+    }
+
+    .mk-mco-bill .mk-summary-rows {
+        margin-top: 2px;
+    }
+
+    .mk-mco-bill .mk-summary-row.is-total {
+        font-size: 0.95rem;
+    }
+
+    .mk-mco-error {
+        margin: 0;
+    }
+
+    .mk-mco-footer {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: #FFFFFF;
+        border-top: 1px solid #E2E8F0;
+        box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.08);
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        flex-shrink: 0;
+    }
+
+    .mk-mco-paymethod {
+        flex: 0 1 42%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        background: transparent;
+        border: none;
+        padding: 4px 2px;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mk-mco-paymethod-top {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.62rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #64748B;
+    }
+
+    .mk-mco-paymethod strong {
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: #0F172A;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .mk-mco-paymethod small {
+        font-size: 0.68rem;
+        color: #475569;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+    }
+
+    .mk-mco-paybtn {
+        flex: 1 1 auto;
+        min-height: 48px;
+        border: none;
+        border-radius: 12px;
+        background: #E60000;
+        color: #FFFFFF;
+        font-family: inherit;
+        font-size: 0.95rem;
+        font-weight: 800;
+        padding: 12px 14px;
+        cursor: pointer;
+        box-shadow: 0 6px 16px rgba(230, 0, 0, 0.25);
+        transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .mk-mco-paybtn:hover:not(:disabled) {
+        background: #C80000;
+    }
+
+    .mk-mco-paybtn:active:not(:disabled) {
+        transform: scale(0.985);
+    }
+
+    .mk-mco-paybtn:disabled {
+        background: #FCA5A5;
+        box-shadow: none;
+        cursor: not-allowed;
+    }
+
+    .mk-mco-sheet-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.5);
+        z-index: 25;
+        animation: mkMcoFade 180ms ease;
+    }
+
+    .mk-mco-sheet {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 88%;
+        background: #FFFFFF;
+        border-radius: 18px 18px 0 0;
+        box-shadow: 0 -12px 34px rgba(15, 23, 42, 0.25);
+        display: flex;
+        flex-direction: column;
+        z-index: 30;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        animation: mkMcoSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes mkMcoSheetUp {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+    }
+
+    @keyframes mkMcoFade {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .mk-mco-sheet-grab {
+        width: 38px;
+        height: 4px;
+        border-radius: 99px;
+        background: #CBD5E1;
+        margin: 8px auto 0;
+        flex-shrink: 0;
+    }
+
+    .mk-mco-sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 16px 10px;
+        flex-shrink: 0;
+    }
+
+    .mk-mco-sheet-head strong {
+        font-size: 1rem;
+        font-weight: 800;
+        color: #0F172A;
+    }
+
+    .mk-mco-sheet-close {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        border: none;
+        background: #F1F5F9;
+        color: #334155;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .mk-mco-sheet-body {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 16px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .mk-mco-dtype-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        background: #F1F5F9;
+        border-radius: 12px;
+        padding: 4px;
+    }
+
+    .mk-mco-dtype-tabs button {
+        border: none;
+        border-radius: 9px;
+        background: transparent;
+        color: #475569;
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 9px 6px;
+        cursor: pointer;
+    }
+
+    .mk-mco-dtype-tabs button.is-active {
+        background: #FFFFFF;
+        color: #E60000;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+    }
+
+    .mk-mco-saved-list,
+    .mk-mco-pay-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .mk-mco-saved-addr,
+    .mk-mco-pay-opt {
+        width: 100%;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 11px;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .mk-mco-saved-addr:hover,
+    .mk-mco-pay-opt:hover:not(:disabled) {
+        border-color: #FCA5A5;
+        background: #FFFBFB;
+    }
+
+    .mk-mco-pay-opt.is-selected {
+        border-color: #E60000;
+        background: #FEF2F2;
+    }
+
+    .mk-mco-pay-opt.is-disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    .mk-mco-radio {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        border: 2px solid #CBD5E1;
+        flex-shrink: 0;
+        margin-top: 1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mk-mco-pay-opt.is-selected .mk-mco-radio,
+    .mk-mco-saved-addr .mk-mco-radio {
+        border-color: #E60000;
+    }
+
+    .mk-mco-pay-opt.is-selected .mk-mco-radio::after,
+    .mk-mco-saved-addr .mk-mco-radio::after {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #E60000;
+    }
+
+    .mk-mco-saved-txt {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .mk-mco-saved-txt strong {
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: #0F172A;
+    }
+
+    .mk-mco-saved-txt strong em {
+        font-style: normal;
+        font-size: 0.62rem;
+        font-weight: 700;
+        color: #B45309;
+        background: #FEF3C7;
+        border-radius: 99px;
+        padding: 2px 6px;
+        margin-left: 4px;
+    }
+
+    .mk-mco-saved-txt span {
+        font-size: 0.74rem;
+        color: #475569;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    .mk-mco-add-addr-btn {
+        width: 100%;
+        border: 1px dashed #E60000;
+        border-radius: 12px;
+        background: #FFFBFB;
+        color: #E60000;
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 800;
+        padding: 11px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+    }
+
+    .mk-mco-add-addr-btn:hover {
+        background: #FEF2F2;
+    }
+
+    .mk-mco-empty-addr {
+        font-size: 0.8rem;
+        color: #475569;
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 12px;
+        text-align: center;
+    }
+
+    .mk-mco-pickup-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        background: #F0FDF4;
+        border: 1px solid #BBF7D0;
+        border-radius: 12px;
+        padding: 11px;
+        font-size: 0.78rem;
+        color: #14532D;
+    }
+
+    .mk-mco-pickup-box i {
+        color: #16A34A;
+        margin-top: 2px;
+    }
+
+    .mk-mco-pickup-box div {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .mk-mco-addr-form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .mk-mco-addr-form .mk-field {
+        margin-bottom: 0;
+    }
+
+    .mk-mco-sheet-primary {
+        width: 100%;
+        border: none;
+        border-radius: 12px;
+        background: #E60000;
+        color: #FFFFFF;
+        font-family: inherit;
+        font-size: 0.9rem;
+        font-weight: 800;
+        padding: 13px 12px;
+        cursor: pointer;
+    }
+
+    .mk-mco-sheet-primary:hover {
+        background: #C80000;
+    }
+
+    .mk-mco-link-btn {
+        border: none;
+        background: transparent;
+        color: #E60000;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        padding: 4px;
+        cursor: pointer;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .mk-mco-sheet,
+        .mk-mco-sheet-backdrop {
+            animation: none;
+        }
     }
 }
