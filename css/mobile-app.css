@@ -3452,128 +3452,314 @@
         flex-shrink: 0;
     }
 
-    /* Counter QR Check-In Card (CRED-style dark) */
-    .mka-loy-checkin-card {
-        background: #121722;
-        border: 1px solid rgba(253, 230, 138, 0.2);
-        border-radius: 20px;
-        padding: 22px 16px;
-        text-align: center;
-        color: #F8FAFC;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+    /* Counter QR Check-In Card (Unified Obsidian + Crimson Loyalty System) */
+    .mka-chk-close-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
     }
 
-    .mka-loy-checkin-card h2 {
-        margin: 8px 0 6px;
-        font-size: 1.18rem;
-        font-weight: 800;
+    .mka-chk-step-pill {
+        background: rgba(230, 0, 0, 0.16);
+        border: 1px solid rgba(255, 77, 77, 0.45);
         color: #FFFFFF;
+        font-size: 0.68rem;
+        font-weight: 800;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
     }
 
-    .mka-loy-checkin-card p {
-        margin: 0 0 14px;
-        font-size: 0.82rem;
-        color: #94A3B8;
-        line-height: 1.45;
+    .mka-chk-hero-body {
+        position: relative;
+        z-index: 1;
+        text-align: center;
+        padding-top: 4px;
     }
 
-    .mka-loy-checkin-icon {
+    .mka-chk-badge-icon {
         width: 56px;
         height: 56px;
         border-radius: 16px;
-        background: rgba(253, 230, 138, 0.14);
-        border: 1px solid rgba(253, 230, 138, 0.35);
-        color: #FDE68A;
+        background: rgba(230, 0, 0, 0.16);
+        border: 1px solid rgba(255, 77, 77, 0.45);
+        color: #FF4D4D;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.55rem;
-        margin-bottom: 8px;
+        font-size: 1.6rem;
+        margin-bottom: 10px;
     }
 
-    .mka-loy-checkin-icon.is-amber {
-        background: rgba(251, 146, 60, 0.16);
-        color: #FDBA74;
+    .mka-chk-badge-icon.is-wa {
+        background: rgba(34, 197, 94, 0.16);
+        border-color: rgba(74, 222, 128, 0.45);
+        color: #4ADE80;
     }
 
-    .mka-loy-big-input {
-        width: 100%;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: #090C12;
-        border-radius: 12px;
-        padding: 13px 14px;
-        font-size: 1rem;
+    .mka-chk-badge-icon.is-green {
+        background: rgba(34, 197, 94, 0.16);
+        border-color: rgba(74, 222, 128, 0.45);
+        color: #4ADE80;
+    }
+
+    .mka-chk-badge-icon.is-amber {
+        background: rgba(245, 158, 11, 0.16);
+        border-color: rgba(253, 230, 138, 0.45);
+        color: #FDE68A;
+    }
+
+    .mka-chk-title {
+        margin: 0 0 6px;
+        font-size: 1.24rem;
         font-weight: 800;
-        font-family: inherit;
         color: #FFFFFF;
-        margin-bottom: 12px;
-        box-sizing: border-box;
+        letter-spacing: -0.02em;
     }
 
-    .mka-loy-form-group {
+    .mka-chk-sub {
+        margin: 0 0 16px;
+        font-size: 0.8rem;
+        color: #CBD5E1;
+        line-height: 1.45;
+    }
+
+    .mka-chk-meta-pill {
+        display: inline-block;
+        background: rgba(8, 9, 13, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #F8FAFC;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 6px 13px;
+        border-radius: 999px;
+    }
+
+    .mka-chk-bill-card {
+        background: #0F1117;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 20px;
+        padding: 16px;
+        color: #F8FAFC;
+        box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .mka-chk-phone-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #171A23;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        padding: 8px 12px;
+        margin-bottom: 14px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #E2E8F0;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .mka-chk-phone-chip i {
+        color: #4ADE80;
+        margin-right: 4px;
+    }
+
+    .mka-chk-inline-edit {
+        border: 1px solid rgba(255, 77, 77, 0.4);
+        background: rgba(230, 0, 0, 0.14);
+        color: #FCA5A5;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mka-chk-field-box {
         text-align: left;
-        margin-bottom: 4px;
+        margin-bottom: 12px;
     }
 
-    .mka-loy-form-group label {
+    .mka-chk-field-box label {
         display: block;
         font-size: 0.74rem;
         font-weight: 800;
-        color: #CBD5E1;
-        margin-bottom: 5px;
+        color: #E2E8F0;
+        margin-bottom: 6px;
     }
 
-    .mka-loy-welcome-banner {
-        background: radial-gradient(circle at top right, #1F2937 0%, #0D111A 100%);
-        border: 1px solid rgba(253, 230, 138, 0.28);
-        color: #FFFFFF;
-        border-radius: 16px;
-        padding: 14px;
-        margin-bottom: 14px;
-        text-align: left;
-    }
-
-    .mka-loy-welcome-top {
+    .mka-chk-input-wrap {
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        font-size: 0.68rem;
+        background: #08090D;
+        border: 1.5px solid rgba(255, 255, 255, 0.16);
+        border-radius: 13px;
+        overflow: hidden;
+        transition: border-color 0.15s ease;
+    }
+
+    .mka-chk-input-wrap:focus-within {
+        border-color: #FF3B3B;
+    }
+
+    .mka-chk-prefix {
+        padding: 0 12px;
+        height: 48px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #141720;
+        border-right: 1px solid rgba(255, 255, 255, 0.1);
+        color: #CBD5E1;
+        font-size: 0.88rem;
         font-weight: 800;
-        color: #FDE68A;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
     }
 
-    .mka-loy-welcome-banner h3 {
-        margin: 4px 0 2px;
-        font-size: 1.1rem;
+    .mka-chk-input {
+        flex: 1;
+        min-width: 0;
+        height: 48px;
+        border: none;
+        background: transparent;
+        padding: 0 12px;
         color: #FFFFFF;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        outline: none;
     }
 
-    .mka-loy-welcome-banner p {
-        margin: 0;
-        font-size: 0.78rem;
+    .mka-chk-input::placeholder {
+        color: #64748B;
+        font-weight: 500;
+        font-size: 0.88rem;
+    }
+
+    .mka-chk-secondary-btn {
+        width: 100%;
+        margin-top: 10px;
+        min-height: 44px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: #151821;
+        color: #E2E8F0;
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .mka-chk-encourage-bar {
+        position: relative;
+        z-index: 1;
+        margin-top: 12px;
+        background: rgba(8, 9, 13, 0.72);
+        border: 1px solid rgba(255, 77, 77, 0.35);
+        color: #FECACA;
+        border-radius: 12px;
+        padding: 10px 12px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .mka-chk-encourage-bar i {
+        color: #FF3B3B;
+        font-size: 0.92rem;
+    }
+
+    .mka-chk-note {
+        margin-top: 10px;
+        text-align: center;
+        font-size: 0.72rem;
         color: #94A3B8;
     }
 
-    .mka-loy-encourage-note {
-        margin-top: 10px;
-        background: rgba(253, 230, 138, 0.12);
-        border: 1px solid rgba(253, 230, 138, 0.26);
-        color: #FDE68A;
-        border-radius: 10px;
-        padding: 8px 10px;
-        font-size: 0.74rem;
-        font-weight: 700;
+    .mka-chk-steps-guide {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
     }
 
-    .mka-loy-encourage-pill {
-        display: inline-block;
-        background: rgba(253, 230, 138, 0.14);
-        border: 1px solid rgba(253, 230, 138, 0.3);
-        color: #FDE68A;
-        font-size: 0.76rem;
-        font-weight: 800;
-        padding: 5px 12px;
+    .mka-chk-guide-item {
+        background: #0F1117;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        padding: 10px 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        text-align: center;
+    }
+
+    .mka-chk-guide-item.is-active {
+        border-color: rgba(255, 59, 59, 0.55);
+        background: linear-gradient(160deg, #1E1114 0%, #0E1016 100%);
+    }
+
+    .mka-chk-guide-item span {
+        width: 24px;
+        height: 24px;
         border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        color: #CBD5E1;
+        font-size: 0.72rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mka-chk-guide-item.is-active span {
+        background: #E60000;
+        color: #FFFFFF;
+    }
+
+    .mka-chk-guide-item strong {
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: #E2E8F0;
+    }
+
+    .mka-chk-summary-box {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin: 0 0 14px;
+        background: rgba(8, 9, 13, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        padding: 10px 12px;
+        text-align: left;
+    }
+
+    .mka-chk-summary-box small {
+        display: block;
+        font-size: 0.62rem;
+        font-weight: 800;
+        color: #94A3B8;
+        letter-spacing: 0.05em;
+    }
+
+    .mka-chk-summary-box strong {
+        display: block;
+        font-size: 0.86rem;
+        font-weight: 800;
+        color: #FFFFFF;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
     }
 
     /* Mystery Gift Card & CRED-Style Game + Scratch Card */

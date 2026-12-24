@@ -138,6 +138,7 @@
             this.checkinPhone = this.phone || '';
             this.checkinLookup = null;
             this.checkinResult = null;
+            this.checkinBill = 0;
             this.checkinError = '';
             this.checkinBusy = false;
 
@@ -1731,6 +1732,7 @@
             this.checkinPhone = this.phone || '';
             this.checkinLookup = null;
             this.checkinResult = null;
+            this.checkinBill = 0;
             this.checkinError = '';
             try {
                 if (typeof window.history?.pushState === 'function' && window.history.state?.mkaModal !== 'checkin') {
@@ -1741,6 +1743,7 @@
         }
 
         closeCheckinView(openLoyaltyCard = false, popHistory = true) {
+            this.killGsap('checkin');
             this.checkinOpen = false;
             try {
                 const params = new URLSearchParams(window.location.search || '');
@@ -1778,116 +1781,240 @@
             this.ensureContainers();
             const view = document.getElementById('mkMobCheckinView');
             if (!view) return;
+            this.killGsap('checkin');
             const wasOpen = view.classList.contains('is-open');
             const prevScrollTop = wasOpen ? (view.querySelector('.mka-loy-scroll')?.scrollTop || 0) : 0;
 
             const lk = this.checkinLookup;
-            const gift = lk?.settings?.current_gift_title || 'Free Store Gift';
+            const cleanPhone = normalizePhone(this.checkinPhone || this.phone || '');
+            const memberId = cleanPhone.length >= 5 ? `MKC${cleanPhone.slice(-5)}` : '';
 
             view.innerHTML = `
                 <header class="mka-loy-topbar">
-                    <button type="button" id="mkaChkCloseBtn" class="mka-icon-btn" aria-label="Close Check-In">
-                        <i class="fa-solid fa-xmark"></i>
+                    <button type="button" id="mkaChkCloseBtn" class="mka-icon-btn mka-chk-close-btn" aria-label="Close Check-In">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                     </button>
-                    <div class="mka-loy-top-title">
-                        <strong>MKart Counter Check-In</strong>
-                        <small>Collect 3 Stamps = Free Gift</small>
+                    <div class="mka-loy-top-brand">
+                        <img src="images/icon-192.png" alt="MKart" width="34" height="34" decoding="sync" loading="eager" class="mka-loy-top-logo">
+                        <div class="mka-loy-top-title">
+                            <strong>Mkart<span>.</span></strong>
+                            <small>Counter QR Check-In</small>
+                        </div>
                     </div>
-                    <div style="width:34px;"></div>
+                    <span class="mka-chk-step-pill">Step ${this.checkinStep}/3</span>
                 </header>
 
                 <div class="mka-loy-scroll">
                     ${this.checkinStep === 1 ? `
-                        <div class="mka-loy-checkin-card">
-                            <div class="mka-loy-checkin-icon"><i class="fa-brands fa-whatsapp"></i></div>
-                            <h2>Enter Your WhatsApp Number</h2>
-                            <p>We'll check your loyalty stamps &amp; level automatically.</p>
-                            <input type="tel" id="mkaChkPhoneInp" class="mka-loy-big-input" maxlength="10" inputmode="numeric" value="${esc(this.checkinPhone)}" placeholder="10-digit mobile number">
-                            ${this.checkinError ? `<div class="mka-loy-err">${esc(this.checkinError)}</div>` : ''}
-                            <button type="button" id="mkaChkContinueBtn" class="mka-loy-primary-btn" ${this.checkinBusy ? 'disabled' : ''}>
-                                ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin"></i> Checking...' : 'Continue <i class="fa-solid fa-arrow-right"></i>'}
-                            </button>
+                        <div class="mka-loy-hero mka-chk-hero">
+                            <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                            <div class="mka-loy-pass-top">
+                                <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown" aria-hidden="true"></i> MKART LOYALTY CLUB</span>
+                                <div class="mka-loy-hero-lvl"><span>STEP 1</span></div>
+                            </div>
+                            <div class="mka-chk-hero-body">
+                                <div class="mka-chk-badge-icon is-wa"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></div>
+                                <h2 class="mka-chk-title">Enter WhatsApp Number</h2>
+                                <p class="mka-chk-sub">Check your existing Loyalty stamps or join the club in 10 seconds to earn today&rsquo;s stamp.</p>
+
+                                <div class="mka-chk-field-box">
+                                    <label for="mkaChkPhoneInp">WhatsApp Mobile Number</label>
+                                    <div class="mka-chk-input-wrap">
+                                        <span class="mka-chk-prefix">+91</span>
+                                        <input type="tel" id="mkaChkPhoneInp" class="mka-chk-input" maxlength="10" inputmode="numeric" autocomplete="tel-national" value="${esc(this.checkinPhone)}" placeholder="10-digit mobile number">
+                                    </div>
+                                </div>
+                                ${this.checkinError ? `<div class="mka-loy-err">${esc(this.checkinError)}</div>` : ''}
+                                <button type="button" id="mkaChkContinueBtn" class="mka-loy-primary-btn" ${this.checkinBusy ? 'disabled' : ''}>
+                                    ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Checking...' : 'Continue <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="mka-chk-steps-guide">
+                            <div class="mka-chk-guide-item is-active">
+                                <span>1</span>
+                                <strong>Number</strong>
+                            </div>
+                            <div class="mka-chk-guide-item">
+                                <span>2</span>
+                                <strong>Bill Amount</strong>
+                            </div>
+                            <div class="mka-chk-guide-item">
+                                <span>3</span>
+                                <strong>Earn M. Stamp</strong>
+                            </div>
                         </div>
                     ` : (this.checkinStep === 2 && lk ? (
                         lk.today_visit ? `
-                            <div class="mka-loy-checkin-card">
-                                <div class="mka-loy-checkin-icon ${lk.today_visit.status === 'approved' ? 'is-green' : 'is-amber'}">
-                                    <i class="fa-solid ${lk.today_visit.status === 'approved' ? 'fa-circle-check' : 'fa-hourglass-half'}"></i>
+                            <div class="mka-loy-hero mka-chk-hero">
+                                <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                                <div class="mka-loy-pass-top">
+                                    <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown" aria-hidden="true"></i> MKART LOYALTY CLUB</span>
+                                    <div class="mka-loy-hero-lvl"><span>LEVEL ${lk.current_level}</span></div>
                                 </div>
-                                <h2>Hi ${esc(lk.name || 'Customer')}!</h2>
-                                <div class="mka-loy-encourage-pill">
-                                    Level ${lk.current_level} &bull; ${lk.total_stamps} Stamp${lk.total_stamps === 1 ? '' : 's'} Collected
+                                <div class="mka-chk-hero-body">
+                                    <div class="mka-chk-badge-icon ${lk.today_visit.status === 'approved' ? 'is-green' : 'is-amber'}">
+                                        <i class="fa-solid ${lk.today_visit.status === 'approved' ? 'fa-circle-check' : 'fa-hourglass-half'}" aria-hidden="true"></i>
+                                    </div>
+                                    <h2 class="mka-chk-title">Hi ${esc(lk.name || 'Member')}</h2>
+                                    <div class="mka-chk-meta-pill">
+                                        ${memberId ? `${esc(memberId)} &bull; ` : ''}Level ${lk.current_level} &bull; ${lk.total_stamps} Stamp${lk.total_stamps === 1 ? '' : 's'}
+                                    </div>
+                                    <p class="mka-chk-sub" style="margin-top:12px;">
+                                        ${lk.today_visit.status === 'approved'
+                                            ? `Today&rsquo;s stamp is already added (Bill ₹${Math.round(lk.today_visit.bill_amount)}). One visit stamp counts per day &mdash; see you tomorrow!`
+                                            : `Today&rsquo;s bill (₹${Math.round(lk.today_visit.bill_amount)}) is already sent to counter staff for confirmation.`}
+                                    </p>
+                                    <button type="button" id="mkaChkOpenCardBtn" class="mka-loy-primary-btn">Open My Loyalty Card</button>
+                                    <button type="button" id="mkaChkDiffNumBtn" class="mka-chk-secondary-btn">Use a different mobile number</button>
                                 </div>
-                                <p style="margin-top:10px;">
-                                    ${lk.today_visit.status === 'approved'
-                                        ? `Today's stamp is already added (Bill ₹${Math.round(lk.today_visit.bill_amount)}). Only 1 visit stamp per day counts — see you tomorrow!`
-                                        : `Today's bill (₹${Math.round(lk.today_visit.bill_amount)}) is already sent to the counter admin for confirmation.`}
-                                </p>
-                                <button type="button" id="mkaChkOpenCardBtn" class="mka-loy-primary-btn">Open My Loyalty Card</button>
-                                <button type="button" id="mkaChkDiffNumBtn" class="mka-loy-link-btn" style="margin-top:10px;">Use a different mobile number</button>
                             </div>
                         ` : (lk.exists ? `
-                            <div class="mka-loy-checkin-card">
-                                <div class="mka-loy-welcome-banner">
-                                    <div class="mka-loy-welcome-top">
-                                        <span>WELCOME BACK</span>
-                                        <strong>Level ${lk.current_level}</strong>
-                                    </div>
-                                    <h3>${esc(lk.name)}! 🎉</h3>
-                                    <p>You have collected <strong>${lk.total_stamps} Stamp${lk.total_stamps === 1 ? '' : 's'}</strong> so far.</p>
-                                    <div class="mka-loy-mini-stamps" style="margin-top:10px;">
-                                        ${[1, 2, 3].map(slot => {
-                                            const num = ((lk.current_level - 1) * 3) + slot;
-                                            const done = slot <= lk.level_progress;
-                                            return `
-                                                <div class="mka-loy-mini-dot ${done ? 'is-done' : ''}">
-                                                    <span class="dot-circle">${done ? stampLogoHtml() : num}</span>
-                                                    <span class="dot-lbl">Stamp ${num}</span>
-                                                </div>
-                                            `;
-                                        }).join('')}
-                                    </div>
-                                    <div class="mka-loy-encourage-note">
-                                        <i class="fa-solid fa-gift"></i> Just <strong>${lk.stamps_to_next} more visit${lk.stamps_to_next === 1 ? '' : 's'}</strong> to unlock a <strong>Surprise Mystery Gift</strong>!
+                            <div class="mka-loy-hero mka-chk-hero">
+                                <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                                <div class="mka-loy-pass-top">
+                                    <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown" aria-hidden="true"></i> MKART LOYALTY CLUB</span>
+                                    <div class="mka-loy-hero-lvl"><span>LEVEL ${lk.current_level}</span></div>
+                                </div>
+                                <div class="mka-loy-hero-row">
+                                    <div>
+                                        <div class="mka-loy-hero-hello">Welcome back, ${esc(lk.name)}</div>
+                                        <div class="mka-loy-hero-stats">
+                                            ${memberId ? `Member ID: ${esc(memberId)} &bull; ` : ''}${lk.total_stamps} Stamp${lk.total_stamps === 1 ? '' : 's'} Collected
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div class="mka-loy-form-group">
-                                    <label for="mkaChkBillInp">Today's Bill Amount (₹)</label>
-                                    <input type="number" id="mkaChkBillInp" class="mka-loy-big-input" min="1" inputmode="decimal" placeholder="e.g. 350">
+                                <div class="mka-loy-stamps-grid" style="margin-top:14px;position:relative;z-index:1;">
+                                    ${[1, 2, 3].map(slot => {
+                                        const baseStamp = (Number(lk.current_level || 1) - 1) * 3;
+                                        const num = baseStamp + slot;
+                                        const done = slot <= Number(lk.level_progress || 0);
+                                        const isNext = slot === Number(lk.level_progress || 0) + 1;
+                                        const isRewardSlot = slot === 3;
+                                        return `
+                                            <div class="mka-loy-stamp-box ${done ? 'is-done' : (isNext ? 'is-next' : '')}">
+                                                <div class="mka-loy-stamp-circle">
+                                                    ${done ? stampLogoHtml() : (isRewardSlot ? '<i class="fa-solid fa-gift" aria-hidden="true"></i>' : num)}
+                                                </div>
+                                                <div class="mka-loy-stamp-label">Stamp ${num}</div>
+                                                <div class="mka-loy-stamp-tag ${done ? 'is-earned' : (isRewardSlot ? 'is-mystery' : (isNext ? 'is-next-tag' : ''))}">
+                                                    ${done ? 'EARNED' : (isRewardSlot ? 'FREE GIFT' : (isNext ? 'TODAY' : 'LOCKED'))}
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+
+                                <div class="mka-chk-encourage-bar">
+                                    <i class="fa-solid fa-gift" aria-hidden="true"></i>
+                                    <span>Just <strong>${lk.stamps_to_next} more visit${lk.stamps_to_next === 1 ? '' : 's'}</strong> to unlock a <strong>Surprise Gift!</strong></span>
+                                </div>
+                            </div>
+
+                            <div class="mka-chk-bill-card">
+                                <div class="mka-chk-phone-chip">
+                                    <span><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> +91 ${esc(cleanPhone)}</span>
+                                    <button type="button" id="mkaChkDiffNumBtn" class="mka-chk-inline-edit">Change</button>
+                                </div>
+                                <div class="mka-chk-field-box">
+                                    <label for="mkaChkBillInp">Today&rsquo;s Bill Amount</label>
+                                    <div class="mka-chk-input-wrap">
+                                        <span class="mka-chk-prefix">₹</span>
+                                        <input type="number" id="mkaChkBillInp" class="mka-chk-input" min="1" inputmode="decimal" placeholder="Enter bill amount (e.g. 350)">
+                                    </div>
                                 </div>
                                 ${this.checkinError ? `<div class="mka-loy-err">${esc(this.checkinError)}</div>` : ''}
                                 <button type="button" id="mkaChkSubmitBtn" class="mka-loy-primary-btn" ${this.checkinBusy ? 'disabled' : ''}>
-                                    ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...' : 'Submit for Store Approval'}
+                                    ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Submitting...' : 'Submit for Store Approval <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>'}
                                 </button>
-                                <button type="button" id="mkaChkDiffNumBtn" class="mka-loy-link-btn" style="margin-top:10px;">Change mobile number</button>
+                                <div class="mka-chk-note">1 stamp is awarded per day after MKart counter confirmation.</div>
                             </div>
                         ` : `
-                            <div class="mka-loy-checkin-card">
-                                <div class="mka-loy-badge-pill" style="background:#FEE2E2;color:#B91C1C;margin-bottom:8px;">NEW MEMBER</div>
-                                <h2>Join MKart Loyalty</h2>
-                                <p>Collect 3 stamps on 3 visits &amp; scratch to win a <strong>Surprise Free Gift</strong>!</p>
-                                <div class="mka-loy-form-group">
-                                    <label for="mkaChkNameInp">Your Name</label>
-                                    <input type="text" id="mkaChkNameInp" class="mka-loy-big-input" placeholder="Enter your full name">
+                            <div class="mka-loy-hero mka-chk-hero">
+                                <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                                <div class="mka-loy-pass-top">
+                                    <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown" aria-hidden="true"></i> MKART LOYALTY CLUB</span>
+                                    <div class="mka-loy-hero-lvl"><span>NEW MEMBER</span></div>
                                 </div>
-                                <div class="mka-loy-form-group">
-                                    <label for="mkaChkBillInp">Today's Bill Amount (₹)</label>
-                                    <input type="number" id="mkaChkBillInp" class="mka-loy-big-input" min="1" inputmode="decimal" placeholder="e.g. 350">
+                                <div class="mka-loy-hero-row">
+                                    <div>
+                                        <div class="mka-loy-hero-hello">Join MKart Loyalty</div>
+                                        <div class="mka-loy-hero-stats">Collect 3 stamps on 3 visits to win a Surprise Free Gift</div>
+                                    </div>
+                                </div>
+
+                                <div class="mka-loy-stamps-grid" style="margin-top:14px;position:relative;z-index:1;">
+                                    <div class="mka-loy-stamp-box is-next">
+                                        <div class="mka-loy-stamp-circle">1</div>
+                                        <div class="mka-loy-stamp-label">Stamp 1</div>
+                                        <div class="mka-loy-stamp-tag is-next-tag">TODAY</div>
+                                    </div>
+                                    <div class="mka-loy-stamp-box">
+                                        <div class="mka-loy-stamp-circle">2</div>
+                                        <div class="mka-loy-stamp-label">Stamp 2</div>
+                                        <div class="mka-loy-stamp-tag">NEXT VISIT</div>
+                                    </div>
+                                    <div class="mka-loy-stamp-box">
+                                        <div class="mka-loy-stamp-circle"><i class="fa-solid fa-gift" aria-hidden="true"></i></div>
+                                        <div class="mka-loy-stamp-label">Stamp 3</div>
+                                        <div class="mka-loy-stamp-tag is-mystery">FREE GIFT</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mka-chk-bill-card">
+                                <div class="mka-chk-phone-chip">
+                                    <span><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> +91 ${esc(cleanPhone)}</span>
+                                    <button type="button" id="mkaChkDiffNumBtn" class="mka-chk-inline-edit">Change</button>
+                                </div>
+                                <div class="mka-chk-field-box">
+                                    <label for="mkaChkNameInp">Your Name</label>
+                                    <div class="mka-chk-input-wrap">
+                                        <span class="mka-chk-prefix"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
+                                        <input type="text" id="mkaChkNameInp" class="mka-chk-input" autocomplete="name" placeholder="Enter your full name">
+                                    </div>
+                                </div>
+                                <div class="mka-chk-field-box">
+                                    <label for="mkaChkBillInp">Today&rsquo;s Bill Amount</label>
+                                    <div class="mka-chk-input-wrap">
+                                        <span class="mka-chk-prefix">₹</span>
+                                        <input type="number" id="mkaChkBillInp" class="mka-chk-input" min="1" inputmode="decimal" placeholder="Enter bill amount (e.g. 350)">
+                                    </div>
                                 </div>
                                 ${this.checkinError ? `<div class="mka-loy-err">${esc(this.checkinError)}</div>` : ''}
                                 <button type="button" id="mkaChkSubmitBtn" class="mka-loy-primary-btn" ${this.checkinBusy ? 'disabled' : ''}>
-                                    ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin"></i> Submitting...' : 'Join &amp; Submit for Approval'}
+                                    ${this.checkinBusy ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Joining...' : 'Join &amp; Submit for Approval <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>'}
                                 </button>
-                                <button type="button" id="mkaChkDiffNumBtn" class="mka-loy-link-btn" style="margin-top:10px;">Change mobile number</button>
+                                <div class="mka-chk-note">1 stamp is awarded per day after MKart counter confirmation.</div>
                             </div>
                         `)
                     ) : `
-                        <div class="mka-loy-checkin-card">
-                            <div class="mka-loy-checkin-icon is-amber"><i class="fa-solid fa-hourglass-half"></i></div>
-                            <h2>Sent to Store Admin!</h2>
-                            <p>${esc(this.checkinResult?.message || 'Please ask the counter staff to confirm your bill so your stamp is added.')}</p>
-                            <button type="button" id="mkaChkOpenCardBtn" class="mka-loy-primary-btn">Open My Loyalty Card</button>
+                        <div class="mka-loy-hero mka-chk-hero">
+                            <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                            <div class="mka-loy-pass-top">
+                                <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown" aria-hidden="true"></i> MKART LOYALTY CLUB</span>
+                                <div class="mka-loy-hero-lvl"><span>PENDING</span></div>
+                            </div>
+                            <div class="mka-chk-hero-body">
+                                <div class="mka-chk-badge-icon is-amber"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i></div>
+                                <h2 class="mka-chk-title">Sent to Store Admin!</h2>
+                                <p class="mka-chk-sub">${esc(this.checkinResult?.message || 'Show this screen to MKart counter staff to confirm your bill and unlock today’s stamp.')}</p>
+                                <div class="mka-chk-summary-box">
+                                    <div>
+                                        <small>MOBILE NUMBER</small>
+                                        <strong>+91 ${esc(cleanPhone)}</strong>
+                                    </div>
+                                    ${this.checkinBill > 0 ? `
+                                        <div>
+                                            <small>BILL AMOUNT</small>
+                                            <strong>₹${Math.round(this.checkinBill)}</strong>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                                <button type="button" id="mkaChkOpenCardBtn" class="mka-loy-primary-btn">Open My Loyalty Card</button>
+                            </div>
                         </div>
                     `)}
                 </div>
@@ -1899,6 +2026,7 @@
             if (nextScrollEl && wasOpen && prevScrollTop > 0) {
                 nextScrollEl.scrollTop = prevScrollTop;
             }
+            this.animateCheckinView(view, wasOpen);
 
             view.querySelector('#mkaChkCloseBtn')?.addEventListener('click', () => this.closeCheckinView(false));
             view.querySelector('#mkaChkDiffNumBtn')?.addEventListener('click', () => {
@@ -1957,6 +2085,7 @@
                 }
                 this.checkinBusy = true;
                 this.checkinError = '';
+                this.checkinBill = bill;
                 this.renderCheckinView();
                 try {
                     const res = await this.rpc('loyalty_submit_visit', {
@@ -1975,6 +2104,27 @@
                 }
                 this.checkinBusy = false;
                 this.renderCheckinView();
+            });
+        }
+
+        animateCheckinView(view, wasOpen) {
+            return this.runGsap('checkin', (gsap) => {
+                const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+                const cards = view.querySelectorAll('.mka-chk-hero, .mka-chk-bill-card, .mka-chk-steps-guide');
+                if (cards.length) {
+                    tl.fromTo(cards,
+                        { y: wasOpen ? 16 : 24, scale: 0.97, autoAlpha: 0 },
+                        { y: 0, scale: 1, autoAlpha: 1, stagger: 0.08, duration: 0.38, clearProps: 'transform,opacity,visibility' }
+                    );
+                }
+                const stampCards = view.querySelectorAll('.mka-chk-hero .mka-loy-stamp-box');
+                if (stampCards.length) {
+                    tl.fromTo(stampCards,
+                        { y: 12, scale: 0.88, autoAlpha: 0 },
+                        { y: 0, scale: 1, autoAlpha: 1, stagger: 0.07, duration: 0.32, ease: 'back.out(1.7)', clearProps: 'transform,opacity,visibility' },
+                        '<0.08'
+                    );
+                }
             });
         }
     }

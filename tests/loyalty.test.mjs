@@ -327,3 +327,39 @@ test('mobile shell and overlays push history entries and unwind step-by-step on 
     assert.match(loyJs, /closeCredModal\(popHistory = true\)/);
     assert.match(ordJs, /_mkaFromPop/);
 });
+
+test('counter QR check-in renders unified Obsidian + Crimson design across step 1, new member, existing member, and submitted pages', () => {
+    const { loyalty, elements } = loadMobileLoyalty({
+        isMobile: true,
+        search: '?loyalty=checkin'
+    });
+
+    assert.equal(loyalty.checkinOpen, true);
+    assert.equal(loyalty.checkinStep, 1);
+    loyalty.renderCheckinView();
+    const chk = elements.get('mkMobCheckinView');
+    assert.match(chk.innerHTML, /MKART LOYALTY CLUB/);
+    assert.match(chk.innerHTML, /Enter WhatsApp Number/);
+    assert.match(chk.innerHTML, /mkaChkPhoneInp/);
+
+    loyalty.checkinStep = 2;
+    loyalty.checkinPhone = '9876543210';
+    loyalty.checkinLookup = { exists: false, current_level: 1, total_stamps: 0, level_progress: 0, stamps_to_next: 3 };
+    loyalty.renderCheckinView();
+    assert.match(chk.innerHTML, /Join MKart Loyalty/);
+    assert.match(chk.innerHTML, /mkaChkNameInp/);
+    assert.match(chk.innerHTML, /mkaChkBillInp/);
+
+    loyalty.checkinLookup = { exists: true, name: 'Arjun', current_level: 1, total_stamps: 1, level_progress: 1, stamps_to_next: 2 };
+    loyalty.renderCheckinView();
+    assert.match(chk.innerHTML, /Welcome back, Arjun/);
+    assert.match(chk.innerHTML, /mka-loy-stamp-logo/);
+    assert.doesNotMatch(chk.innerHTML, /🎉/);
+
+    loyalty.checkinStep = 3;
+    loyalty.checkinBill = 450;
+    loyalty.checkinResult = { message: 'Ask store counter staff to confirm.' };
+    loyalty.renderCheckinView();
+    assert.match(chk.innerHTML, /Sent to Store Admin!/);
+    assert.match(chk.innerHTML, /₹450/);
+});
