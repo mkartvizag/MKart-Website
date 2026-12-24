@@ -2342,13 +2342,6 @@
         font-variant-numeric: tabular-nums;
     }
 
-    .mka-loy-head-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
-    }
-
     .mka-loy-level-chip {
         background: rgba(230, 0, 0, 0.16);
         border: 1px solid rgba(230, 0, 0, 0.55);
@@ -2358,32 +2351,6 @@
         padding: 4px 10px;
         border-radius: 999px;
         white-space: nowrap;
-    }
-
-    .mka-loy-switch-btn {
-        border: 1px solid #2D3242;
-        background: #171A23;
-        color: #E2E8F0;
-        font-family: inherit;
-        font-size: 0.72rem;
-        font-weight: 600;
-        min-height: 36px;
-        padding: 6px 12px;
-        border-radius: 9px;
-        cursor: pointer;
-        touch-action: manipulation;
-        -webkit-tap-highlight-color: transparent;
-        transition: background-color 0.14s ease, border-color 0.14s ease;
-    }
-
-    .mka-loy-switch-btn:active {
-        background: #222736;
-        border-color: #3F465C;
-    }
-
-    .mka-loy-switch-btn:focus-visible {
-        outline: 2px solid #E60000;
-        outline-offset: 2px;
     }
 
     .mka-loy-loading-bar,
@@ -2603,7 +2570,6 @@
         .mka-order-row-btn,
         .mka-subtab-btn,
         .mka-sheet-close-btn,
-        .mka-loy-switch-btn,
         .mka-loy-open-cta {
             transition: none !important;
             transform: none !important;

@@ -413,10 +413,7 @@
                     <div class="mka-loy-watermark" aria-hidden="true">M.</div>
                     <div class="mka-loy-pass-top">
                         <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown"></i> MKART LOYALTY CLUB</span>
-                        <div class="mka-loy-head-actions">
-                            <div class="mka-loy-hero-lvl"><span>LEVEL ${level}</span></div>
-                            <button type="button" id="mkaLoySwitchBtn" class="mka-loy-switch-btn" title="Switch mobile number">Switch</button>
-                        </div>
+                        <div class="mka-loy-hero-lvl"><span>LEVEL ${level}</span></div>
                     </div>
 
                     <div class="mka-loy-hero-row">
@@ -507,11 +504,6 @@
                     window.mkartMobileApp?.renderViewport?.();
                 });
             }
-
-            root.querySelector('#mkaLoySwitchBtn')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.logout();
-            });
 
             const openCard = root.querySelector('#mkaOpenLoyaltyFullCard');
             if (openCard) {

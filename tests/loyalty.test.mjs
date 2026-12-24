@@ -161,6 +161,7 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.match(topHtml, /Your Loyalty Progress/);
     assert.match(topHtml, /Claim Gift!/);
     assert.doesNotMatch(topHtml, /fa-check/);
+    assert.doesNotMatch(topHtml, /mkaLoySwitchBtn/);
     assert.match(topHtml, /1 Surprise Gift Ready!/);
     assert.match(topHtml, /Open card/);
 
