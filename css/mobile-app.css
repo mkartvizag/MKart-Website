@@ -11,6 +11,7 @@
 #mkMobZoomModal,
 #mkMobLoyaltyView,
 #mkMobCheckinView,
+#mkMobCredModal,
 .mka-sheet-backdrop {
     display: none;
 }
@@ -2967,5 +2968,362 @@
         font-weight: 800;
         padding: 5px 12px;
         border-radius: 999px;
+    }
+
+    /* Mystery Gift Card & CRED-Style Game + Scratch Card */
+    .mka-loy-mystery-card {
+        background: linear-gradient(135deg, #0B1120 0%, #1E293B 65%, #3B0764 100%);
+        color: #FFFFFF;
+        border: 1px solid rgba(253, 230, 138, 0.35);
+        border-radius: 16px;
+        padding: 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    }
+
+    .mka-loy-mystery-pill {
+        font-size: 0.68rem;
+        font-weight: 900;
+        color: #FDE68A;
+        letter-spacing: 0.05em;
+    }
+
+    .mka-loy-mystery-body {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 10px 0 12px;
+    }
+
+    .mka-loy-mystery-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #F59E0B, #E60000);
+        color: #FFFFFF;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.35rem;
+        flex-shrink: 0;
+        box-shadow: 0 6px 14px rgba(245, 158, 11, 0.35);
+    }
+
+    .mka-loy-mystery-title {
+        font-size: 0.96rem;
+        font-weight: 800;
+        color: #FFFFFF;
+    }
+
+    .mka-loy-mystery-sub {
+        font-size: 0.74rem;
+        color: #CBD5E1;
+        margin-top: 2px;
+        line-height: 1.35;
+    }
+
+    .mka-loy-claim-btn {
+        width: 100%;
+        border: none;
+        border-radius: 11px;
+        padding: 11px 14px;
+        background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%);
+        color: #0F172A;
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.32);
+    }
+
+    #mkMobCredModal {
+        position: fixed;
+        inset: 0;
+        z-index: 100040;
+        background: rgba(2, 6, 23, 0.84);
+        backdrop-filter: blur(6px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+    }
+
+    #mkMobCredModal.is-open {
+        display: flex;
+    }
+
+    .mka-cred-card {
+        width: 100%;
+        max-width: 360px;
+        background: radial-gradient(circle at top, #1E293B 0%, #090D16 75%);
+        border: 1px solid rgba(253, 230, 138, 0.32);
+        border-radius: 22px;
+        padding: 22px 18px 20px;
+        color: #FFFFFF;
+        position: relative;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        text-align: center;
+    }
+
+    .mka-cred-close {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.08);
+        color: #FFFFFF;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mka-cred-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .mka-cred-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(253, 230, 138, 0.14);
+        border: 1px solid rgba(253, 230, 138, 0.35);
+        color: #FDE68A;
+        font-size: 0.68rem;
+        font-weight: 900;
+        padding: 4px 11px;
+        border-radius: 999px;
+        letter-spacing: 0.06em;
+    }
+
+    .mka-cred-badge.is-win {
+        background: rgba(34, 197, 94, 0.2);
+        border-color: rgba(74, 222, 128, 0.5);
+        color: #86EFAC;
+    }
+
+    .mka-cred-title {
+        margin: 10px 0 4px;
+        font-size: 1.22rem;
+        font-weight: 900;
+        color: #FFFFFF;
+    }
+
+    .mka-cred-sub {
+        margin: 0 0 14px;
+        font-size: 0.78rem;
+        color: #CBD5E1;
+        line-height: 1.45;
+    }
+
+    .mka-cred-pin-pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+        margin-bottom: 12px;
+    }
+
+    .mka-cred-pin-pair input,
+    .mka-cred-pin-single {
+        width: 100%;
+        border: 1.5px solid rgba(253, 230, 138, 0.35);
+        background: rgba(15, 23, 42, 0.85);
+        color: #FFFFFF;
+        border-radius: 12px;
+        padding: 12px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        text-align: center;
+        letter-spacing: 0.22em;
+        font-family: inherit;
+        margin-bottom: 12px;
+        box-sizing: border-box;
+    }
+
+    .mka-cred-pin-pair input {
+        margin-bottom: 0;
+        font-size: 0.92rem;
+        letter-spacing: 0.14em;
+    }
+
+    .mka-cred-gold-btn {
+        width: 100%;
+        border: none;
+        border-radius: 13px;
+        padding: 13px 16px;
+        background: linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%);
+        color: #0F172A;
+        font-family: inherit;
+        font-size: 0.9rem;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
+    }
+
+    .mka-cred-gold-btn:disabled {
+        opacity: 0.7;
+    }
+
+    .mka-cred-hint {
+        margin-top: 10px;
+        font-size: 0.7rem;
+        color: #94A3B8;
+    }
+
+    .mka-cred-link-btn {
+        margin-top: 8px;
+        border: none;
+        background: transparent;
+        color: #93C5FD;
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: underline;
+    }
+
+    .mka-cred-machine {
+        position: relative;
+        width: 150px;
+        height: 150px;
+        margin: 6px auto 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mka-cred-coin-ring {
+        width: 126px;
+        height: 126px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, #FDE68A, #F59E0B, #B45309, #FDE68A);
+        padding: 5px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 32px rgba(245, 158, 11, 0.45);
+    }
+
+    .mka-cred-machine.is-spinning .mka-cred-coin-ring {
+        animation: mkaCredSpin 0.55s linear infinite;
+    }
+
+    .mka-cred-coin-core {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: #0F172A;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.5rem;
+        color: #FDE68A;
+    }
+
+    .mka-cred-particles span {
+        position: absolute;
+        font-size: 1.15rem;
+        opacity: 0;
+    }
+
+    .mka-cred-machine.is-spinning .mka-cred-particles span {
+        animation: mkaCoinPop 0.9s ease-out infinite;
+    }
+    .mka-cred-particles span:nth-child(1) { top: 4px; left: 10px; animation-delay: 0s; }
+    .mka-cred-particles span:nth-child(2) { top: 10px; right: 8px; animation-delay: 0.15s; }
+    .mka-cred-particles span:nth-child(3) { bottom: 12px; left: 4px; animation-delay: 0.3s; }
+    .mka-cred-particles span:nth-child(4) { bottom: 8px; right: 12px; animation-delay: 0.45s; }
+    .mka-cred-particles span:nth-child(5) { top: -8px; left: 50%; animation-delay: 0.25s; }
+
+    @keyframes mkaCredSpin {
+        from { transform: rotate(0deg) scale(1.04); }
+        to { transform: rotate(360deg) scale(1.04); }
+    }
+
+    @keyframes mkaCoinPop {
+        0% { opacity: 0; transform: translateY(10px) scale(0.6); }
+        40% { opacity: 1; transform: translateY(-10px) scale(1.15); }
+        100% { opacity: 0; transform: translateY(-24px) scale(0.8); }
+    }
+
+    .mka-scratch-wrap {
+        position: relative;
+        width: 280px;
+        height: 170px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 2px solid #FDE68A;
+        background: linear-gradient(135deg, #DCFCE7 0%, #FEF9C3 100%);
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+        margin-bottom: 10px;
+    }
+
+    .mka-scratch-under {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        color: #0F172A;
+        padding: 12px;
+    }
+
+    .mka-scratch-under i {
+        font-size: 2rem;
+        color: #E60000;
+    }
+
+    .mka-scratch-under strong {
+        font-size: 0.88rem;
+        font-weight: 900;
+    }
+
+    .mka-scratch-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+    }
+
+    .mka-scratch-progress {
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #FDE68A;
+    }
+
+    .mka-cred-win-box {
+        width: 100%;
+        background: #FFFFFF;
+        color: #0F172A;
+        border-radius: 16px;
+        padding: 14px;
+        margin-bottom: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .mka-confetti-burst {
+        display: flex;
+        gap: 10px;
+        font-size: 1.4rem;
+        margin-bottom: 6px;
+        animation: mkaConfettiIn 0.55s ease-out;
+    }
+
+    @keyframes mkaConfettiIn {
+        0% { transform: scale(0.5) translateY(10px); opacity: 0; }
+        100% { transform: scale(1) translateY(0); opacity: 1; }
     }
 }

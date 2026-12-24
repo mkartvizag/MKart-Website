@@ -692,9 +692,12 @@ CREATE TABLE IF NOT EXISTS public.loyalty_rewards (
     status TEXT NOT NULL DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'claimed')),
     earned_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     expires_at TIMESTAMP WITH TIME ZONE DEFAULT (timezone('utc'::text, now()) + interval '3 months') NOT NULL,
+    scratched_at TIMESTAMP WITH TIME ZONE,
     claimed_at TIMESTAMP WITH TIME ZONE,
     claimed_gift_title TEXT
 );
+
+ALTER TABLE public.loyalty_rewards ADD COLUMN IF NOT EXISTS scratched_at TIMESTAMP WITH TIME ZONE;
 
 CREATE UNIQUE INDEX IF NOT EXISTS loyalty_rewards_phone_level_idx
 ON public.loyalty_rewards (phone, level_number);

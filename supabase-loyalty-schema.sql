@@ -104,9 +104,12 @@ CREATE TABLE IF NOT EXISTS public.loyalty_rewards (
     status TEXT NOT NULL DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'claimed')),
     earned_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     expires_at TIMESTAMP WITH TIME ZONE DEFAULT (timezone('utc'::text, now()) + interval '3 months') NOT NULL,
+    scratched_at TIMESTAMP WITH TIME ZONE,
     claimed_at TIMESTAMP WITH TIME ZONE,
     claimed_gift_title TEXT
 );
+
+ALTER TABLE public.loyalty_rewards ADD COLUMN IF NOT EXISTS scratched_at TIMESTAMP WITH TIME ZONE;
 
 CREATE UNIQUE INDEX IF NOT EXISTS loyalty_rewards_phone_level_idx
 ON public.loyalty_rewards (phone, level_number);
@@ -202,8 +205,8 @@ BEGIN
             'expired_rewards', '[]'::jsonb,
             'recent_visits', '[]'::jsonb,
             'settings', jsonb_build_object(
-                'current_gift_title', v_settings.current_gift_title,
-                'current_gift_subtitle', v_settings.current_gift_subtitle,
+                'current_gift_title', 'Surprise Free Gift',
+                'current_gift_subtitle', 'Complete 3 store visits to unlock & scratch your mystery gift',
                 'instagram_url', v_settings.instagram_url,
                 'whatsapp_group_url', v_settings.whatsapp_group_url
             )
@@ -225,10 +228,12 @@ BEGIN
         jsonb_build_object(
             'id', r.id,
             'level_number', r.level_number,
-            'gift_title', v_settings.current_gift_title,
-            'gift_subtitle', v_settings.current_gift_subtitle,
+            'is_scratched', (r.scratched_at IS NOT NULL),
+            'gift_title', CASE WHEN r.scratched_at IS NOT NULL THEN v_settings.current_gift_title ELSE 'Mystery Free Gift' END,
+            'gift_subtitle', CASE WHEN r.scratched_at IS NOT NULL THEN v_settings.current_gift_subtitle ELSE 'Tap Claim & Scratch to reveal your reward!' END,
             'earned_at', r.earned_at,
             'expires_at', r.expires_at,
+            'scratched_at', r.scratched_at,
             'days_left', GREATEST(0, CEIL(EXTRACT(EPOCH FROM (r.expires_at - now())) / 86400.0)::INTEGER),
             'mpin_required', true
         ) ORDER BY r.level_number DESC
@@ -257,7 +262,7 @@ BEGIN
         jsonb_build_object(
             'id', r.id,
             'level_number', r.level_number,
-            'gift_title', v_settings.current_gift_title,
+            'gift_title', CASE WHEN r.scratched_at IS NOT NULL THEN v_settings.current_gift_title ELSE 'Mystery Free Gift' END,
             'earned_at', r.earned_at,
             'expires_at', r.expires_at
         ) ORDER BY r.expires_at DESC
@@ -307,8 +312,8 @@ BEGIN
         'expired_rewards', v_expired,
         'recent_visits', v_recent_visits,
         'settings', jsonb_build_object(
-            'current_gift_title', v_settings.current_gift_title,
-            'current_gift_subtitle', v_settings.current_gift_subtitle,
+            'current_gift_title', 'Surprise Free Gift',
+            'current_gift_subtitle', 'Complete 3 store visits to unlock & scratch your mystery gift',
             'instagram_url', v_settings.instagram_url,
             'whatsapp_group_url', v_settings.whatsapp_group_url
         )
@@ -474,11 +479,13 @@ BEGIN
         jsonb_build_object(
             'id', r.id,
             'level_number', r.level_number,
-            'claim_code', r.claim_code,
-            'qr_payload', 'MKART-LOYALTY:' || r.claim_code,
-            'gift_title', COALESCE(v_settings.current_gift_title, 'Tempered Glass'),
+            'is_scratched', (r.scratched_at IS NOT NULL),
+            'claim_code', CASE WHEN r.scratched_at IS NOT NULL THEN r.claim_code ELSE NULL END,
+            'qr_payload', CASE WHEN r.scratched_at IS NOT NULL THEN ('MKART-LOYALTY:' || r.claim_code) ELSE NULL END,
+            'gift_title', CASE WHEN r.scratched_at IS NOT NULL THEN COALESCE(v_settings.current_gift_title, 'Tempered Glass') ELSE 'Mystery Free Gift' END,
             'earned_at', r.earned_at,
-            'expires_at', r.expires_at
+            'expires_at', r.expires_at,
+            'scratched_at', r.scratched_at
         ) ORDER BY r.level_number DESC
     ), '[]'::jsonb)
     INTO v_rewards
@@ -494,6 +501,73 @@ $$;
 
 REVOKE ALL ON FUNCTION public.loyalty_reveal_rewards(TEXT, TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.loyalty_reveal_rewards(TEXT, TEXT) TO anon, authenticated;
+
+-- D2. Scratch & Reveal Unclaimed Reward (verifies MPIN, sets scratched_at, returns live gift + 6-digit code & QR)
+CREATE OR REPLACE FUNCTION public.loyalty_mark_scratched(p_phone TEXT, p_reward_id UUID, p_mpin TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_phone TEXT := public.loyalty_normalize_phone(p_phone);
+    v_mpin TEXT := trim(COALESCE(p_mpin, ''));
+    v_cust public.loyalty_customers%ROWTYPE;
+    v_reward public.loyalty_rewards%ROWTYPE;
+    v_settings public.loyalty_settings%ROWTYPE;
+BEGIN
+    IF v_phone !~ '^[0-9]{10}$' OR v_mpin !~ '^[0-9]{4}$' THEN
+        RETURN jsonb_build_object('ok', false, 'message', 'Enter your 4-digit MPIN.');
+    END IF;
+
+    SELECT * INTO v_cust FROM public.loyalty_customers WHERE phone = v_phone LIMIT 1;
+    IF NOT FOUND OR v_cust.mpin IS NULL OR v_cust.mpin <> v_mpin THEN
+        RETURN jsonb_build_object('ok', false, 'message', 'Incorrect MPIN.');
+    END IF;
+
+    SELECT * INTO v_reward
+    FROM public.loyalty_rewards
+    WHERE id = p_reward_id AND phone = v_phone
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('ok', false, 'message', 'Reward not found.');
+    END IF;
+    IF v_reward.status = 'claimed' THEN
+        RETURN jsonb_build_object('ok', false, 'message', 'This reward has already been claimed.');
+    END IF;
+    IF v_reward.expires_at <= now() THEN
+        RETURN jsonb_build_object('ok', false, 'message', 'This reward has expired.');
+    END IF;
+
+    IF v_reward.scratched_at IS NULL THEN
+        UPDATE public.loyalty_rewards
+        SET scratched_at = timezone('utc', now())
+        WHERE id = v_reward.id
+        RETURNING * INTO v_reward;
+    END IF;
+
+    SELECT * INTO v_settings FROM public.loyalty_settings WHERE id = 'default' LIMIT 1;
+
+    RETURN jsonb_build_object(
+        'ok', true,
+        'reward', jsonb_build_object(
+            'id', v_reward.id,
+            'level_number', v_reward.level_number,
+            'is_scratched', true,
+            'claim_code', v_reward.claim_code,
+            'qr_payload', 'MKART-LOYALTY:' || v_reward.claim_code,
+            'gift_title', COALESCE(v_settings.current_gift_title, 'Tempered Glass'),
+            'earned_at', v_reward.earned_at,
+            'expires_at', v_reward.expires_at,
+            'scratched_at', v_reward.scratched_at
+        )
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.loyalty_mark_scratched(TEXT, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.loyalty_mark_scratched(TEXT, UUID, TEXT) TO anon, authenticated;
 
 -- ==============================================================================
 -- ADMIN RPCs (Strictly restricted to authenticated public.is_mkart_admin())

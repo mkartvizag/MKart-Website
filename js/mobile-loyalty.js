@@ -66,7 +66,9 @@
             this.fullOpen = false;
             this.rewardsTab = sessionStorage.getItem(KEYS.rewardsTab) || 'unclaimed';
             this.revealedRewards = null; // In-memory only until MPIN verified
+            this.verifiedMpin = ''; // In-memory only for scratch RPC
             this.revealError = '';
+            this.credModal = null; // { rewardId, levelNumber, stage: 'mpin_setup'|'mpin_verify'|'game'|'spinning'|'scratch'|'revealed', revealedData, error, busy }
 
             // Counter QR check-in state
             this.checkinOpen = false;
@@ -115,6 +117,8 @@
             this.phone = '';
             this.account = null;
             this.revealedRewards = null;
+            this.verifiedMpin = '';
+            this.credModal = null;
             this.revealError = '';
             this.errorMsg = '';
             try {
@@ -249,7 +253,6 @@
             const unclaimed = Array.isArray(acc?.unclaimed_rewards) ? acc.unclaimed_rewards : [];
             const baseStamp = (level - 1) * 3;
             const pendingToday = acc?.today_visit?.status === 'pending';
-            const liveGift = acc?.settings?.current_gift_title || 'Free Store Gift';
 
             return `
                 <div class="mka-loyalty-card" id="mkaOpenLoyaltyFullCard" role="button" tabindex="0" aria-label="Open full loyalty card">
@@ -291,10 +294,10 @@
                     <div class="mka-loy-card-foot">
                         <div class="mka-loy-status-text">
                             ${unclaimed.length > 0
-                                ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Unclaimed Gift Ready!</span>`
+                                ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Surprise Gift Ready! Claim Now</span>`
                                 : (pendingToday
                                     ? `<span class="is-pending"><i class="fa-solid fa-clock"></i> Today's bill awaiting confirmation</span>`
-                                    : `<span><i class="fa-solid fa-sparkles"></i> ${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} for ${esc(liveGift)}</span>`)}
+                                    : `<span><i class="fa-solid fa-sparkles"></i> ${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} for a Mystery Gift</span>`)}
                         </div>
                         <span class="mka-loy-open-cta">View Card <i class="fa-solid fa-chevron-right"></i></span>
                     </div>
@@ -367,6 +370,12 @@
                 div.setAttribute('aria-hidden', 'true');
                 document.body.appendChild(div);
             }
+            if (!document.getElementById('mkMobCredModal')) {
+                const div = document.createElement('div');
+                div.id = 'mkMobCredModal';
+                div.setAttribute('aria-hidden', 'true');
+                document.body.appendChild(div);
+            }
         }
 
         openFullView() {
@@ -386,6 +395,8 @@
         closeFullView(silent = false) {
             this.fullOpen = false;
             this.revealedRewards = null;
+            this.verifiedMpin = '';
+            this.credModal = null;
             this.revealError = '';
             try {
                 sessionStorage.removeItem(KEYS.loyaltyOpen);
@@ -480,10 +491,10 @@
                         </div>
 
                         <div class="mka-loy-gift-strip">
-                            <i class="fa-solid fa-gift"></i>
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
                             <div>
-                                <div style="font-size:0.72rem;opacity:0.8;">Current Store Free Gift</div>
-                                <div style="font-size:0.88rem;font-weight:800;">${esc(settings.current_gift_title)} &bull; <span style="font-weight:600;opacity:0.9;">${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} to unlock</span></div>
+                                <div style="font-size:0.72rem;opacity:0.8;">Mystery Store Reward</div>
+                                <div style="font-size:0.88rem;font-weight:800;">Surprise Free Gift &bull; <span style="font-weight:600;opacity:0.9;">${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} to unlock &amp; scratch</span></div>
                             </div>
                         </div>
 
@@ -589,7 +600,7 @@
 
             if (this.rewardsTab === 'claimed') {
                 if (!claimed.length) {
-                    return `<div class="mka-loy-empty-box">No claimed gifts yet. Complete 3 visits to unlock ${esc(settings.current_gift_title)}!</div>`;
+                    return `<div class="mka-loy-empty-box">No claimed gifts yet. Complete 3 visits to unlock a Mystery Gift!</div>`;
                 }
                 return claimed.map(r => `
                     <div class="mka-loy-reward-card is-claimed">
@@ -613,7 +624,7 @@
                             <span class="mka-loy-rcat">Level ${r.level_number} Gift</span>
                             <span class="mka-loy-rstatus is-expired">EXPIRED</span>
                         </div>
-                        <div class="mka-loy-rgift">${esc(r.gift_title)}</div>
+                        <div class="mka-loy-rgift">${esc(r.gift_title || 'Mystery Free Gift')}</div>
                         <div class="mka-loy-rmeta">Earned ${fmtDate(r.earned_at)} &bull; Expired ${fmtDate(r.expires_at)}</div>
                     </div>
                 `).join('');
@@ -624,7 +635,7 @@
                 return `
                     <div class="mka-loy-empty-box">
                         <i class="fa-solid fa-gift" style="font-size:1.3rem;color:#E60000;margin-bottom:6px;display:block;"></i>
-                        No unclaimed gifts right now. Collect 3 stamps per level to unlock <strong>${esc(settings.current_gift_title)}</strong>!
+                        No unclaimed gifts right now. Complete 3 visits per level to play &amp; unlock a <strong>Surprise Gift</strong>!
                     </div>
                 `;
             }
@@ -632,48 +643,60 @@
             const needsSetup = Boolean(acc?.needs_mpin_setup);
             const revealedMap = new Map((this.revealedRewards || []).map(x => [x.id, x]));
             const isUnlocked = Array.isArray(this.revealedRewards);
+            const hasScratchedRewards = unclaimed.some(r => r.is_scratched);
 
             return `
-                ${needsSetup ? `
-                    <div class="mka-loy-mpin-box is-setup">
-                        <div class="mka-loy-mpin-title"><i class="fa-solid fa-shield-halved"></i> Set Your 4-Digit MPIN</div>
-                        <p class="mka-loy-mpin-sub">Congrats on unlocking your 1st Free Gift! Set a secret 4-digit MPIN to protect and reveal your 6-digit code &amp; QR.</p>
-                        <div class="mka-loy-mpin-grid">
-                            <input type="password" id="mkaLoySetPin1" maxlength="4" inputmode="numeric" placeholder="Enter 4-digit MPIN">
-                            <input type="password" id="mkaLoySetPin2" maxlength="4" inputmode="numeric" placeholder="Confirm MPIN">
-                        </div>
-                        ${this.revealError ? `<div class="mka-loy-err">${esc(this.revealError)}</div>` : ''}
-                        <button type="button" id="mkaLoySetPinBtn" class="mka-loy-primary-btn">Save MPIN &amp; Reveal Gift</button>
-                    </div>
-                ` : (!isUnlocked ? `
+                ${(!needsSetup && hasScratchedRewards && !isUnlocked) ? `
                     <div class="mka-loy-mpin-box">
-                        <div class="mka-loy-mpin-title"><i class="fa-solid fa-lock"></i> Enter MPIN to Reveal Code &amp; QR</div>
-                        <p class="mka-loy-mpin-sub">Enter your 4-digit MPIN to view your 6-digit gift code &amp; QR for store redemption.</p>
+                        <div class="mka-loy-mpin-title"><i class="fa-solid fa-lock"></i> Enter MPIN to View Your Gift Code &amp; QR</div>
+                        <p class="mka-loy-mpin-sub">Enter your 4-digit MPIN to unlock your revealed gift code &amp; QR for store pickup.</p>
                         <div class="mka-loy-mpin-row">
                             <input type="password" id="mkaLoyVerifyPinInp" maxlength="4" inputmode="numeric" placeholder="4-digit MPIN">
-                            <button type="button" id="mkaLoyVerifyPinBtn" class="mka-loy-primary-btn">Reveal</button>
+                            <button type="button" id="mkaLoyVerifyPinBtn" class="mka-loy-primary-btn">Unlock</button>
                         </div>
                         ${this.revealError ? `<div class="mka-loy-err">${esc(this.revealError)}</div>` : ''}
                         <div class="mka-loy-mpin-hint">Forgot MPIN? Ask store staff at MKart counter to check or reset it.</div>
                     </div>
-                ` : `
+                ` : (isUnlocked ? `
                     <div style="display:flex;justify-content:flex-end;margin-bottom:6px;">
                         <button type="button" id="mkaLoyHideCodesBtn" class="mka-loy-link-btn"><i class="fa-solid fa-eye-slash"></i> Lock / Hide Codes</button>
                     </div>
-                `)}
+                ` : '')}
 
                 ${unclaimed.map(r => {
                     const rev = revealedMap.get(r.id);
+                    const scratched = Boolean(r.is_scratched || rev?.is_scratched);
+                    if (!scratched) {
+                        return `
+                            <div class="mka-loy-mystery-card">
+                                <div class="mka-loy-reward-head">
+                                    <span class="mka-loy-mystery-pill"><i class="fa-solid fa-sparkles"></i> LEVEL ${r.level_number} UNLOCKED</span>
+                                    <span class="mka-loy-rstatus is-unclaimed">${r.days_left} days left</span>
+                                </div>
+                                <div class="mka-loy-mystery-body">
+                                    <div class="mka-loy-mystery-icon"><i class="fa-solid fa-gift"></i></div>
+                                    <div style="flex:1;min-width:0;">
+                                        <div class="mka-loy-mystery-title">Mystery Free Gift Ready!</div>
+                                        <div class="mka-loy-mystery-sub">Play the reward drop &amp; scratch to reveal your surprise gift + code.</div>
+                                    </div>
+                                </div>
+                                <button type="button" class="mka-loy-claim-btn" data-loy-claim-id="${esc(r.id)}" data-loy-claim-lvl="${r.level_number}">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i> Claim Mystery Gift
+                                </button>
+                            </div>
+                        `;
+                    }
+
                     return `
                         <div class="mka-loy-reward-card is-unclaimed">
                             <div class="mka-loy-reward-head">
                                 <span class="mka-loy-rcat">Level ${r.level_number} Free Gift</span>
                                 <span class="mka-loy-rstatus is-unclaimed">${r.days_left} days left</span>
                             </div>
-                            <div class="mka-loy-rgift"><i class="fa-solid fa-gift text-red"></i> ${esc(r.gift_title)}</div>
+                            <div class="mka-loy-rgift"><i class="fa-solid fa-gift text-red"></i> ${esc(rev?.gift_title || r.gift_title)}</div>
                             <div class="mka-loy-rmeta">Earned ${fmtDate(r.earned_at)} &bull; Valid till ${fmtDate(r.expires_at)}</div>
 
-                            ${rev ? `
+                            ${rev && rev.claim_code ? `
                                 <div class="mka-loy-revealed-box">
                                     <div class="mka-loy-code-display">
                                         <small>TELL THIS 6-DIGIT CODE AT COUNTER</small>
@@ -686,7 +709,7 @@
                                 </div>
                             ` : `
                                 <div class="mka-loy-locked-code">
-                                    <i class="fa-solid fa-lock"></i> Code: • • • • • • &nbsp;(Enter MPIN above to reveal)
+                                    <i class="fa-solid fa-lock"></i> Code: • • • • • • &nbsp;(Enter MPIN above to view code &amp; QR)
                                 </div>
                             `}
                         </div>
@@ -775,6 +798,7 @@
                 try {
                     const rev = await this.rpc('loyalty_reveal_rewards', { p_phone: this.phone, p_mpin: pin });
                     if (rev?.ok) {
+                        this.verifiedMpin = pin;
                         this.revealedRewards = rev.rewards || [];
                     } else {
                         this.revealError = rev?.message || 'Incorrect MPIN.';
@@ -787,8 +811,409 @@
 
             view.querySelector('#mkaLoyHideCodesBtn')?.addEventListener('click', () => {
                 this.revealedRewards = null;
+                this.verifiedMpin = '';
                 this.renderFullView();
             });
+
+            view.querySelectorAll('[data-loy-claim-id]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const rewardId = btn.getAttribute('data-loy-claim-id');
+                    const levelNumber = Number(btn.getAttribute('data-loy-claim-lvl') || 1);
+                    this.openCredClaimModal(rewardId, levelNumber);
+                });
+            });
+        }
+
+        // ------------------------------------------------------------------
+        // CRED-STYLE MYSTERY GAME + SCRATCH CARD REVEAL MODAL
+        // ------------------------------------------------------------------
+        openCredClaimModal(rewardId, levelNumber) {
+            if (!isMobileViewport()) return;
+            this.ensureContainers();
+            const needsSetup = Boolean(this.account?.needs_mpin_setup);
+            let initialStage = 'game';
+            if (needsSetup) initialStage = 'mpin_setup';
+            else if (!this.verifiedMpin) initialStage = 'mpin_verify';
+
+            this.credModal = {
+                rewardId,
+                levelNumber,
+                stage: initialStage,
+                revealedData: null,
+                error: '',
+                busy: false
+            };
+            this.renderCredModal();
+        }
+
+        closeCredModal() {
+            this.credModal = null;
+            const modal = document.getElementById('mkMobCredModal');
+            if (modal) {
+                modal.classList.remove('is-open');
+                modal.setAttribute('aria-hidden', 'true');
+                modal.innerHTML = '';
+            }
+            this.renderIfMounted();
+        }
+
+        renderCredModal() {
+            const modal = document.getElementById('mkMobCredModal');
+            const cm = this.credModal;
+            if (!modal || !cm) return;
+
+            let bodyHtml = '';
+            if (cm.stage === 'mpin_setup') {
+                bodyHtml = `
+                    <div class="mka-cred-stage">
+                        <div class="mka-cred-badge"><i class="fa-solid fa-shield-halved"></i> LEVEL ${cm.levelNumber} REWARD</div>
+                        <h3 class="mka-cred-title">Set Your 4-Digit MPIN</h3>
+                        <p class="mka-cred-sub">Create a secret 4-digit MPIN first to protect your gift &amp; unlock the Mystery Vault!</p>
+                        <div class="mka-cred-pin-pair">
+                            <input type="password" id="mkaCredPin1" maxlength="4" inputmode="numeric" placeholder="4-digit MPIN">
+                            <input type="password" id="mkaCredPin2" maxlength="4" inputmode="numeric" placeholder="Confirm MPIN">
+                        </div>
+                        ${cm.error ? `<div class="mka-loy-err">${esc(cm.error)}</div>` : ''}
+                        <button type="button" id="mkaCredSetPinBtn" class="mka-cred-gold-btn" ${cm.busy ? 'disabled' : ''}>
+                            ${cm.busy ? '<i class="fa-solid fa-spinner fa-spin"></i> Saving...' : 'Save MPIN &amp; Enter Vault'}
+                        </button>
+                    </div>
+                `;
+            } else if (cm.stage === 'mpin_verify') {
+                bodyHtml = `
+                    <div class="mka-cred-stage">
+                        <div class="mka-cred-badge"><i class="fa-solid fa-lock"></i> LEVEL ${cm.levelNumber} REWARD</div>
+                        <h3 class="mka-cred-title">Enter 4-Digit MPIN</h3>
+                        <p class="mka-cred-sub">Unlock the Mystery Vault to play &amp; scratch your Level ${cm.levelNumber} reward.</p>
+                        <input type="password" id="mkaCredVerifyPin" class="mka-cred-pin-single" maxlength="4" inputmode="numeric" placeholder="• • • •">
+                        ${cm.error ? `<div class="mka-loy-err">${esc(cm.error)}</div>` : ''}
+                        <button type="button" id="mkaCredVerifyBtn" class="mka-cred-gold-btn" ${cm.busy ? 'disabled' : ''}>
+                            ${cm.busy ? '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...' : 'Unlock Mystery Vault'}
+                        </button>
+                        <div class="mka-cred-hint">Forgot MPIN? Ask MKart counter staff to view or reset it.</div>
+                    </div>
+                `;
+            } else if (cm.stage === 'game' || cm.stage === 'spinning') {
+                const isSpin = cm.stage === 'spinning';
+                bodyHtml = `
+                    <div class="mka-cred-stage">
+                        <div class="mka-cred-badge"><i class="fa-solid fa-coins"></i> MKART REWARD VAULT</div>
+                        <h3 class="mka-cred-title">${isSpin ? 'Dropping Your Scratch Card...' : `Level ${cm.levelNumber} Mystery Drop`}</h3>
+                        <p class="mka-cred-sub">${isSpin ? 'Coins spinning! Get ready to scratch...' : 'Tap the golden coin vault to drop your surprise scratch card!'}</p>
+
+                        <div class="mka-cred-machine ${isSpin ? 'is-spinning' : ''}">
+                            <div class="mka-cred-coin-ring">
+                                <div class="mka-cred-coin-core"><i class="fa-solid ${isSpin ? 'fa-coins' : 'fa-gift'}"></i></div>
+                            </div>
+                            <div class="mka-cred-particles" aria-hidden="true">
+                                <span>🪙</span><span>✨</span><span>🪙</span><span>🎁</span><span>✨</span>
+                            </div>
+                        </div>
+
+                        <button type="button" id="mkaCredPlayBtn" class="mka-cred-gold-btn" ${isSpin ? 'disabled' : ''}>
+                            ${isSpin ? '<i class="fa-solid fa-spinner fa-spin"></i> Unlocking...' : '<i class="fa-solid fa-bolt"></i> Tap to Drop Scratch Card'}
+                        </button>
+                    </div>
+                `;
+            } else if (cm.stage === 'scratch') {
+                bodyHtml = `
+                    <div class="mka-cred-stage">
+                        <div class="mka-cred-badge"><i class="fa-solid fa-hand-pointer"></i> SCRATCH &amp; WIN</div>
+                        <h3 class="mka-cred-title">Scratch Card to Reveal!</h3>
+                        <p class="mka-cred-sub">Rub your finger across the silver foil below to reveal your Level ${cm.levelNumber} gift.</p>
+
+                        <div class="mka-scratch-wrap" id="mkaScratchWrap">
+                            <div class="mka-scratch-under">
+                                <i class="fa-solid fa-gift"></i>
+                                <strong>REVEALING YOUR GIFT...</strong>
+                            </div>
+                            <canvas id="mkaScratchCanvas" class="mka-scratch-canvas" width="280" height="170"></canvas>
+                        </div>
+
+                        <div class="mka-scratch-progress" id="mkaScratchProgress">Scratch the foil with your finger...</div>
+                        ${cm.error ? `<div class="mka-loy-err">${esc(cm.error)}</div>` : ''}
+                        <button type="button" id="mkaScratchQuickBtn" class="mka-cred-link-btn">Tap here if unable to scratch</button>
+                    </div>
+                `;
+            } else if (cm.stage === 'revealed' && cm.revealedData) {
+                const rev = cm.revealedData;
+                bodyHtml = `
+                    <div class="mka-cred-stage is-revealed">
+                        <div class="mka-confetti-burst" aria-hidden="true">
+                            <span>🎉</span><span>✨</span><span>🎊</span><span>🎁</span><span>⭐</span>
+                        </div>
+                        <div class="mka-cred-badge is-win"><i class="fa-solid fa-trophy"></i> CONGRATULATIONS!</div>
+                        <h3 class="mka-cred-title">You Won: ${esc(rev.gift_title)}!</h3>
+                        <p class="mka-cred-sub">Show this QR code or tell the 6-digit code at the MKart store counter within 3 months.</p>
+
+                        <div class="mka-cred-win-box">
+                            <div class="mka-loy-code-display">
+                                <small>6-DIGIT CLAIM CODE</small>
+                                <div class="mka-loy-code-digits">${esc(String(rev.claim_code).split('').join(' '))}</div>
+                            </div>
+                            <div class="mka-loy-qr-wrap">
+                                <div class="mka-loy-qr-box" data-cred-qr="${esc(rev.qr_payload)}"></div>
+                            </div>
+                        </div>
+
+                        <button type="button" id="mkaCredDoneBtn" class="mka-cred-gold-btn">Done &amp; Save to My Card</button>
+                    </div>
+                `;
+            }
+
+            modal.innerHTML = `
+                <div class="mka-cred-card">
+                    <button type="button" id="mkaCredCloseBtn" class="mka-cred-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+                    ${bodyHtml}
+                </div>
+            `;
+            modal.classList.add('is-open');
+            modal.setAttribute('aria-hidden', 'false');
+
+            this.bindCredModalEvents(modal);
+        }
+
+        bindCredModalEvents(modal) {
+            const cm = this.credModal;
+            if (!cm) return;
+
+            modal.querySelector('#mkaCredCloseBtn')?.addEventListener('click', () => this.closeCredModal());
+
+            const p1 = modal.querySelector('#mkaCredPin1');
+            const p2 = modal.querySelector('#mkaCredPin2');
+            [p1, p2].forEach(inp => inp?.addEventListener('input', () => {
+                inp.value = inp.value.replace(/\D/g, '').slice(0, 4);
+            }));
+
+            modal.querySelector('#mkaCredSetPinBtn')?.addEventListener('click', async () => {
+                const pin1 = (p1?.value || '').trim();
+                const pin2 = (p2?.value || '').trim();
+                if (!/^\d{4}$/.test(pin1)) {
+                    cm.error = 'MPIN must be 4 digits.';
+                    this.renderCredModal();
+                    return;
+                }
+                if (pin1 !== pin2) {
+                    cm.error = 'Both MPIN entries must match.';
+                    this.renderCredModal();
+                    return;
+                }
+                cm.busy = true;
+                cm.error = '';
+                this.renderCredModal();
+                try {
+                    const res = await this.rpc('loyalty_set_mpin', { p_phone: this.phone, p_mpin: pin1 });
+                    if (res?.account) this.saveAccountCache(res.account);
+                    const rev = await this.rpc('loyalty_reveal_rewards', { p_phone: this.phone, p_mpin: pin1 });
+                    if (rev?.ok) {
+                        this.verifiedMpin = pin1;
+                        this.revealedRewards = rev.rewards || [];
+                    }
+                    cm.busy = false;
+                    cm.stage = 'game';
+                    this.renderCredModal();
+                } catch (err) {
+                    cm.busy = false;
+                    cm.error = err.message || 'Could not save MPIN.';
+                    this.renderCredModal();
+                }
+            });
+
+            const vp = modal.querySelector('#mkaCredVerifyPin');
+            vp?.addEventListener('input', () => { vp.value = vp.value.replace(/\D/g, '').slice(0, 4); });
+            vp?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    modal.querySelector('#mkaCredVerifyBtn')?.click();
+                }
+            });
+
+            modal.querySelector('#mkaCredVerifyBtn')?.addEventListener('click', async () => {
+                const pin = (vp?.value || '').trim();
+                if (!/^\d{4}$/.test(pin)) {
+                    cm.error = 'Enter your 4-digit MPIN.';
+                    this.renderCredModal();
+                    return;
+                }
+                cm.busy = true;
+                cm.error = '';
+                this.renderCredModal();
+                try {
+                    const rev = await this.rpc('loyalty_reveal_rewards', { p_phone: this.phone, p_mpin: pin });
+                    if (!rev?.ok) {
+                        cm.busy = false;
+                        cm.error = rev?.message || 'Incorrect MPIN.';
+                        this.renderCredModal();
+                        return;
+                    }
+                    this.verifiedMpin = pin;
+                    this.revealedRewards = rev.rewards || [];
+                    const matched = (rev.rewards || []).find(x => x.id === cm.rewardId);
+                    cm.busy = false;
+                    if (matched && matched.is_scratched) {
+                        cm.revealedData = matched;
+                        cm.stage = 'revealed';
+                    } else {
+                        cm.stage = 'game';
+                    }
+                    this.renderCredModal();
+                } catch (err) {
+                    cm.busy = false;
+                    cm.error = err.message || 'Verification failed.';
+                    this.renderCredModal();
+                }
+            });
+
+            modal.querySelector('#mkaCredPlayBtn')?.addEventListener('click', () => {
+                cm.stage = 'spinning';
+                this.renderCredModal();
+                setTimeout(() => {
+                    if (this.credModal && this.credModal.stage === 'spinning') {
+                        this.credModal.stage = 'scratch';
+                        this.renderCredModal();
+                    }
+                }, 1150);
+            });
+
+            if (cm.stage === 'scratch') {
+                this.setupScratchCanvas(modal);
+            }
+
+            modal.querySelectorAll('[data-cred-qr]').forEach(el => {
+                const payload = el.getAttribute('data-cred-qr');
+                if (payload && typeof window.qrcode === 'function') {
+                    try {
+                        const qr = window.qrcode(0, 'M');
+                        qr.addData(payload);
+                        qr.make();
+                        el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+                        const svg = el.querySelector('svg');
+                        if (svg) {
+                            svg.style.width = '128px';
+                            svg.style.height = '128px';
+                            svg.style.display = 'block';
+                        }
+                    } catch (_) {}
+                }
+            });
+
+            modal.querySelector('#mkaCredDoneBtn')?.addEventListener('click', () => this.closeCredModal());
+        }
+
+        async finishScratchReveal() {
+            const cm = this.credModal;
+            if (!cm || cm.busy) return;
+            cm.busy = true;
+            cm.error = '';
+            const prog = document.getElementById('mkaScratchProgress');
+            if (prog) prog.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Unlocking your surprise gift...';
+            try {
+                const res = await this.rpc('loyalty_mark_scratched', {
+                    p_phone: this.phone,
+                    p_reward_id: cm.rewardId,
+                    p_mpin: this.verifiedMpin
+                });
+                if (!res?.ok || !res?.reward) {
+                    throw new Error(res?.message || 'Could not reveal reward.');
+                }
+                const reward = res.reward;
+                if (Array.isArray(this.revealedRewards)) {
+                    const idx = this.revealedRewards.findIndex(x => x.id === reward.id);
+                    if (idx >= 0) this.revealedRewards[idx] = reward;
+                    else this.revealedRewards.push(reward);
+                } else {
+                    this.revealedRewards = [reward];
+                }
+                await this.refreshAccount(false);
+                cm.busy = false;
+                cm.revealedData = reward;
+                cm.stage = 'revealed';
+                this.renderCredModal();
+            } catch (err) {
+                cm.busy = false;
+                cm.error = err.message || 'Could not reveal reward.';
+                this.renderCredModal();
+            }
+        }
+
+        setupScratchCanvas(modal) {
+            const canvas = modal.querySelector('#mkaScratchCanvas');
+            const quickBtn = modal.querySelector('#mkaScratchQuickBtn');
+            quickBtn?.addEventListener('click', () => this.finishScratchReveal());
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const w = canvas.width;
+            const h = canvas.height;
+
+            // Metallic gold/silver CRED-style scratch foil
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#CBD5E1');
+            grad.addColorStop(0.35, '#F8FAFC');
+            grad.addColorStop(0.65, '#94A3B8');
+            grad.addColorStop(1, '#E2E8F0');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+            for (let y = 14; y < h; y += 22) {
+                for (let x = 14; x < w; x += 28) {
+                    ctx.beginPath();
+                    ctx.arc(x, y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '800 16px Outfit, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SCRATCH HERE', w / 2, h / 2 - 4);
+            ctx.font = '600 12px Outfit, sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.fillText('Swipe finger to reveal gift', w / 2, h / 2 + 18);
+
+            let scratching = false;
+            let completed = false;
+            let moveTicks = 0;
+
+            const scratchAt = (clientX, clientY) => {
+                if (completed) return;
+                const rect = canvas.getBoundingClientRect();
+                const x = ((clientX - rect.left) / rect.width) * w;
+                const y = ((clientY - rect.top) / rect.height) * h;
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.beginPath();
+                ctx.arc(x, y, 22, 0, Math.PI * 2);
+                ctx.fill();
+
+                moveTicks += 1;
+                if (moveTicks % 4 === 0) {
+                    const data = ctx.getImageData(0, 0, w, h).data;
+                    let cleared = 0;
+                    const total = data.length / 16;
+                    for (let i = 3; i < data.length; i += 16) {
+                        if (data[i] < 128) cleared += 1;
+                    }
+                    const pct = Math.round((cleared / total) * 100);
+                    const prog = modal.querySelector('#mkaScratchProgress');
+                    if (prog) prog.textContent = `Scratched ${Math.min(100, pct)}%...`;
+                    if (pct >= 38) {
+                        completed = true;
+                        this.finishScratchReveal();
+                    }
+                }
+            };
+
+            canvas.addEventListener('pointerdown', (e) => {
+                scratching = true;
+                canvas.setPointerCapture?.(e.pointerId);
+                scratchAt(e.clientX, e.clientY);
+            });
+            canvas.addEventListener('pointermove', (e) => {
+                if (scratching) scratchAt(e.clientX, e.clientY);
+            });
+            canvas.addEventListener('pointerup', () => { scratching = false; });
+            canvas.addEventListener('pointercancel', () => { scratching = false; });
         }
 
         // ------------------------------------------------------------------
@@ -904,7 +1329,7 @@
                                         }).join('')}
                                     </div>
                                     <div class="mka-loy-encourage-note">
-                                        <i class="fa-solid fa-gift"></i> Just <strong>${lk.stamps_to_next} more visit${lk.stamps_to_next === 1 ? '' : 's'}</strong> to unlock <strong>${esc(gift)}</strong>!
+                                        <i class="fa-solid fa-gift"></i> Just <strong>${lk.stamps_to_next} more visit${lk.stamps_to_next === 1 ? '' : 's'}</strong> to unlock a <strong>Surprise Mystery Gift</strong>!
                                     </div>
                                 </div>
 
@@ -922,7 +1347,7 @@
                             <div class="mka-loy-checkin-card">
                                 <div class="mka-loy-badge-pill" style="background:#FEE2E2;color:#B91C1C;margin-bottom:8px;">NEW MEMBER</div>
                                 <h2>Join MKart Loyalty</h2>
-                                <p>Collect 3 stamps on 3 visits &amp; get <strong>${esc(gift)}</strong> free!</p>
+                                <p>Collect 3 stamps on 3 visits &amp; scratch to win a <strong>Surprise Free Gift</strong>!</p>
                                 <div class="mka-loy-form-group">
                                     <label for="mkaChkNameInp">Your Name</label>
                                     <input type="text" id="mkaChkNameInp" class="mka-loy-big-input" placeholder="Enter your full name">

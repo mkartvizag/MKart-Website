@@ -110,8 +110,8 @@ function loadMobileLoyalty({ isMobile = true, search = '', hash = '', local = {}
 test('desktop index.html has zero desktop loyalty UI elements and strictly mobile CSS scoping', () => {
     const html = read('index.html');
     const css = read('css/mobile-app.css');
-    assert.doesNotMatch(html, /mka-loyalty-card|mkMobLoyaltyView|mkMobCheckinView/);
-    assert.match(css, /#mkMobLoyaltyView,\s*\r?\n#mkMobCheckinView[\s\S]*?display:\s*none;/);
+    assert.doesNotMatch(html, /mka-loyalty-card|mkMobLoyaltyView|mkMobCheckinView|mkMobCredModal/);
+    assert.match(css, /#mkMobLoyaltyView,\s*\r?\n#mkMobCheckinView,\s*\r?\n#mkMobCredModal[\s\S]*?display:\s*none;/);
 });
 
 test('desktop viewport (>= 769px) does not auto-open full loyalty or checkin overlay', () => {
@@ -133,11 +133,11 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
         stamps_to_next: 2,
         has_mpin: true,
         needs_mpin_setup: false,
-        unclaimed_rewards: [{ id: 'r1', level_number: 1, gift_title: 'Phone Pouch', earned_at: '2026-12-01T00:00:00Z', expires_at: '2027-03-01T00:00:00Z', days_left: 65 }],
+        unclaimed_rewards: [{ id: 'r1', level_number: 1, is_scratched: true, gift_title: 'Phone Pouch', earned_at: '2026-12-01T00:00:00Z', expires_at: '2027-03-01T00:00:00Z', days_left: 65 }],
         claimed_rewards: [],
         expired_rewards: [],
         recent_visits: [],
-        settings: { current_gift_title: 'Phone Pouch', instagram_url: 'https://instagram.com/mkartvizag', whatsapp_group_url: 'https://chat.whatsapp.com/abc' }
+        settings: { current_gift_title: 'Surprise Free Gift', instagram_url: 'https://instagram.com/mkartvizag', whatsapp_group_url: 'https://chat.whatsapp.com/abc' }
     };
 
     const { loyalty, elements } = loadMobileLoyalty({
@@ -158,7 +158,7 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.match(topHtml, /Stamp 4/);
     assert.match(topHtml, /Stamp 5/);
     assert.match(topHtml, /Stamp 6/);
-    assert.match(topHtml, /1 Unclaimed Gift Ready!/);
+    assert.match(topHtml, /1 Surprise Gift Ready!/);
 
     loyalty.renderFullView();
     const view = elements.get('mkMobLoyaltyView');
@@ -167,10 +167,10 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.match(view.innerHTML, /4 Total Stamps/);
     assert.match(view.innerHTML, /Follow Instagram/);
     assert.match(view.innerHTML, /WhatsApp Group/);
-    assert.match(view.innerHTML, /Enter MPIN to Reveal Code/);
+    assert.match(view.innerHTML, /Enter MPIN to View Your Gift Code/);
 });
 
-test('first 3-stamp unlock prompts MPIN setup instead of exposing code directly', () => {
+test('unscratched 3-stamp unlock hides gift name and opens CRED mystery vault + MPIN setup -> game -> scratch', () => {
     const firstRewardAccount = {
         exists: true,
         phone: '9876543210',
@@ -181,11 +181,11 @@ test('first 3-stamp unlock prompts MPIN setup instead of exposing code directly'
         stamps_to_next: 3,
         has_mpin: false,
         needs_mpin_setup: true,
-        unclaimed_rewards: [{ id: 'r1', level_number: 1, gift_title: 'Tempered Glass', earned_at: '2026-12-25T00:00:00Z', expires_at: '2027-03-25T00:00:00Z', days_left: 90 }],
+        unclaimed_rewards: [{ id: 'r1', level_number: 1, is_scratched: false, gift_title: 'Mystery Free Gift', earned_at: '2026-12-25T00:00:00Z', expires_at: '2027-03-25T00:00:00Z', days_left: 90 }],
         claimed_rewards: [],
         expired_rewards: [],
         recent_visits: [],
-        settings: { current_gift_title: 'Tempered Glass' }
+        settings: { current_gift_title: 'Surprise Free Gift' }
     };
 
     const { loyalty, elements } = loadMobileLoyalty({
@@ -199,8 +199,21 @@ test('first 3-stamp unlock prompts MPIN setup instead of exposing code directly'
 
     loyalty.renderFullView();
     const html = elements.get('mkMobLoyaltyView').innerHTML;
-    assert.match(html, /Set Your 4-Digit MPIN/);
-    assert.match(html, /mkaLoySetPin1/);
+    assert.doesNotMatch(html, /Tempered Glass/);
+    assert.match(html, /Claim Mystery Gift/);
+
+    loyalty.openCredClaimModal('r1', 1);
+    const credHtml = elements.get('mkMobCredModal').innerHTML;
+    assert.match(credHtml, /Set Your 4-Digit MPIN/);
+    assert.match(credHtml, /mkaCredPin1/);
+
+    loyalty.credModal.stage = 'game';
+    loyalty.renderCredModal();
+    assert.match(elements.get('mkMobCredModal').innerHTML, /Tap to Drop Scratch Card/);
+
+    loyalty.credModal.stage = 'scratch';
+    loyalty.renderCredModal();
+    assert.match(elements.get('mkMobCredModal').innerHTML, /mkaScratchCanvas/);
 });
 
 test('mobile-app.js persists activeTab and accountSubTab across reloads', () => {
@@ -228,6 +241,8 @@ test('admin loyalty wiring and SQL schema invariants exist', () => {
     assert.match(sql, /loyalty_visits_one_per_day_idx/);
     assert.match(sql, /interval '3 months'/);
     assert.match(sql, /admin_loyalty_approve_visit/);
+    assert.match(sql, /loyalty_mark_scratched/);
+    assert.match(sql, /scratched_at/);
 });
 
 test('bundled qrcode.min.js exposes window.qrcode(0, "M") used by admin-loyalty and mobile-loyalty', () => {
