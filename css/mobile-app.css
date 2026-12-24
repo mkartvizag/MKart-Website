@@ -2210,23 +2210,20 @@
         position: relative;
         overflow: hidden;
         margin: 0 12px;
-        border-radius: 20px;
-        padding: 16px 16px 14px 19px;
-        background: #0B0C10;
-        border: 1px solid #232734;
+        border-radius: 22px;
+        padding: 16px;
         color: #F8FAFC;
-        box-shadow: 0 14px 30px rgba(11, 12, 16, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.08);
         cursor: pointer;
     }
 
-    .mka-pass-spine {
-        position: absolute;
-        left: 0;
-        top: 16px;
-        bottom: 16px;
-        width: 3.5px;
-        border-radius: 0 4px 4px 0;
-        background: #E60000;
+    .mka-account-loy-hero .mka-loy-card-foot {
+        position: relative;
+        z-index: 1;
+        margin-top: 12px;
+    }
+
+    .mka-account-loy-hero .mka-loy-open-cta {
+        gap: 5px;
     }
 
     .mka-loyalty-card.is-logged-out {
@@ -3087,9 +3084,10 @@
     .mka-loy-btn-wa {
         display: flex;
         align-items: center;
-        gap: 9px;
-        padding: 11px 11px;
-        border-radius: 16px;
+        gap: 8px;
+        min-height: 56px;
+        padding: 10px 11px;
+        border-radius: 15px;
         text-decoration: none;
         color: #FFFFFF;
         box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
@@ -3125,19 +3123,25 @@
     .mka-loy-btn-insta strong,
     .mka-loy-btn-wa strong {
         display: block;
-        font-size: 0.74rem;
+        font-size: 0.75rem;
         font-weight: 800;
-        line-height: 1.15;
+        line-height: 1.2;
         color: #FFFFFF;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .mka-loy-btn-insta small,
     .mka-loy-btn-wa small {
         display: block;
-        font-size: 0.65rem;
+        font-size: 0.66rem;
         color: rgba(255, 255, 255, 0.92);
         margin-top: 2px;
         font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .mka-loy-section-title {
@@ -3828,7 +3832,7 @@
         position: relative;
         width: 150px;
         height: 150px;
-        margin: 6px auto 18px;
+        margin: 14px auto 18px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -3864,7 +3868,11 @@
 
     .mka-cred-particles span {
         position: absolute;
-        font-size: 1.15rem;
+        font-size: 1.05rem;
+        color: #FDE68A;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         opacity: 0;
     }
 
@@ -3952,9 +3960,20 @@
 
     .mka-confetti-burst {
         display: flex;
-        gap: 10px;
-        font-size: 1.4rem;
-        margin-bottom: 6px;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        font-size: 1.2rem;
+        color: #FDE68A;
+        margin-bottom: 8px;
+    }
+
+    .mka-confetti-burst span:nth-child(3) {
+        color: #FF4D4D;
+    }
+
+    .mka-confetti-burst span:nth-child(1) {
+        color: #4ADE80;
     }
 
     #mkMobCredModal:not(.has-gsap) .mka-confetti-burst {

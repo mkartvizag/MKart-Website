@@ -154,14 +154,15 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.equal(loyalty.fullOpen, true);
 
     const topHtml = loyalty.renderAccountTopCard('');
-    assert.match(topHtml, /Arjun/);
-    assert.match(topHtml, /Level 2/);
-    assert.match(topHtml, /Stamp 4/);
-    assert.match(topHtml, /Stamp 5/);
-    assert.match(topHtml, /Stamp 6/);
-    assert.match(topHtml, /mka-loy-stamp-logo/);
+    assert.match(topHtml, /MKART LOYALTY CLUB/);
+    assert.match(topHtml, /Hi Arjun/);
+    assert.match(topHtml, /MKC43210/);
+    assert.match(topHtml, /LEVEL 2/);
+    assert.match(topHtml, /Your Loyalty Progress/);
+    assert.match(topHtml, /Claim Gift!/);
     assert.doesNotMatch(topHtml, /fa-check/);
     assert.match(topHtml, /1 Surprise Gift Ready!/);
+    assert.match(topHtml, /Open card/);
 
     loyalty.renderFullView();
     const view = elements.get('mkMobLoyaltyView');
@@ -173,8 +174,10 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.doesNotMatch(view.innerHTML, /fa-check/);
     assert.doesNotMatch(view.innerHTML, /Today's stamp approved/);
     assert.doesNotMatch(view.innerHTML, /Come back tomorrow/);
-    assert.match(view.innerHTML, /Instagram/);
+    assert.match(view.innerHTML, /Follow Instagram/);
     assert.match(view.innerHTML, /WhatsApp Group/);
+    assert.match(view.innerHTML, /VIP deals/);
+    assert.doesNotMatch(view.innerHTML, /[👋🪙✨🎉🎊⭐]/u);
     assert.match(view.innerHTML, /Your Reward/);
     assert.match(view.innerHTML, /mkaLoyToggleVisitsBtn/);
     assert.doesNotMatch(view.innerHTML, /mka-loy-visits-box/);

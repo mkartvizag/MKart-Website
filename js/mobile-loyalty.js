@@ -382,15 +382,13 @@
             if (!this.phone) {
                 const prefill = esc(defaultPhone || '');
                 return `
-                    <div class="mka-loyalty-card is-logged-out">
-                        <div class="mka-pass-spine" aria-hidden="true"></div>
-                        <div class="mka-loy-card-top">
-                            <div>
-                                <div class="mka-loy-badge-pill"><i class="fa-solid fa-crown"></i> MKart Loyalty</div>
-                                <h3 class="mka-loy-card-title">Collect 3 stamps for a surprise gift</h3>
-                                <p class="mka-loy-card-sub">Enter your WhatsApp mobile number to check your stamps, level, and rewards.</p>
-                            </div>
+                    <div class="mka-loyalty-card mka-loy-hero mka-account-loy-hero is-logged-out">
+                        <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                        <div class="mka-loy-pass-top">
+                            <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown"></i> MKART LOYALTY CLUB</span>
                         </div>
+                        <h3 class="mka-loy-card-title">Collect 3 stamps for a FREE Gift!</h3>
+                        <p class="mka-loy-card-sub">Enter your WhatsApp mobile number to view your Loyalty Club pass, stamps, and free gifts.</p>
                         <div class="mka-loy-login-row">
                             <input type="tel" id="mkaLoyCardPhoneInput" maxlength="10" inputmode="numeric" value="${prefill}" placeholder="10-digit WhatsApp number">
                             <button type="button" id="mkaLoyCardLoginBtn" class="mka-loy-login-btn">Continue</button>
@@ -407,70 +405,70 @@
             const progress = Number(acc?.level_progress ?? (totalStamps % 3));
             const stampsToNext = Number(acc?.stamps_to_next ?? (3 - progress));
             const unclaimed = Array.isArray(acc?.unclaimed_rewards) ? acc.unclaimed_rewards : [];
-            const baseStamp = (level - 1) * 3;
             const pendingToday = acc?.today_visit?.status === 'pending';
-            const railWidth = progress === 0 ? 0 : (progress === 1 ? 50 : 100);
+            const memberId = `MKC${this.phone.slice(-5)}`;
 
             return `
-                <div class="mka-loyalty-card" id="mkaOpenLoyaltyFullCard" role="button" tabindex="0" aria-label="Open full loyalty card">
-                    <div class="mka-pass-spine" aria-hidden="true"></div>
-                    <div class="mka-loy-card-head">
-                        <div class="mka-loy-user-block">
-                            <div class="mka-loy-avatar">${esc((name[0] || 'M').toUpperCase())}</div>
-                            <div style="min-width:0;">
-                                <div class="mka-loy-name">${esc(name)}</div>
-                                <div class="mka-loy-phone">+91 ${esc(this.phone)}</div>
-                            </div>
-                        </div>
+                <div class="mka-loyalty-card mka-loy-hero mka-account-loy-hero" id="mkaOpenLoyaltyFullCard" role="button" tabindex="0" aria-label="Open full loyalty card">
+                    <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                    <div class="mka-loy-pass-top">
+                        <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown"></i> MKART LOYALTY CLUB</span>
                         <div class="mka-loy-head-actions">
-                            <span class="mka-loy-level-chip">Level ${level}</span>
+                            <div class="mka-loy-hero-lvl"><span>LEVEL ${level}</span></div>
                             <button type="button" id="mkaLoySwitchBtn" class="mka-loy-switch-btn" title="Switch mobile number">Switch</button>
                         </div>
                     </div>
 
+                    <div class="mka-loy-hero-row">
+                        <div>
+                            <div class="mka-loy-hero-hello">Hi ${esc(name)}</div>
+                            <div class="mka-loy-hero-stats">
+                                Member ID: ${esc(memberId)} &bull; ${totalStamps} Stamp${totalStamps === 1 ? '' : 's'}
+                            </div>
+                        </div>
+                    </div>
+
                     ${!acc && this.loading ? `
-                        <div class="mka-loy-loading-bar"><i class="fa-solid fa-spinner fa-spin"></i> Loading your pass...</div>
+                        <div class="mka-loy-loading-bar"><i class="fa-solid fa-spinner fa-spin"></i> Loading your Loyalty Club pass...</div>
                     ` : (!exists ? `
                         <div class="mka-loy-mini-msg">
-                            Scan the store counter QR on your next visit to collect <strong>Stamp 1</strong>.
+                            Scan the store counter QR on your next visit to collect <strong>Stamp 1</strong> &amp; unlock a <strong>FREE Gift!</strong>
                         </div>
                     ` : `
-                        <div class="mka-pass-rail-card">
-                            <div class="mka-pass-rail-wrap">
-                                <div class="mka-pass-rail-line" aria-hidden="true">
-                                    <div class="mka-pass-rail-fill" style="width:${railWidth}%;"></div>
+                        <div class="mka-loy-progress-box">
+                            <div class="mka-loy-prog-left">
+                                <div class="mka-loy-prog-lbl">Your Loyalty Progress</div>
+                                <div class="mka-loy-prog-count">
+                                    <span class="mka-loy-red-num">${progress}</span> <span class="mka-loy-prog-denom">/ 3</span> <small>Stamps</small>
                                 </div>
-                                <div class="mka-pass-nodes">
-                                    ${[1, 2, 3].map(slot => {
-                                        const num = baseStamp + slot;
-                                        const done = slot <= progress;
-                                        const isGiftSlot = slot === 3;
-                                        return `
-                                            <div class="mka-pass-node ${done ? 'is-done' : ''}">
-                                                <span class="mka-pass-seal">
-                                                    ${done ? stampLogoHtml() : (isGiftSlot ? '<i class="fa-solid fa-gift"></i>' : num)}
-                                                </span>
-                                                <span class="mka-pass-lbl">Stamp ${num}</span>
-                                            </div>
-                                        `;
-                                    }).join('')}
+                                <div class="mka-loy-seg-bars">
+                                    ${[1, 2, 3].map(s => `<span class="mka-loy-seg ${s <= progress ? 'is-filled' : ''}"></span>`).join('')}
                                 </div>
                             </div>
-                            <div class="mka-pass-tally">
-                                <strong>${progress}</strong><span>/ 3</span>
+                            <div class="mka-loy-prog-right">
+                                ${giftBoxSvgHtml()}
+                                <div class="mka-loy-prog-cta-wrap">
+                                    ${unclaimed.length > 0 ? `
+                                        <span class="mka-loy-prog-more">${unclaimed.length} Surprise Gift Unlocked</span>
+                                        <span class="mka-loy-free-pill">Claim Gift!</span>
+                                    ` : `
+                                        <span class="mka-loy-prog-more">${stampsToNext} More Stamp${stampsToNext === 1 ? '' : 's'} to Get</span>
+                                        <span class="mka-loy-free-pill">FREE Gift!</span>
+                                    `}
+                                </div>
                             </div>
                         </div>
                     `)}
 
                     <div class="mka-loy-card-foot">
                         <div class="mka-loy-status-text">
-                            ${unclaimed.length > 0
-                                ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Surprise Gift Ready!</span>`
-                                : (pendingToday
-                                    ? `<span class="is-pending"><i class="fa-solid fa-clock"></i> Confirmation pending</span>`
-                                    : `<span>${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} for a surprise gift</span>`)}
+                            ${pendingToday
+                                ? `<span class="is-pending"><i class="fa-solid fa-clock"></i> Visit confirmation pending</span>`
+                                : (unclaimed.length > 0
+                                    ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Surprise Gift Ready!</span>`
+                                    : `<span>Tap to view stamps &amp; rewards</span>`)}
                         </div>
-                        <span class="mka-loy-open-cta">Open card</span>
+                        <span class="mka-loy-open-cta">Open card <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>
                     </div>
                 </div>
             `;
@@ -548,31 +546,23 @@
                     { y: 18, scale: 0.96, autoAlpha: 0.35 },
                     { y: 0, scale: 1, autoAlpha: 1, duration: 0.42, clearProps: 'transform,opacity,visibility' }
                 );
-                const railFill = card.querySelector('.mka-pass-rail-fill');
-                if (railFill) {
-                    tl.from(railFill, {
+                const segs = card.querySelectorAll('.mka-loy-seg.is-filled');
+                if (segs.length) {
+                    tl.from(segs, {
                         scaleX: 0,
                         transformOrigin: 'left center',
-                        duration: 0.55,
+                        stagger: 0.1,
+                        duration: 0.48,
                         ease: 'power2.out',
                         clearProps: 'transform'
                     }, '<0.1');
                 }
-                const nodes = card.querySelectorAll('.mka-pass-node');
-                if (nodes.length) {
-                    tl.fromTo(nodes,
-                        { y: 12, scale: 0.78, autoAlpha: 0 },
-                        { y: 0, scale: 1, autoAlpha: 1, stagger: 0.09, duration: 0.36, ease: 'back.out(1.8)', clearProps: 'transform,opacity,visibility' },
-                        '<0.05'
-                    );
-                }
-                const doneSeals = card.querySelectorAll('.mka-pass-node.is-done .mka-pass-seal');
-                const latestSeal = doneSeals[doneSeals.length - 1];
-                if (latestSeal) {
-                    tl.fromTo(latestSeal,
-                        { scale: stampEarned ? 1.85 : 1.28, rotation: stampEarned ? -22 : -10 },
-                        { scale: 1, rotation: 0, duration: stampEarned ? 0.56 : 0.38, ease: 'back.out(2.2)', clearProps: 'transform' },
-                        '<0.1'
+                const giftIcon = card.querySelector('.mka-loy-giftbox-svg');
+                if (giftIcon) {
+                    tl.fromTo(giftIcon,
+                        { scale: stampEarned ? 1.45 : 0.82, rotation: stampEarned ? -14 : -8 },
+                        { scale: 1, rotation: 0, duration: stampEarned ? 0.55 : 0.38, ease: 'back.out(2)', clearProps: 'transform' },
+                        '<0.08'
                     );
                 }
             });
@@ -703,7 +693,7 @@
 
                         <div class="mka-loy-hero-row">
                             <div>
-                                <div class="mka-loy-hero-hello">Hi ${esc(name)} <span aria-hidden="true">👋</span></div>
+                                <div class="mka-loy-hero-hello">Hi ${esc(name)}</div>
                                 <div class="mka-loy-hero-stats">
                                     Member ID: ${esc(memberId)} &bull; ${totalStamps} Stamp${totalStamps === 1 ? '' : 's'}
                                 </div>
@@ -765,23 +755,23 @@
                         }).join('')}
                     </div>
 
-                    <!-- Vibrant Social Follow & WhatsApp Group Row -->
+                    <!-- Balanced 2-Line Social Follow & WhatsApp Group Row -->
                     <div class="mka-loy-social-btns">
                         <a href="${esc(settings.instagram_url || 'https://instagram.com/mkartvizag')}" target="_blank" rel="noopener" class="mka-loy-btn-insta">
-                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-instagram"></i></span>
+                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-instagram" aria-hidden="true"></i></span>
                             <div style="flex:1;min-width:0;">
-                                <strong>Follow us on Instagram</strong>
+                                <strong>Follow Instagram</strong>
                                 <small>@mkartvizag</small>
                             </div>
-                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr"></i>
+                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr" aria-hidden="true"></i>
                         </a>
                         <a href="${esc(settings.whatsapp_group_url || 'https://chat.whatsapp.com/')}" target="_blank" rel="noopener" class="mka-loy-btn-wa">
-                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-whatsapp"></i></span>
+                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i></span>
                             <div style="flex:1;min-width:0;">
-                                <strong>Join our WhatsApp Group</strong>
-                                <small>Get exclusive offers</small>
+                                <strong>WhatsApp Group</strong>
+                                <small>VIP deals</small>
                             </div>
-                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr"></i>
+                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr" aria-hidden="true"></i>
                         </a>
                     </div>
 
@@ -1271,7 +1261,11 @@
                                 <div class="mka-cred-coin-core"><i class="fa-solid ${isSpin ? 'fa-coins' : 'fa-gift'}"></i></div>
                             </div>
                             <div class="mka-cred-particles" aria-hidden="true">
-                                <span>🪙</span><span>✨</span><span>🪙</span><span>🎁</span><span>✨</span>
+                                <span><i class="fa-solid fa-coins"></i></span>
+                                <span><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/></svg></span>
+                                <span><i class="fa-solid fa-gem"></i></span>
+                                <span><i class="fa-solid fa-gift"></i></span>
+                                <span><i class="fa-solid fa-star"></i></span>
                             </div>
                         </div>
 
@@ -1305,7 +1299,11 @@
                 bodyHtml = `
                     <div class="mka-cred-stage is-revealed">
                         <div class="mka-confetti-burst" aria-hidden="true">
-                            <span>🎉</span><span>✨</span><span>🎊</span><span>🎁</span><span>⭐</span>
+                            <span><i class="fa-solid fa-award"></i></span>
+                            <span><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5Z"/></svg></span>
+                            <span><i class="fa-solid fa-gift"></i></span>
+                            <span><i class="fa-solid fa-star"></i></span>
+                            <span><i class="fa-solid fa-coins"></i></span>
                         </div>
                         <div class="mka-cred-badge is-win"><i class="fa-solid fa-trophy"></i> CONGRATULATIONS!</div>
                         <h3 class="mka-cred-title">You Won: ${esc(rev.gift_title)}!</h3>
@@ -1376,12 +1374,12 @@
                     }
                     if (particles.length) {
                         tl.fromTo(particles,
-                            { y: 12, scale: 0.4, autoAlpha: 0 },
+                            { y: 10, scale: 0.4, autoAlpha: 0 },
                             {
-                                y: -26,
-                                x: (i) => (i - 2) * 18,
-                                scale: 1.25,
-                                rotation: (i) => (i % 2 ? 35 : -35),
+                                y: -12,
+                                x: (i) => (i - 2) * 20,
+                                scale: 1.2,
+                                rotation: (i) => (i % 2 ? 28 : -28),
                                 autoAlpha: 1,
                                 duration: 0.55,
                                 stagger: 0.08,
