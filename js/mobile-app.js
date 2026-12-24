@@ -150,11 +150,75 @@
                     activeTab: this.activeTab,
                     accountSubTab: this.accountSubTab
                 }));
-                if (updateHash && !window.mkartMobileLoyalty?.fullOpen && !window.mkartMobileLoyalty?.checkinOpen) {
+                if (this.mql?.matches && updateHash && !window.mkartMobileLoyalty?.fullOpen && !window.mkartMobileLoyalty?.checkinOpen) {
                     const targetHash = `#${this.activeTab}`;
-                    if (window.location.hash !== targetHash) {
-                        window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}${targetHash}`);
+                    if (window.location.hash !== targetHash || !window.history.state?.mkaTab) {
+                        window.history.replaceState({
+                            mkaTab: this.activeTab,
+                            mkaSub: this.accountSubTab,
+                            homeCategory: this.homeCategory,
+                            searchQuery: this.searchQuery
+                        }, '', `${window.location.pathname}${window.location.search}${targetHash}`);
                     }
+                }
+            } catch (_) {}
+        }
+
+        pushMobileHistory(extraState = {}, hashOverride = null) {
+            if (!this.mql?.matches || typeof window.history?.pushState !== 'function') return;
+            try {
+                const state = {
+                    mkaTab: this.activeTab,
+                    mkaSub: this.accountSubTab,
+                    homeCategory: this.homeCategory,
+                    searchQuery: this.searchQuery,
+                    ...extraState
+                };
+                const targetHash = hashOverride || `#${state.mkaTab}`;
+                window.history.pushState(state, '', `${window.location.pathname}${window.location.search}${targetHash}`);
+            } catch (_) {}
+        }
+
+        initMobileHistoryBase() {
+            if (!this.mql?.matches || typeof window.history?.replaceState !== 'function') return;
+            try {
+                const loy = window.mkartMobileLoyalty;
+                if (loy?.fullOpen) {
+                    if (window.history.state?.mkaModal !== 'loyalty') {
+                        window.history.replaceState({
+                            mkaTab: 'account',
+                            mkaSub: this.accountSubTab,
+                            homeCategory: this.homeCategory,
+                            searchQuery: this.searchQuery
+                        }, '', `${window.location.pathname}${window.location.search}#account`);
+                        window.history.pushState({
+                            mkaTab: 'account',
+                            mkaSub: this.accountSubTab,
+                            mkaModal: 'loyalty'
+                        }, '', `${window.location.pathname}${window.location.search}#loyalty`);
+                    }
+                    return;
+                }
+                if (loy?.checkinOpen) {
+                    if (window.history.state?.mkaModal !== 'checkin') {
+                        window.history.replaceState({
+                            mkaTab: 'account',
+                            mkaSub: this.accountSubTab
+                        }, '', `${window.location.pathname}${window.location.search}#account`);
+                        window.history.pushState({
+                            mkaTab: 'account',
+                            mkaModal: 'checkin'
+                        }, '', `${window.location.pathname}${window.location.search}?loyalty=checkin`);
+                    }
+                    return;
+                }
+                if (!window.history.state?.mkaTab) {
+                    window.history.replaceState({
+                        mkaTab: this.activeTab,
+                        mkaSub: this.accountSubTab,
+                        homeCategory: this.homeCategory,
+                        searchQuery: this.searchQuery
+                    }, '', `${window.location.pathname}${window.location.search}#${this.activeTab}`);
                 }
             } catch (_) {}
         }
@@ -356,6 +420,7 @@
                 splash?.addEventListener('click', hideSplash);
             }
 
+            this.initMobileHistoryBase();
             this.bindGlobalShellEvents();
             this.renderAll();
             if (window.mkartMobileLoyalty?.checkinOpen) {
@@ -385,11 +450,66 @@
             window.addEventListener('mkart:store-updated', () => this.renderAll());
             window.addEventListener('mkart:pill-action', (e) => this.handlePillTarget(e.detail?.targetType));
 
-            window.addEventListener('popstate', () => {
-                if (document.getElementById('mkMobDetailView')?.classList.contains('is-open')) {
+            window.addEventListener('popstate', (event) => {
+                if (!this.mql?.matches) return;
+                const st = (event && event.state) || {};
+                const loy = window.mkartMobileLoyalty;
+
+                const sheetOpen = document.getElementById('mkMobSheetBackdrop')?.classList.contains('is-open');
+                if (sheetOpen && st.mkaModal !== 'sheet') {
+                    this.closeBottomSheet(false);
+                }
+
+                const credOpen = document.getElementById('mkMobCredModal')?.classList.contains('is-open');
+                if (credOpen && st.mkaModal !== 'cred') {
+                    loy?.closeCredModal?.(false);
+                }
+
+                if (loy?.checkinOpen && st.mkaModal !== 'checkin') {
+                    loy.closeCheckinView(false, false);
+                }
+
+                if (loy?.fullOpen && st.mkaModal !== 'loyalty' && st.mkaModal !== 'cred') {
+                    loy.closeFullView(false, false);
+                } else if (st.mkaModal === 'loyalty' && loy && !loy.fullOpen) {
+                    loy.openFullView(false);
+                }
+
+                const detailOpen = document.getElementById('mkMobDetailView')?.classList.contains('is-open');
+                if (detailOpen && st.mkaModal !== 'detail') {
                     this.closeProductDetail(false);
-                } else if (document.getElementById('mkMobSearchOverlay')?.classList.contains('is-open')) {
+                }
+
+                const searchOpen = document.getElementById('mkMobSearchOverlay')?.classList.contains('is-open');
+                if (searchOpen && st.mkaModal !== 'search') {
                     this.closeSearchOverlay(false);
+                }
+
+                const checkoutDlg = document.getElementById('mkCheckoutDialog');
+                const ord = this.getOrder();
+                if (checkoutDlg?.open) {
+                    if (st.mkaModal !== 'checkout') {
+                        checkoutDlg._mkaFromPop = true;
+                        checkoutDlg.close();
+                    } else if (st.step === 1 && ord && ord.checkoutStep === 2) {
+                        ord.stopUpiTicker();
+                        ord.upiPaymentCompleted = false;
+                        ord.upiStartedAtMs = 0;
+                        ord.checkoutStep = 1;
+                        ord.renderCheckout();
+                    }
+                }
+
+                if (st.mkaTab) {
+                    const nextHomeCat = st.homeCategory || 'All';
+                    const nextSearch = st.searchQuery || '';
+                    const nextSub = st.mkaSub || this.accountSubTab;
+                    const changed = st.mkaTab !== this.activeTab || nextSub !== this.accountSubTab || nextHomeCat !== this.homeCategory || nextSearch !== this.searchQuery;
+                    this.homeCategory = nextHomeCat;
+                    this.searchQuery = nextSearch;
+                    if (changed) {
+                        this.switchTab(st.mkaTab, { pushHistory: false, subTab: nextSub });
+                    }
                 }
             });
         }
@@ -438,10 +558,21 @@
             this.switchTab('home');
         }
 
-        switchTab(tab) {
+        switchTab(tab, opts = {}) {
             if (!tab) return;
+            const prevTab = this.activeTab;
+            const prevSub = this.accountSubTab;
             this.activeTab = tab;
-            this.persistNavState(true);
+            if (opts.subTab) {
+                this.accountSubTab = opts.subTab;
+            }
+            const changed = prevTab !== tab || (opts.subTab && prevSub !== opts.subTab);
+            if (opts.pushHistory !== false && changed) {
+                this.pushMobileHistory({}, `#${tab}`);
+                this.persistNavState(false);
+            } else {
+                this.persistNavState(true);
+            }
             if (tab === 'account') {
                 const ord = this.getOrder();
                 const loyaltyPhone = window.mkartMobileLoyalty?.phone || '';
@@ -614,7 +745,6 @@
             const ord = this.getOrder();
             const cfg = ord?.storeConfig || {};
             const all = this.getProducts();
-            const pinEst = this.pincodeEstimate(this.selectedPincode);
             const showHeroSections = !this.searchQuery && this.homeCategory === 'All' && this.maxPrice === null && this.minDiscount === null && !this.inStockOnly;
             const filtered = this.filterProducts({
                 category: this.homeCategory,
@@ -636,15 +766,6 @@
 
             vp.innerHTML = `
                 <div class="mka-stack">
-                    <!-- Pincode Bar -->
-                    <div class="mka-card-row" id="mkaPincodeBar">
-                        <i class="fa-solid fa-location-dot" style="color: ${pinEst.isExpress ? '#16A34A' : '#2874F0'};"></i>
-                        <span style="flex:1; font-size:0.76rem; font-weight:700; color:#0F172A; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                            ${this.esc(pinEst.shortText)}
-                        </span>
-                        <span style="font-size:0.72rem; font-weight:800; color:#2874F0;">Change <i class="fa-solid fa-chevron-down" style="font-size:0.65rem;"></i></span>
-                    </div>
-
                     ${this.searchQuery ? `
                         <div class="mka-card-row" style="border-color: rgba(230,0,0,0.35);">
                             <i class="fa-solid fa-magnifying-glass" style="color:#E60000;"></i>
@@ -765,7 +886,6 @@
         }
 
         bindHomeEvents(vp) {
-            document.getElementById('mkaPincodeBar')?.addEventListener('click', () => this.openPincodeSheet());
             document.getElementById('mkaClearSearchBtn')?.addEventListener('click', () => {
                 this.searchQuery = '';
                 this.renderViewport();
@@ -781,14 +901,22 @@
 
             vp.querySelectorAll('[data-mka-hero-cat]').forEach(card => {
                 card.addEventListener('click', () => {
-                    this.homeCategory = card.getAttribute('data-mka-hero-cat') || 'All';
+                    const nextCat = card.getAttribute('data-mka-hero-cat') || 'All';
+                    if (nextCat !== this.homeCategory) {
+                        this.homeCategory = nextCat;
+                        this.pushMobileHistory({}, '#home');
+                    }
                     this.renderViewport();
                 });
             });
 
             vp.querySelectorAll('[data-mka-home-cat]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    this.homeCategory = btn.getAttribute('data-mka-home-cat') || 'All';
+                    const nextCat = btn.getAttribute('data-mka-home-cat') || 'All';
+                    if (nextCat !== this.homeCategory) {
+                        this.homeCategory = nextCat;
+                        this.pushMobileHistory({}, '#home');
+                    }
                     this.renderViewport();
                 });
             });
@@ -1387,7 +1515,11 @@
 
             vp.querySelectorAll('[data-mka-acc]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    this.accountSubTab = btn.getAttribute('data-mka-acc') || 'orders';
+                    const nextSub = btn.getAttribute('data-mka-acc') || 'orders';
+                    if (nextSub !== this.accountSubTab) {
+                        this.accountSubTab = nextSub;
+                        this.pushMobileHistory({}, '#account');
+                    }
                     this.persistNavState(false);
                     this.renderViewport();
                 });
@@ -1591,7 +1723,20 @@
             if (!view) return;
             view.classList.add('is-open');
             view.setAttribute('aria-hidden', 'false');
-            try { window.history.pushState({ mkaModal: 'detail', pid: p.id }, ''); } catch (_) {}
+            try {
+                if (window.history.state?.mkaModal === 'search') {
+                    window.history.replaceState({
+                        mkaTab: this.activeTab,
+                        mkaSub: this.accountSubTab,
+                        homeCategory: this.homeCategory,
+                        searchQuery: this.searchQuery,
+                        mkaModal: 'detail',
+                        pid: p.id
+                    }, '');
+                } else {
+                    this.pushMobileHistory({ mkaModal: 'detail', pid: p.id }, window.location.hash || `#${this.activeTab}`);
+                }
+            } catch (_) {}
             this.renderProductDetail();
         }
 
@@ -1841,6 +1986,9 @@
             `;
             back.classList.add('is-open');
             back.setAttribute('aria-hidden', 'false');
+            if (window.history.state?.mkaModal !== 'sheet') {
+                this.pushMobileHistory({ mkaModal: 'sheet', kind: 'pincode' }, window.location.hash || `#${this.activeTab}`);
+            }
             document.getElementById('mkaSheetCloseBtn')?.addEventListener('click', () => this.closeBottomSheet());
             document.getElementById('mkaSheetPinSaveBtn')?.addEventListener('click', () => {
                 const digits = (document.getElementById('mkaSheetPinInput')?.value || '').replace(/\D/g, '').slice(0, 6);
@@ -1882,6 +2030,9 @@
             `;
             back.classList.add('is-open');
             back.setAttribute('aria-hidden', 'false');
+            if (window.history.state?.mkaModal !== 'sheet') {
+                this.pushMobileHistory({ mkaModal: 'sheet', kind: 'filter' }, window.location.hash || `#${this.activeTab}`);
+            }
             document.getElementById('mkaSheetCloseBtn')?.addEventListener('click', () => this.closeBottomSheet());
             document.getElementById('mkaApplySortSheetBtn')?.addEventListener('click', () => {
                 const picked = back.querySelector('input[name="mkaSortOpt"]:checked');
@@ -1996,6 +2147,9 @@
             const hasDetails = Boolean(o._fullLoaded || (Array.isArray(o.items_json) && o.items_json.length && o.payment_status));
             back.classList.add('is-open');
             back.setAttribute('aria-hidden', 'false');
+            if (window.history.state?.mkaModal !== 'sheet') {
+                this.pushMobileHistory({ mkaModal: 'sheet', kind: 'order', orderId }, window.location.hash || `#${this.activeTab}`);
+            }
 
             if (hasDetails) {
                 renderDetail(o, false);
@@ -2013,11 +2167,14 @@
             renderDetail(o, false);
         }
 
-        closeBottomSheet() {
+        closeBottomSheet(popHistory = true) {
             const back = document.getElementById('mkMobSheetBackdrop');
             if (back) {
                 back.classList.remove('is-open');
                 back.setAttribute('aria-hidden', 'true');
+            }
+            if (popHistory && window.history.state?.mkaModal === 'sheet') {
+                window.history.back();
             }
         }
     }

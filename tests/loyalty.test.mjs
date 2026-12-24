@@ -246,6 +246,7 @@ test('mobile Account Orders removes duplicate phone box and loads summary rows +
     const mobJs = read('js/mobile-app.js');
     const ordJs = read('js/order-system.js');
     assert.doesNotMatch(mobJs, /Track Cloud Orders by Phone/);
+    assert.doesNotMatch(mobJs, /mkaPincodeBar/);
     assert.match(mobJs, /data-mka-order-open=/);
     assert.match(mobJs, /openOrderDetailSheet/);
     assert.match(ordJs, /fetchCloudOrderSummariesByPhone/);
@@ -311,4 +312,18 @@ test('bundled gsap.min.js and mobile-only GSAP motion helpers respect reduced-mo
     assert.match(mobLoy, /animateCredModal/);
     assert.match(mobLoy, /trackStampProgressChange/);
     assert.match(css, /#mkMobCredModal:not\(\.has-gsap\)/);
+});
+
+test('mobile shell and overlays push history entries and unwind step-by-step on popstate', () => {
+    const mobJs = read('js/mobile-app.js');
+    const loyJs = read('js/mobile-loyalty.js');
+    const ordJs = read('js/order-system.js');
+
+    assert.match(mobJs, /pushMobileHistory/);
+    assert.match(mobJs, /initMobileHistoryBase/);
+    assert.match(mobJs, /closeBottomSheet\(popHistory = true\)/);
+    assert.match(loyJs, /openFullView\(pushHistory = true\)/);
+    assert.match(loyJs, /closeFullView\(silent = false, popHistory = true\)/);
+    assert.match(loyJs, /closeCredModal\(popHistory = true\)/);
+    assert.match(ordJs, /_mkaFromPop/);
 });

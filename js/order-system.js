@@ -723,11 +723,17 @@
             const backCheckoutBtn = document.getElementById('mkCheckoutBackBtn');
 
             if (closeCheckoutBtn && checkoutDlg) {
-                closeCheckoutBtn.addEventListener('click', () => checkoutDlg.close());
+                closeCheckoutBtn.addEventListener('click', () => {
+                    checkoutDlg.close();
+                });
             }
             if (backCheckoutBtn) {
                 backCheckoutBtn.addEventListener('click', () => {
                     if (this.checkoutStep === 2) {
+                        if (window.matchMedia?.('(max-width: 768px)')?.matches && window.history?.state?.mkaModal === 'checkout' && window.history.state.step === 2) {
+                            window.history.back();
+                            return;
+                        }
                         this.stopUpiTicker();
                         this.upiPaymentCompleted = false;
                         this.upiStartedAtMs = 0;
@@ -743,6 +749,12 @@
                 checkoutDlg.addEventListener('close', () => {
                     this.stopUpiTicker();
                     this.closeUpiVerifyFullscreen();
+                    const fromPop = Boolean(checkoutDlg._mkaFromPop);
+                    checkoutDlg._mkaFromPop = false;
+                    if (!fromPop && window.matchMedia?.('(max-width: 768px)')?.matches && window.history?.state?.mkaModal === 'checkout') {
+                        const stepsBack = window.history.state.step === 2 ? -2 : -1;
+                        window.history.go(stepsBack);
+                    }
                 });
             }
 
@@ -1505,6 +1517,12 @@
             this.renderCheckout();
             const dlg = document.getElementById('mkCheckoutDialog');
             if (dlg) {
+                dlg._mkaFromPop = false;
+                if (window.matchMedia?.('(max-width: 768px)')?.matches && window.history?.pushState && window.history.state?.mkaModal !== 'checkout') {
+                    try {
+                        window.history.pushState({ mkaTab: window.mkartMobileApp?.activeTab || 'bag', mkaModal: 'checkout', step: 1 }, '');
+                    } catch (_) {}
+                }
                 if (typeof dlg.showModal === 'function') dlg.showModal();
                 else dlg.setAttribute('open', 'open');
             }
@@ -2765,6 +2783,11 @@
                     }
                     this.checkoutError = '';
                     this.checkoutStep = 2;
+                    if (window.matchMedia?.('(max-width: 768px)')?.matches && window.history?.pushState && window.history.state?.step !== 2) {
+                        try {
+                            window.history.pushState({ mkaTab: window.mkartMobileApp?.activeTab || 'bag', mkaModal: 'checkout', step: 2 }, '');
+                        } catch (_) {}
+                    }
                     this.renderCheckout();
                 });
                 return;

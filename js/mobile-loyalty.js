@@ -584,13 +584,20 @@
             }
         }
 
-        openFullView() {
+        openFullView(pushHistory = true) {
             if (!isMobileViewport()) return;
             this.ensureContainers();
+            const wasFull = this.fullOpen;
             this.fullOpen = true;
             try {
                 sessionStorage.setItem(KEYS.loyaltyOpen, '1');
-                if (window.location.hash !== '#loyalty') {
+                if (pushHistory && !wasFull && typeof window.history?.pushState === 'function' && window.history.state?.mkaModal !== 'loyalty') {
+                    window.history.pushState({
+                        mkaTab: 'account',
+                        mkaSub: window.mkartMobileApp?.accountSubTab || 'orders',
+                        mkaModal: 'loyalty'
+                    }, '', `${window.location.pathname}${window.location.search}#loyalty`);
+                } else if (window.location.hash !== '#loyalty') {
                     window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#loyalty`);
                 }
             } catch (_) {}
@@ -598,7 +605,7 @@
             if (this.phone) this.refreshAccount(false);
         }
 
-        closeFullView(silent = false) {
+        closeFullView(silent = false, popHistory = true) {
             this.killGsap('full');
             this.killGsap('cred');
             this.fullOpen = false;
@@ -606,10 +613,28 @@
             this.verifiedMpin = '';
             this.credModal = null;
             this.revealError = '';
+            const credEl = document.getElementById('mkMobCredModal');
+            if (credEl) {
+                credEl.classList.remove('is-open', 'has-gsap');
+                credEl.setAttribute('aria-hidden', 'true');
+                credEl.innerHTML = '';
+            }
             try {
                 sessionStorage.removeItem(KEYS.loyaltyOpen);
+                if (!silent && popHistory && window.history?.state?.mkaModal === 'loyalty' && typeof window.history.back === 'function') {
+                    const el = document.getElementById('mkMobLoyaltyView');
+                    if (el) {
+                        el.classList.remove('is-open');
+                        el.setAttribute('aria-hidden', 'true');
+                    }
+                    window.history.back();
+                    return;
+                }
                 if (!silent && window.location.hash === '#loyalty') {
-                    window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}#account`);
+                    window.history.replaceState({
+                        mkaTab: 'account',
+                        mkaSub: window.mkartMobileApp?.accountSubTab || 'orders'
+                    }, '', `${window.location.pathname}${window.location.search}#account`);
                 }
             } catch (_) {}
             const el = document.getElementById('mkMobLoyaltyView');
@@ -1187,10 +1212,19 @@
                 error: '',
                 busy: false
             };
+            try {
+                if (typeof window.history?.pushState === 'function' && window.history.state?.mkaModal !== 'cred') {
+                    window.history.pushState({
+                        mkaTab: 'account',
+                        mkaModal: 'cred',
+                        rewardId
+                    }, '', `${window.location.pathname}${window.location.search}#loyalty`);
+                }
+            } catch (_) {}
             this.renderCredModal();
         }
 
-        closeCredModal() {
+        closeCredModal(popHistory = true) {
             this.killGsap('cred');
             this.credModal = null;
             const modal = document.getElementById('mkMobCredModal');
@@ -1198,6 +1232,10 @@
                 modal.classList.remove('is-open', 'has-gsap');
                 modal.setAttribute('aria-hidden', 'true');
                 modal.innerHTML = '';
+            }
+            if (popHistory && window.history?.state?.mkaModal === 'cred' && typeof window.history.back === 'function') {
+                window.history.back();
+                return;
             }
             this.renderIfMounted();
         }
@@ -1694,10 +1732,15 @@
             this.checkinLookup = null;
             this.checkinResult = null;
             this.checkinError = '';
+            try {
+                if (typeof window.history?.pushState === 'function' && window.history.state?.mkaModal !== 'checkin') {
+                    window.history.pushState({ mkaModal: 'checkin' }, '', window.location.href);
+                }
+            } catch (_) {}
             this.renderCheckinView();
         }
 
-        closeCheckinView(openLoyaltyCard = false) {
+        closeCheckinView(openLoyaltyCard = false, popHistory = true) {
             this.checkinOpen = false;
             try {
                 const params = new URLSearchParams(window.location.search || '');
@@ -1705,7 +1748,18 @@
                     params.delete('loyalty');
                     const qs = params.toString();
                     const hash = openLoyaltyCard ? '#loyalty' : (window.location.hash || '#account');
-                    window.history.replaceState({}, '', `${window.location.pathname}${qs ? '?' + qs : ''}${hash}`);
+                    window.history.replaceState({
+                        mkaTab: 'account',
+                        mkaSub: window.mkartMobileApp?.accountSubTab || 'orders'
+                    }, '', `${window.location.pathname}${qs ? '?' + qs : ''}${hash}`);
+                } else if (!openLoyaltyCard && popHistory && window.history?.state?.mkaModal === 'checkin' && typeof window.history.back === 'function') {
+                    const el = document.getElementById('mkMobCheckinView');
+                    if (el) {
+                        el.classList.remove('is-open');
+                        el.setAttribute('aria-hidden', 'true');
+                    }
+                    window.history.back();
+                    return;
                 }
             } catch (_) {}
             const el = document.getElementById('mkMobCheckinView');
