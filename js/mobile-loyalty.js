@@ -14,7 +14,8 @@
         phone: 'mkart_loyalty_phone_v1',
         cache: 'mkart_loyalty_profile_cache_v1',
         loyaltyOpen: 'mkart_loyalty_view_open_v1',
-        rewardsTab: 'mkart_loyalty_rewards_tab_v1'
+        rewardsTab: 'mkart_loyalty_rewards_tab_v1',
+        seenStamps: 'mkart_loyalty_seen_stamps_v1'
     };
 
     function isMobileViewport() {
@@ -57,7 +58,7 @@
     }
 
     function stampLogoHtml() {
-        return '<img src="images/icon-192.png" alt="MKart" class="mka-loy-stamp-logo">';
+        return '<img src="images/icon-192.png" alt="MKart" width="36" height="36" decoding="sync" loading="eager" class="mka-loy-stamp-logo">';
     }
 
     function goldGiftSvgHtml() {
@@ -140,7 +141,74 @@
             this.checkinError = '';
             this.checkinBusy = false;
 
+            // GSAP motion contexts & stamp-earn tracking (strictly mobile <= 768px)
+            this._gsapCtx = {};
+            this._lastPassCardAnimKey = '';
+            this._pendingStampSlamPass = false;
+            this._pendingStampSlamFull = false;
+            this._credSpinFallbackTimer = null;
+
             this.initFromUrlAndStorage();
+        }
+
+        canAnimateGsap() {
+            return Boolean(
+                window.gsap &&
+                typeof window.gsap.timeline === 'function' &&
+                typeof window.gsap.matchMedia === 'function' &&
+                isMobileViewport() &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            );
+        }
+
+        killGsap(slot) {
+            if (slot === 'cred' && this._credSpinFallbackTimer) {
+                clearTimeout(this._credSpinFallbackTimer);
+                this._credSpinFallbackTimer = null;
+            }
+            const ctx = this._gsapCtx?.[slot];
+            if (ctx) {
+                try {
+                    if (typeof ctx.revert === 'function') ctx.revert();
+                    else if (typeof ctx.kill === 'function') ctx.kill();
+                } catch (_) {}
+                delete this._gsapCtx[slot];
+            }
+        }
+
+        runGsap(slot, builder) {
+            this.killGsap(slot);
+            if (!this.canAnimateGsap()) return false;
+            try {
+                const mm = window.gsap.matchMedia();
+                mm.add('(max-width: 768px) and (prefers-reduced-motion: no-preference)', () => {
+                    builder(window.gsap);
+                });
+                this._gsapCtx[slot] = mm;
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
+        trackStampProgressChange(acc) {
+            if (!acc || !acc.phone || !acc.exists) return;
+            const total = Number(acc.total_stamps || 0);
+            try {
+                const raw = localStorage.getItem(KEYS.seenStamps);
+                const seenMap = raw ? JSON.parse(raw) : {};
+                const prev = Object.prototype.hasOwnProperty.call(seenMap, acc.phone)
+                    ? Number(seenMap[acc.phone])
+                    : null;
+                if (prev !== null && total > prev) {
+                    this._pendingStampSlamPass = true;
+                    this._pendingStampSlamFull = true;
+                }
+                if (prev !== total) {
+                    seenMap[acc.phone] = total;
+                    localStorage.setItem(KEYS.seenStamps, JSON.stringify(seenMap));
+                }
+            } catch (_) {}
         }
 
         loadCachedAccount() {
@@ -154,6 +222,7 @@
 
         saveAccountCache(acc) {
             this.account = acc;
+            this.trackStampProgressChange(acc);
             try {
                 if (acc && acc.phone) {
                     localStorage.setItem(KEYS.cache, JSON.stringify(acc));
@@ -175,6 +244,12 @@
         }
 
         logout() {
+            this.killGsap('account');
+            this.killGsap('full');
+            this.killGsap('cred');
+            this._lastPassCardAnimKey = '';
+            this._pendingStampSlamPass = false;
+            this._pendingStampSlamFull = false;
             this.phone = '';
             this.account = null;
             this.revealedRewards = null;
@@ -189,7 +264,12 @@
             try {
                 localStorage.removeItem(KEYS.phone);
                 localStorage.removeItem(KEYS.cache);
+                localStorage.removeItem('mkart_web_track_phone_v1');
             } catch (_) {}
+            if (window.MKartOrder) {
+                window.MKartOrder.trackPhoneQuery = '';
+                window.MKartOrder.cloudOrders = [];
+            }
             this.closeFullView(true);
             window.mkartMobileApp?.renderViewport?.();
         }
@@ -259,22 +339,29 @@
 
         async refreshAccount(showError = true) {
             if (!this.phone || this.phone.length !== 10) return null;
+            const prevJson = this.account ? JSON.stringify(this.account) : '';
             this.loading = true;
             this.errorMsg = '';
             try {
                 const data = await this.rpc('loyalty_get_account', { p_phone: this.phone });
+                const nextJson = data ? JSON.stringify(data) : '';
+                const dataChanged = prevJson !== nextJson;
                 this.saveAccountCache(data);
                 this.loading = false;
                 if (this.visitsOpen) {
                     this.fetchVisitsOnDemand(true);
                 }
-                this.renderIfMounted();
+                if (showError || dataChanged || !prevJson) {
+                    this.renderIfMounted();
+                }
                 return data;
             } catch (err) {
                 this.loading = false;
                 this.errorMsg = err.message || 'Could not load loyalty card.';
                 if (showError) showToast(this.errorMsg);
-                this.renderIfMounted();
+                if (showError || !prevJson) {
+                    this.renderIfMounted();
+                }
                 return null;
             }
         }
@@ -296,16 +383,17 @@
                 const prefill = esc(defaultPhone || '');
                 return `
                     <div class="mka-loyalty-card is-logged-out">
+                        <div class="mka-pass-spine" aria-hidden="true"></div>
                         <div class="mka-loy-card-top">
                             <div>
-                                <div class="mka-loy-badge-pill"><i class="fa-solid fa-crown"></i> MKart Loyalty Club</div>
-                                <h3 class="mka-loy-card-title">3 Visits = Free Store Gift</h3>
-                                <p class="mka-loy-card-sub">Log in with your WhatsApp mobile number to view your stamps, level &amp; gift codes.</p>
+                                <div class="mka-loy-badge-pill"><i class="fa-solid fa-crown"></i> MKart Loyalty</div>
+                                <h3 class="mka-loy-card-title">Collect 3 stamps for a surprise gift</h3>
+                                <p class="mka-loy-card-sub">Enter your WhatsApp mobile number to check your stamps, level, and rewards.</p>
                             </div>
                         </div>
                         <div class="mka-loy-login-row">
-                            <input type="tel" id="mkaLoyCardPhoneInput" maxlength="10" inputmode="numeric" value="${prefill}" placeholder="Enter 10-digit mobile number">
-                            <button type="button" id="mkaLoyCardLoginBtn" class="mka-loy-login-btn">Login</button>
+                            <input type="tel" id="mkaLoyCardPhoneInput" maxlength="10" inputmode="numeric" value="${prefill}" placeholder="10-digit WhatsApp number">
+                            <button type="button" id="mkaLoyCardLoginBtn" class="mka-loy-login-btn">Continue</button>
                         </div>
                     </div>
                 `;
@@ -321,9 +409,11 @@
             const unclaimed = Array.isArray(acc?.unclaimed_rewards) ? acc.unclaimed_rewards : [];
             const baseStamp = (level - 1) * 3;
             const pendingToday = acc?.today_visit?.status === 'pending';
+            const railWidth = progress === 0 ? 0 : (progress === 1 ? 50 : 100);
 
             return `
                 <div class="mka-loyalty-card" id="mkaOpenLoyaltyFullCard" role="button" tabindex="0" aria-label="Open full loyalty card">
+                    <div class="mka-pass-spine" aria-hidden="true"></div>
                     <div class="mka-loy-card-head">
                         <div class="mka-loy-user-block">
                             <div class="mka-loy-avatar">${esc((name[0] || 'M').toUpperCase())}</div>
@@ -332,42 +422,55 @@
                                 <div class="mka-loy-phone">+91 ${esc(this.phone)}</div>
                             </div>
                         </div>
-                        <div style="display:flex;align-items:center;gap:6px;">
+                        <div class="mka-loy-head-actions">
                             <span class="mka-loy-level-chip">Level ${level}</span>
                             <button type="button" id="mkaLoySwitchBtn" class="mka-loy-switch-btn" title="Switch mobile number">Switch</button>
                         </div>
                     </div>
 
                     ${!acc && this.loading ? `
-                        <div class="mka-loy-loading-bar"><i class="fa-solid fa-spinner fa-spin"></i> Loading your loyalty card...</div>
+                        <div class="mka-loy-loading-bar"><i class="fa-solid fa-spinner fa-spin"></i> Loading your pass...</div>
                     ` : (!exists ? `
                         <div class="mka-loy-mini-msg">
-                            New to Loyalty! Scan the store counter QR on your next purchase to collect <strong>Stamp 1</strong>.
+                            Scan the store counter QR on your next visit to collect <strong>Stamp 1</strong>.
                         </div>
                     ` : `
-                        <div class="mka-loy-mini-stamps">
-                            ${[1, 2, 3].map(slot => {
-                                const num = baseStamp + slot;
-                                const done = slot <= progress;
-                                return `
-                                    <div class="mka-loy-mini-dot ${done ? 'is-done' : ''}">
-                                        <span class="dot-circle">${done ? stampLogoHtml() : num}</span>
-                                        <span class="dot-lbl">Stamp ${num}</span>
-                                    </div>
-                                `;
-                            }).join('')}
+                        <div class="mka-pass-rail-card">
+                            <div class="mka-pass-rail-wrap">
+                                <div class="mka-pass-rail-line" aria-hidden="true">
+                                    <div class="mka-pass-rail-fill" style="width:${railWidth}%;"></div>
+                                </div>
+                                <div class="mka-pass-nodes">
+                                    ${[1, 2, 3].map(slot => {
+                                        const num = baseStamp + slot;
+                                        const done = slot <= progress;
+                                        const isGiftSlot = slot === 3;
+                                        return `
+                                            <div class="mka-pass-node ${done ? 'is-done' : ''}">
+                                                <span class="mka-pass-seal">
+                                                    ${done ? stampLogoHtml() : (isGiftSlot ? '<i class="fa-solid fa-gift"></i>' : num)}
+                                                </span>
+                                                <span class="mka-pass-lbl">Stamp ${num}</span>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                            <div class="mka-pass-tally">
+                                <strong>${progress}</strong><span>/ 3</span>
+                            </div>
                         </div>
                     `)}
 
                     <div class="mka-loy-card-foot">
                         <div class="mka-loy-status-text">
                             ${unclaimed.length > 0
-                                ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Surprise Gift Ready! Claim Now</span>`
+                                ? `<span class="is-reward"><i class="fa-solid fa-gift"></i> ${unclaimed.length} Surprise Gift Ready!</span>`
                                 : (pendingToday
-                                    ? `<span class="is-pending"><i class="fa-solid fa-clock"></i> Today's bill awaiting confirmation</span>`
-                                    : `<span><i class="fa-solid fa-sparkles"></i> ${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} for a Mystery Gift</span>`)}
+                                    ? `<span class="is-pending"><i class="fa-solid fa-clock"></i> Confirmation pending</span>`
+                                    : `<span>${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} for a surprise gift</span>`)}
                         </div>
-                        <span class="mka-loy-open-cta">View Card <i class="fa-solid fa-chevron-right"></i></span>
+                        <span class="mka-loy-open-cta">Open card</span>
                     </div>
                 </div>
             `;
@@ -398,7 +501,9 @@
                     this.setLoggedInPhone(clean);
                     this.revealedRewards = null;
                     await this.refreshAccount(true);
-                    if (window.MKartOrder?.fetchCloudOrdersByPhone) {
+                    if (window.MKartOrder?.fetchCloudOrderSummariesByPhone) {
+                        window.MKartOrder.fetchCloudOrderSummariesByPhone(clean, false);
+                    } else if (window.MKartOrder?.fetchCloudOrdersByPhone) {
                         window.MKartOrder.fetchCloudOrdersByPhone(clean, false);
                     }
                     window.mkartMobileApp?.renderViewport?.();
@@ -420,6 +525,57 @@
                     }
                 });
             }
+
+            this.animateAccountPassCard(root);
+        }
+
+        animateAccountPassCard(root) {
+            const card = root?.querySelector('.mka-loyalty-card');
+            if (!card) return;
+            const acc = this.account;
+            const total = Number(acc?.total_stamps || 0);
+            const animKey = !this.phone
+                ? 'logged-out'
+                : `${this.phone}:${acc ? Boolean(acc.exists) : 'loading'}:${total}`;
+            const stampEarned = Boolean(this._pendingStampSlamPass);
+            if (animKey === this._lastPassCardAnimKey && !stampEarned) return;
+            this._lastPassCardAnimKey = animKey;
+            this._pendingStampSlamPass = false;
+
+            this.runGsap('account', (gsap) => {
+                const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+                tl.fromTo(card,
+                    { y: 18, scale: 0.96, autoAlpha: 0.35 },
+                    { y: 0, scale: 1, autoAlpha: 1, duration: 0.42, clearProps: 'transform,opacity,visibility' }
+                );
+                const railFill = card.querySelector('.mka-pass-rail-fill');
+                if (railFill) {
+                    tl.from(railFill, {
+                        scaleX: 0,
+                        transformOrigin: 'left center',
+                        duration: 0.55,
+                        ease: 'power2.out',
+                        clearProps: 'transform'
+                    }, '<0.1');
+                }
+                const nodes = card.querySelectorAll('.mka-pass-node');
+                if (nodes.length) {
+                    tl.fromTo(nodes,
+                        { y: 12, scale: 0.78, autoAlpha: 0 },
+                        { y: 0, scale: 1, autoAlpha: 1, stagger: 0.09, duration: 0.36, ease: 'back.out(1.8)', clearProps: 'transform,opacity,visibility' },
+                        '<0.05'
+                    );
+                }
+                const doneSeals = card.querySelectorAll('.mka-pass-node.is-done .mka-pass-seal');
+                const latestSeal = doneSeals[doneSeals.length - 1];
+                if (latestSeal) {
+                    tl.fromTo(latestSeal,
+                        { scale: stampEarned ? 1.85 : 1.28, rotation: stampEarned ? -22 : -10 },
+                        { scale: 1, rotation: 0, duration: stampEarned ? 0.56 : 0.38, ease: 'back.out(2.2)', clearProps: 'transform' },
+                        '<0.1'
+                    );
+                }
+            });
         }
 
         // ------------------------------------------------------------------
@@ -461,6 +617,8 @@
         }
 
         closeFullView(silent = false) {
+            this.killGsap('full');
+            this.killGsap('cred');
             this.fullOpen = false;
             this.revealedRewards = null;
             this.verifiedMpin = '';
@@ -484,6 +642,7 @@
             this.ensureContainers();
             const view = document.getElementById('mkMobLoyaltyView');
             if (!view) return;
+            this.killGsap('full');
             const wasOpen = view.classList.contains('is-open');
             const prevScrollTop = wasOpen ? (view.querySelector('.mka-loy-scroll')?.scrollTop || 0) : 0;
 
@@ -712,6 +871,62 @@
             });
 
             this.bindFullRewardsEvents(view);
+            this.animateFullLoyaltyView(view, wasOpen);
+        }
+
+        animateFullLoyaltyView(view, wasOpen) {
+            const stampEarned = Boolean(this._pendingStampSlamFull);
+            if (wasOpen && !stampEarned) return;
+            this._pendingStampSlamFull = false;
+
+            this.runGsap('full', (gsap) => {
+                const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+                if (!wasOpen) {
+                    const hero = view.querySelector('.mka-loy-hero');
+                    if (hero) {
+                        tl.fromTo(hero,
+                            { y: 28, scale: 0.96, autoAlpha: 0 },
+                            { y: 0, scale: 1, autoAlpha: 1, duration: 0.44, clearProps: 'transform,opacity,visibility' }
+                        );
+                    }
+                    const segs = view.querySelectorAll('.mka-loy-seg.is-filled');
+                    if (segs.length) {
+                        tl.from(segs, {
+                            scaleX: 0,
+                            transformOrigin: 'left center',
+                            stagger: 0.1,
+                            duration: 0.45,
+                            ease: 'power2.out',
+                            clearProps: 'transform'
+                        }, '<0.12');
+                    }
+                    const stampCards = view.querySelectorAll('.mka-loy-stamp-box');
+                    if (stampCards.length) {
+                        tl.fromTo(stampCards,
+                            { y: 22, scale: 0.84, autoAlpha: 0 },
+                            { y: 0, scale: 1, autoAlpha: 1, stagger: 0.1, duration: 0.4, ease: 'back.out(1.8)', clearProps: 'transform,opacity,visibility' },
+                            '<0.08'
+                        );
+                    }
+                    const actionStrips = view.querySelectorAll('.mka-loy-social-btns > a, .mka-loy-reward-strip');
+                    if (actionStrips.length) {
+                        tl.fromTo(actionStrips,
+                            { y: 18, autoAlpha: 0 },
+                            { y: 0, autoAlpha: 1, stagger: 0.08, duration: 0.34, clearProps: 'transform,opacity,visibility' },
+                            '<0.08'
+                        );
+                    }
+                }
+                const doneCircles = view.querySelectorAll('.mka-loy-stamp-box.is-done .mka-loy-stamp-circle');
+                const latestCircle = doneCircles[doneCircles.length - 1];
+                if (latestCircle && (stampEarned || !wasOpen)) {
+                    tl.fromTo(latestCircle,
+                        { scale: stampEarned ? 1.9 : 1.38, rotation: stampEarned ? -24 : -12 },
+                        { scale: 1, rotation: 0, duration: stampEarned ? 0.6 : 0.42, ease: 'back.out(2.3)', clearProps: 'transform' },
+                        wasOpen ? 0 : '<0.12'
+                    );
+                }
+            });
         }
 
         async toggleVisitsSection() {
@@ -994,10 +1209,11 @@
         }
 
         closeCredModal() {
+            this.killGsap('cred');
             this.credModal = null;
             const modal = document.getElementById('mkMobCredModal');
             if (modal) {
-                modal.classList.remove('is-open');
+                modal.classList.remove('is-open', 'has-gsap');
                 modal.setAttribute('aria-hidden', 'true');
                 modal.innerHTML = '';
             }
@@ -1008,6 +1224,8 @@
             const modal = document.getElementById('mkMobCredModal');
             const cm = this.credModal;
             if (!modal || !cm) return;
+            const wasOpen = modal.classList.contains('is-open');
+            this.killGsap('cred');
 
             let bodyHtml = '';
             if (cm.stage === 'mpin_setup') {
@@ -1115,9 +1333,114 @@
                 </div>
             `;
             modal.classList.add('is-open');
+            modal.classList.toggle('has-gsap', this.canAnimateGsap());
             modal.setAttribute('aria-hidden', 'false');
 
             this.bindCredModalEvents(modal);
+            this.animateCredModal(modal, cm.stage, wasOpen);
+        }
+
+        animateCredModal(modal, stage, wasOpen) {
+            return this.runGsap('cred', (gsap) => {
+                const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+                if (!wasOpen) {
+                    const card = modal.querySelector('.mka-cred-card');
+                    if (card) {
+                        tl.fromTo(card,
+                            { y: 24, scale: 0.94, autoAlpha: 0 },
+                            { y: 0, scale: 1, autoAlpha: 1, duration: 0.34, ease: 'back.out(1.4)', clearProps: 'transform,opacity,visibility' }
+                        );
+                    }
+                }
+                if (stage === 'game') {
+                    const ring = modal.querySelector('.mka-cred-coin-ring');
+                    if (ring) {
+                        tl.to(ring, {
+                            y: -5,
+                            duration: 1.35,
+                            repeat: -1,
+                            yoyo: true,
+                            ease: 'sine.inOut'
+                        }, '<0.05');
+                    }
+                } else if (stage === 'spinning') {
+                    const ring = modal.querySelector('.mka-cred-coin-ring');
+                    const particles = modal.querySelectorAll('.mka-cred-particles span');
+                    if (ring) {
+                        tl.to(ring, {
+                            rotation: 900,
+                            scale: 1.08,
+                            duration: 1.15,
+                            ease: 'power3.inOut'
+                        }, 0);
+                    }
+                    if (particles.length) {
+                        tl.fromTo(particles,
+                            { y: 12, scale: 0.4, autoAlpha: 0 },
+                            {
+                                y: -26,
+                                x: (i) => (i - 2) * 18,
+                                scale: 1.25,
+                                rotation: (i) => (i % 2 ? 35 : -35),
+                                autoAlpha: 1,
+                                duration: 0.55,
+                                stagger: 0.08,
+                                yoyo: true,
+                                repeat: 1,
+                                ease: 'power2.out'
+                            },
+                            0.06
+                        );
+                    }
+                    tl.eventCallback('onComplete', () => {
+                        if (this.credModal && this.credModal.stage === 'spinning') {
+                            this.credModal.stage = 'scratch';
+                            this.renderCredModal();
+                        }
+                    });
+                } else if (stage === 'scratch') {
+                    const wrap = modal.querySelector('#mkaScratchWrap');
+                    if (wrap) {
+                        tl.fromTo(wrap,
+                            { y: -28, scale: 0.88, rotation: -3, autoAlpha: 0 },
+                            { y: 0, scale: 1, rotation: 0, autoAlpha: 1, duration: 0.48, ease: 'back.out(1.7)', clearProps: 'transform,opacity,visibility' }
+                        );
+                    }
+                } else if (stage === 'revealed') {
+                    const badge = modal.querySelector('.mka-cred-badge.is-win');
+                    const confetti = modal.querySelectorAll('.mka-confetti-burst span');
+                    const items = modal.querySelectorAll('.mka-cred-title, .mka-cred-sub, .mka-cred-win-box, #mkaCredDoneBtn');
+                    if (badge) {
+                        tl.fromTo(badge,
+                            { scale: 0.72, autoAlpha: 0 },
+                            { scale: 1, autoAlpha: 1, duration: 0.34, ease: 'back.out(2)', clearProps: 'transform,opacity,visibility' }
+                        );
+                    }
+                    if (confetti.length) {
+                        tl.fromTo(confetti,
+                            { y: 14, scale: 0.4, autoAlpha: 0 },
+                            {
+                                y: -6,
+                                scale: 1.12,
+                                rotation: (i) => (i % 2 ? 14 : -14),
+                                autoAlpha: 1,
+                                stagger: 0.06,
+                                duration: 0.42,
+                                ease: 'back.out(2)',
+                                clearProps: 'transform,opacity,visibility'
+                            },
+                            '<0.06'
+                        );
+                    }
+                    if (items.length) {
+                        tl.fromTo(items,
+                            { y: 12, autoAlpha: 0 },
+                            { y: 0, autoAlpha: 1, stagger: 0.07, duration: 0.3, clearProps: 'transform,opacity,visibility' },
+                            '<0.08'
+                        );
+                    }
+                }
+            });
         }
 
         bindCredModalEvents(modal) {
@@ -1214,12 +1537,15 @@
             modal.querySelector('#mkaCredPlayBtn')?.addEventListener('click', () => {
                 cm.stage = 'spinning';
                 this.renderCredModal();
-                setTimeout(() => {
-                    if (this.credModal && this.credModal.stage === 'spinning') {
-                        this.credModal.stage = 'scratch';
-                        this.renderCredModal();
-                    }
-                }, 1150);
+                if (!this.canAnimateGsap()) {
+                    this._credSpinFallbackTimer = setTimeout(() => {
+                        this._credSpinFallbackTimer = null;
+                        if (this.credModal && this.credModal.stage === 'spinning') {
+                            this.credModal.stage = 'scratch';
+                            this.renderCredModal();
+                        }
+                    }, 1150);
+                }
             });
 
             if (cm.stage === 'scratch') {

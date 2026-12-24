@@ -289,7 +289,12 @@
                 await this.retryUnsyncedLocalOrders();
                 const phone = this.trackPhoneQuery || (this.addresses[0]?.phone) || (this.localOrders[0]?.phone) || '';
                 if (/^\d{10}$/.test(String(phone).replace(/\D/g, '').slice(-10))) {
-                    await this.fetchCloudOrdersByPhone(phone, false);
+                    const isMobileShell = Boolean(window.matchMedia && window.matchMedia('(max-width: 768px)').matches);
+                    if (isMobileShell && this.checkoutStep !== 3) {
+                        await this.fetchCloudOrderSummariesByPhone(phone, false);
+                    } else {
+                        await this.fetchCloudOrdersByPhone(phone, false);
+                    }
                 } else if (this.localOrders.length) {
                     await this.syncLocalOrdersWithCloud();
                 }
@@ -3503,6 +3508,88 @@
                     onCta: () => this.executePillTarget('orders')
                 });
             }
+        }
+
+        async fetchCloudOrderSummariesByPhone(phone, showFeedback = false) {
+            const clean = String(phone || '').replace(/\D/g, '').slice(-10);
+            if (!/^\d{10}$/.test(clean)) return [];
+            this.trackPhoneQuery = clean;
+            try { localStorage.setItem(STORAGE_KEYS.trackPhone, clean); } catch (_) {}
+            await this.retryUnsyncedLocalOrders();
+            try {
+                const selectCols = 'order_id,created_at,total_amount,order_status,delivery_type';
+                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/get_orders_by_phone?select=${encodeURIComponent(selectCols)}`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ p_phone: clean })
+                });
+                if (res.status === 404) {
+                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?phone=eq.${encodeURIComponent(clean)}&select=${encodeURIComponent(selectCols)}&order=created_at.desc`, {
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                        }
+                    });
+                }
+                if (res.ok) {
+                    const found = await res.json();
+                    const prevById = new Map((this.cloudOrders || []).map(o => [o.order_id, o]));
+                    const list = Array.isArray(found) ? found : [];
+                    this.cloudOrders = list.map(row => {
+                        const prev = prevById.get(row.order_id);
+                        return prev && prev._fullLoaded ? { ...prev, ...row, _fullLoaded: true } : row;
+                    });
+                    window.dispatchEvent(new CustomEvent('mkart:store-updated'));
+                    if (showFeedback) {
+                        this.showToast(this.cloudOrders.length
+                            ? `Found ${this.cloudOrders.length} order(s)`
+                            : 'No cloud orders found.');
+                    }
+                    return this.cloudOrders;
+                }
+            } catch (_) {}
+            return [];
+        }
+
+        async fetchCloudOrderDetail(orderId, phone) {
+            const cleanOrderId = String(orderId || '').trim();
+            const cleanPhone = String(phone || this.trackPhoneQuery || '').replace(/\D/g, '').slice(-10);
+            if (!cleanOrderId || !/^\d{10}$/.test(cleanPhone)) return null;
+            try {
+                let res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/rpc/get_orders_by_phone?order_id=eq.${encodeURIComponent(cleanOrderId)}`, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': SUPABASE_CONFIG.anonKey,
+                        'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ p_phone: cleanPhone })
+                });
+                if (res.status === 404) {
+                    res = await fetch(`${SUPABASE_CONFIG.url}/rest/v1/${SUPABASE_CONFIG.ordersTable}?order_id=eq.${encodeURIComponent(cleanOrderId)}&phone=eq.${encodeURIComponent(cleanPhone)}`, {
+                        headers: {
+                            'apikey': SUPABASE_CONFIG.anonKey,
+                            'Authorization': `Bearer ${SUPABASE_CONFIG.anonKey}`
+                        }
+                    });
+                }
+                if (res.ok) {
+                    const rows = await res.json();
+                    const detail = Array.isArray(rows) ? rows[0] : rows;
+                    if (detail && detail.order_id) {
+                        detail._fullLoaded = true;
+                        const idx = (this.cloudOrders || []).findIndex(o => o.order_id === detail.order_id);
+                        if (idx >= 0) this.cloudOrders[idx] = detail;
+                        else (this.cloudOrders ||= []).push(detail);
+                        return detail;
+                    }
+                }
+            } catch (_) {}
+            return null;
         }
 
         async fetchCloudOrdersByPhone(phone, showFeedback = true) {

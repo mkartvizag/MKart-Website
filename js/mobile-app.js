@@ -444,15 +444,18 @@
             this.persistNavState(true);
             if (tab === 'account') {
                 const ord = this.getOrder();
-                const phone = String(this.trackPhoneInput || ord?.trackPhoneQuery || (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '').replace(/\D/g, '').slice(-10);
+                const loyaltyPhone = window.mkartMobileLoyalty?.phone || '';
+                const phone = String(loyaltyPhone || this.trackPhoneInput || ord?.trackPhoneQuery || (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '').replace(/\D/g, '').slice(-10);
+                const fetchSummary = (p) => {
+                    if (!/^\d{10}$/.test(p)) return Promise.resolve();
+                    if (typeof ord?.fetchCloudOrderSummariesByPhone === 'function') return ord.fetchCloudOrderSummariesByPhone(p, false);
+                    if (typeof ord?.fetchCloudOrdersByPhone === 'function') return ord.fetchCloudOrdersByPhone(p, false);
+                    return Promise.resolve();
+                };
                 if (typeof ord?.syncLocalOrdersWithCloud === 'function') {
-                    ord.syncLocalOrdersWithCloud().then(() => {
-                        if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
-                            return ord.fetchCloudOrdersByPhone(phone, false);
-                        }
-                    }).then(() => this.renderViewport());
-                } else if (/^\d{10}$/.test(phone) && typeof ord?.fetchCloudOrdersByPhone === 'function') {
-                    ord.fetchCloudOrdersByPhone(phone, false).then(() => this.renderViewport());
+                    ord.syncLocalOrdersWithCloud().then(() => fetchSummary(phone)).then(() => this.renderViewport());
+                } else if (/^\d{10}$/.test(phone)) {
+                    fetchSummary(phone).then(() => this.renderViewport());
                 }
             }
             this.updateNavIndicators();
@@ -1299,68 +1302,27 @@
                     </div>
 
                     ${this.accountSubTab === 'orders' ? `
-                        <div class="mka-panel">
-                            <div style="font-size:0.82rem; font-weight:800; color:#0F172A; margin-bottom:8px;">
-                                <i class="fa-solid fa-magnifying-glass" style="color:#2874F0;"></i> Track Cloud Orders by Phone
-                            </div>
-                            <div class="mk-track-lookup-row">
-                                <input type="tel" id="mkaAccPhoneInput" maxlength="10" value="${this.esc(phoneQuery)}" placeholder="10-digit mobile number">
-                                <button type="button" id="mkaAccLookupBtn" class="mk-btn-primary" style="padding:8px 14px; font-size:0.8rem;">Find</button>
-                            </div>
-                        </div>
-
                         ${!orders.length ? `
                             <div class="mka-panel" style="text-align:center; padding:22px; color:#64748B;">
-                                No orders found yet. Place your first order from Home or Bag!
+                                ${loyaltyPhone
+                                    ? 'No orders found for +91 ' + this.esc(loyaltyPhone) + ' yet.'
+                                    : 'Log in with your mobile number on the card above to view your orders.'}
                             </div>
                         ` : orders.map(o => {
-                            const items = Array.isArray(o.items_json) ? o.items_json : [];
-                            const stepIdx = ord.getStepProgressIndex(o.order_status, o.delivery_type);
-                            const alertMeta = typeof ord.getOrderAlertMeta === 'function' ? ord.getOrderAlertMeta(o) : null;
-                            const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
-                            const isDelivered = !isCancelled && stepIdx === 3;
-                            const step3 = o.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
-                            const steps = ['Placed', 'Confirmed', step3, 'Delivered'];
-                            const helpMsg = alertMeta
-                                ? `Hi MKart, checking ${o.order_status} / payment (${o.payment_status}) for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`
-                                : `Hi MKart, checking update for Order #${o.order_id} (₹${Math.round(o.total_amount || 0)}).`;
+                            const dt = o.created_at
+                                ? new Date(o.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                : 'Recent order';
                             return `
-                                <div class="mka-panel ${isCancelled ? 'is-cancelled-card' : (isDelivered ? 'is-delivered-card' : '')}" style="display:flex; flex-direction:column; gap:8px; ${isCancelled ? 'border-color:#FECACA; background:#FFFAFA;' : (isDelivered ? 'border-color:#BBF7D0; background:#F8FFFB;' : '')}">
-                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                                        <strong style="font-size:0.9rem; color:#0F172A;">#${this.esc(o.order_id)}</strong>
-                                        <span class="mk-status-pill ${isDelivered ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${isDelivered ? '<i class="fa-solid fa-circle-check"></i> ' : ''}${this.esc(o.order_status || 'Order Placed')}</span>
+                                <button type="button" class="mka-order-row-btn" data-mka-order-open="${this.esc(o.order_id)}" aria-label="Order #${this.esc(o.order_id)}, ${this.esc(dt)}, ${this.fmtPrice(o.total_amount)}">
+                                    <div class="mka-order-row-left">
+                                        <strong>#${this.esc(o.order_id)}</strong>
+                                        <span>${this.esc(dt)}</span>
                                     </div>
-                                    ${alertMeta ? `
-                                        <div class="mk-payment-alert-box">
-                                            <i class="fa-solid fa-circle-exclamation"></i>
-                                            <div>
-                                                <div style="font-weight:800; color:#991B1B;">${this.esc(alertMeta.heading)}</div>
-                                                <div style="margin-top:2px;">${this.esc(alertMeta.subtitle)}</div>
-                                            </div>
-                                        </div>
-                                    ` : `
-                                        <div class="mk-track-progress">
-                                            ${steps.map((lbl, idx) => `
-                                                <div class="mk-track-step ${(isDelivered || idx < stepIdx) ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
-                                                    <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
-                                                    <span>${lbl}</span>
-                                                </div>
-                                            `).join('')}
-                                        </div>
-                                    `}
-                                    <div style="font-size:0.75rem; color:#475569;">
-                                        ${items.map(it => `${this.esc(it.title)} × ${Number(it.quantity || 1)}`).join(', ')}
+                                    <div class="mka-order-row-right">
+                                        <strong>${this.fmtPrice(o.total_amount)}</strong>
+                                        <span>Details <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>
                                     </div>
-                                    <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #F1F5F9; padding-top:8px;">
-                                        <div>
-                                            <strong style="font-size:0.88rem; color:#0F172A;">${this.fmtPrice(o.total_amount)}</strong>
-                                            <div class="${alertMeta?.isPayIssue ? 'mk-pay-badge-bad' : ''}" style="font-size:0.68rem; color:#64748B;">${this.esc(o.payment_status)}</div>
-                                        </div>
-                                        <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" style="border:1px solid #CBD5E1; border-radius:8px; padding:6px 10px; text-decoration:none; font-size:0.74rem; font-weight:800; color:#0F172A;">
-                                            <i class="fa-brands fa-whatsapp" style="color:#16A34A;"></i> Support
-                                        </a>
-                                    </div>
-                                </div>
+                                </button>
                             `;
                         }).join('')}
                     ` : (this.accountSubTab === 'wishlist' ? `
@@ -1431,22 +1393,10 @@
                 });
             });
 
-            document.getElementById('mkaAccPhoneInput')?.addEventListener('input', (e) => {
-                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
-            });
-            document.getElementById('mkaAccPhoneInput')?.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    document.getElementById('mkaAccLookupBtn')?.click();
-                }
-            });
-            document.getElementById('mkaAccLookupBtn')?.addEventListener('click', async () => {
-                const raw = (document.getElementById('mkaAccPhoneInput')?.value || '').replace(/\D/g, '').slice(-10);
-                this.trackPhoneInput = raw;
-                if (ord && typeof ord.fetchCloudOrdersByPhone === 'function') {
-                    await ord.fetchCloudOrdersByPhone(raw, true);
-                }
-                this.renderViewport();
+            vp.querySelectorAll('[data-mka-order-open]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    this.openOrderDetailSheet(btn.getAttribute('data-mka-order-open'));
+                });
             });
 
             this.bindCommonCardEvents(vp);
@@ -1940,6 +1890,127 @@
                 this.closeBottomSheet();
                 this.renderViewport();
             });
+        }
+
+        async openOrderDetailSheet(orderId) {
+            const back = document.getElementById('mkMobSheetBackdrop');
+            const ord = this.getOrder();
+            if (!back || !ord || !orderId) return;
+
+            const findCached = () => (ord.cloudOrders || []).find(x => x.order_id === orderId)
+                || (ord.localOrders || []).find(x => x.order_id === orderId);
+
+            let o = findCached();
+            if (!o) return;
+
+            const renderDetail = (orderObj, isLoading) => {
+                const cfg = ord.storeConfig || {};
+                const waNum = String(cfg.whatsapp_number || '919966258855').replace(/\D/g, '');
+                const items = Array.isArray(orderObj.items_json) ? orderObj.items_json : [];
+                const stepIdx = ord.getStepProgressIndex(orderObj.order_status, orderObj.delivery_type);
+                const alertMeta = typeof ord.getOrderAlertMeta === 'function' ? ord.getOrderAlertMeta(orderObj) : null;
+                const isCancelled = stepIdx === -1 || Boolean(alertMeta?.isCancelled);
+                const isDelivered = !isCancelled && stepIdx === 3;
+                const step3 = orderObj.delivery_type === 'STORE_PICKUP' ? 'Ready Pickup' : 'On the Way';
+                const steps = ['Placed', 'Confirmed', step3, 'Delivered'];
+                const dt = orderObj.created_at
+                    ? new Date(orderObj.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : '';
+                const helpMsg = alertMeta
+                    ? `Hi MKart, checking ${orderObj.order_status} / payment (${orderObj.payment_status}) for Order #${orderObj.order_id} (₹${Math.round(orderObj.total_amount || 0)}).`
+                    : `Hi MKart, checking update for Order #${orderObj.order_id} (₹${Math.round(orderObj.total_amount || 0)}).`;
+
+                back.innerHTML = `
+                    <div class="mka-sheet-card" role="dialog" aria-modal="true" aria-label="Order #${this.esc(orderObj.order_id)} details" style="max-height:82vh; overflow-y:auto;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+                            <div>
+                                <strong style="font-size:1rem; color:#0F172A;">Order #${this.esc(orderObj.order_id)}</strong>
+                                ${dt ? `<div style="font-size:0.74rem; color:#475569; margin-top:2px;">${this.esc(dt)}</div>` : ''}
+                            </div>
+                            <button type="button" id="mkaSheetCloseBtn" class="mka-sheet-close-btn" aria-label="Close order details"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                        </div>
+
+                        ${isLoading ? `
+                            <div style="text-align:center; padding:18px; color:#64748B; font-size:0.84rem;">
+                                <i class="fa-solid fa-spinner fa-spin"></i> Loading order details...
+                            </div>
+                        ` : `
+                            <div style="margin-bottom:10px;">
+                                <span class="mk-status-pill ${isDelivered ? 'is-delivered' : (isCancelled ? 'is-cancelled' : '')}">${isDelivered ? '<i class="fa-solid fa-circle-check"></i> ' : ''}${this.esc(orderObj.order_status || 'Order Placed')}</span>
+                            </div>
+
+                            ${alertMeta ? `
+                                <div class="mk-payment-alert-box" style="margin-bottom:10px;">
+                                    <i class="fa-solid fa-circle-exclamation"></i>
+                                    <div>
+                                        <div style="font-weight:800; color:#991B1B;">${this.esc(alertMeta.heading)}</div>
+                                        <div style="margin-top:2px;">${this.esc(alertMeta.subtitle)}</div>
+                                    </div>
+                                </div>
+                            ` : `
+                                <div class="mk-track-progress" style="margin-bottom:12px;">
+                                    ${steps.map((lbl, idx) => `
+                                        <div class="mk-track-step ${(isDelivered || idx < stepIdx) ? 'is-done' : (idx === stepIdx ? 'is-current' : '')}">
+                                            <span class="mk-track-dot">${idx <= stepIdx ? '✓' : idx + 1}</span>
+                                            <span>${lbl}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            `}
+
+                            ${items.length ? `
+                                <div style="border-top:1px solid #E2E8F0; padding-top:10px; margin-bottom:10px;">
+                                    <div style="font-size:0.74rem; font-weight:800; color:#64748B; margin-bottom:6px;">ITEMS</div>
+                                    ${items.map(it => `
+                                        <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:#0F172A; padding:3px 0;">
+                                            <span>${this.esc(it.title)} &times; ${Number(it.quantity || 1)}</span>
+                                            <strong>${this.fmtPrice((it.unitPrice || it.sellingPrice || 0) * Number(it.quantity || 1))}</strong>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            ` : ''}
+
+                            ${orderObj.address_text ? `
+                                <div style="border-top:1px solid #E2E8F0; padding-top:10px; margin-bottom:10px; font-size:0.78rem; color:#475569;">
+                                    <div style="font-size:0.72rem; font-weight:800; color:#64748B; margin-bottom:3px;">${orderObj.delivery_type === 'STORE_PICKUP' ? 'PICKUP' : 'DELIVERY ADDRESS'}</div>
+                                    ${this.esc(orderObj.address_text)}
+                                </div>
+                            ` : ''}
+
+                            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #E2E8F0; padding-top:10px;">
+                                <div>
+                                    <strong style="font-size:0.98rem; color:#0F172A;">Total: ${this.fmtPrice(orderObj.total_amount)}</strong>
+                                    ${orderObj.payment_status ? `<div class="${alertMeta?.isPayIssue ? 'mk-pay-badge-bad' : ''}" style="font-size:0.72rem; color:#64748B;">${this.esc(orderObj.payment_status)}</div>` : ''}
+                                </div>
+                                <a href="https://wa.me/${waNum}?text=${encodeURIComponent(helpMsg)}" target="_blank" rel="noopener" style="border:1px solid #CBD5E1; border-radius:9px; padding:8px 12px; text-decoration:none; font-size:0.78rem; font-weight:800; color:#0F172A;">
+                                    <i class="fa-brands fa-whatsapp" style="color:#16A34A;"></i> Support
+                                </a>
+                            </div>
+                        `}
+                    </div>
+                `;
+                document.getElementById('mkaSheetCloseBtn')?.addEventListener('click', () => this.closeBottomSheet());
+                document.getElementById('mkaSheetCloseBtn')?.focus?.({ preventScroll: true });
+            };
+
+            const hasDetails = Boolean(o._fullLoaded || (Array.isArray(o.items_json) && o.items_json.length && o.payment_status));
+            back.classList.add('is-open');
+            back.setAttribute('aria-hidden', 'false');
+
+            if (hasDetails) {
+                renderDetail(o, false);
+                return;
+            }
+
+            renderDetail(o, true);
+            const phone = window.mkartMobileLoyalty?.phone || this.trackPhoneInput || ord.trackPhoneQuery || '';
+            const loaded = typeof ord.fetchCloudOrderDetail === 'function'
+                ? await ord.fetchCloudOrderDetail(orderId, phone)
+                : null;
+            if (loaded) {
+                o = loaded;
+            }
+            renderDetail(o, false);
         }
 
         closeBottomSheet() {

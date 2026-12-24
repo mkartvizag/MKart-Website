@@ -238,6 +238,16 @@ test('mobile-app.js and mobile-loyalty.js preserve scrollTop on in-page re-rende
     assert.match(loyJs, /nextScrollEl\.scrollTop = prevScrollTop;/);
 });
 
+test('mobile Account Orders removes duplicate phone box and loads summary rows + on-click detail', () => {
+    const mobJs = read('js/mobile-app.js');
+    const ordJs = read('js/order-system.js');
+    assert.doesNotMatch(mobJs, /Track Cloud Orders by Phone/);
+    assert.match(mobJs, /data-mka-order-open=/);
+    assert.match(mobJs, /openOrderDetailSheet/);
+    assert.match(ordJs, /fetchCloudOrderSummariesByPhone/);
+    assert.match(ordJs, /fetchCloudOrderDetail/);
+});
+
 test('admin loyalty wiring and SQL schema invariants exist', () => {
     const adminHtml = read('admin-local.html');
     const adminCore = read('js/admin-core.js');
@@ -278,4 +288,23 @@ test('bundled qrcode.min.js exposes window.qrcode(0, "M") used by admin-loyalty 
     assert.match(mobLoy, /window\.qrcode\(0,\s*'M'\)/);
     assert.doesNotMatch(adminLoy, /window\.QRCode/);
     assert.doesNotMatch(mobLoy, /window\.QRCode/);
+});
+
+test('bundled gsap.min.js and mobile-only GSAP motion helpers respect reduced-motion and <=768px', () => {
+    const indexHtml = read('index.html');
+    const swSrc = read('sw.js');
+    const mobLoy = read('js/mobile-loyalty.js');
+    const css = read('css/mobile-app.css');
+    const gsapSrc = read('js/gsap.min.js');
+
+    assert.match(indexHtml, /<script src="js\/gsap\.min\.js"><\/script>/);
+    assert.match(swSrc, /\.\/js\/gsap\.min\.js/);
+    assert.ok(gsapSrc.length > 50000);
+    assert.match(mobLoy, /canAnimateGsap/);
+    assert.match(mobLoy, /mm\.add\('\(max-width: 768px\) and \(prefers-reduced-motion: no-preference\)'/);
+    assert.match(mobLoy, /animateAccountPassCard/);
+    assert.match(mobLoy, /animateFullLoyaltyView/);
+    assert.match(mobLoy, /animateCredModal/);
+    assert.match(mobLoy, /trackStampProgressChange/);
+    assert.match(css, /#mkMobCredModal:not\(\.has-gsap\)/);
 });
