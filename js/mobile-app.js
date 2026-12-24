@@ -78,8 +78,9 @@
 
             this.mql = window.matchMedia('(max-width: 768px)');
             this.mounted = false;
-            this.activeTab = 'home'; // home | categories | trending | bag | account
-            this.accountSubTab = 'orders'; // orders | wishlist | addresses
+            const restored = this.loadPersistedNavState();
+            this.activeTab = restored.activeTab; // home | categories | trending | bag | account
+            this.accountSubTab = restored.accountSubTab; // orders | wishlist | addresses
             this.homeCategory = 'All';
             this.catTabSelected = 'All';
             this.catBudgetIdx = 0;
@@ -116,6 +117,46 @@
             } else if (typeof this.mql.addListener === 'function') {
                 this.mql.addListener(() => this.handleViewportChange());
             }
+        }
+
+        loadPersistedNavState() {
+            const validTabs = ['home', 'categories', 'trending', 'bag', 'account'];
+            const validSub = ['orders', 'wishlist', 'addresses'];
+            let activeTab = 'home';
+            let accountSubTab = 'orders';
+            try {
+                const raw = sessionStorage.getItem('mkart_mob_nav_state_v1');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (validTabs.includes(parsed?.activeTab)) activeTab = parsed.activeTab;
+                    if (validSub.includes(parsed?.accountSubTab)) accountSubTab = parsed.accountSubTab;
+                }
+                const hash = (window.location.hash || '').replace(/^#/, '').toLowerCase();
+                if (hash === 'loyalty') {
+                    activeTab = 'account';
+                } else if (validTabs.includes(hash)) {
+                    activeTab = hash;
+                } else if (validSub.includes(hash)) {
+                    activeTab = 'account';
+                    accountSubTab = hash;
+                }
+            } catch (_) {}
+            return { activeTab, accountSubTab };
+        }
+
+        persistNavState(updateHash = true) {
+            try {
+                sessionStorage.setItem('mkart_mob_nav_state_v1', JSON.stringify({
+                    activeTab: this.activeTab,
+                    accountSubTab: this.accountSubTab
+                }));
+                if (updateHash && !window.mkartMobileLoyalty?.fullOpen && !window.mkartMobileLoyalty?.checkinOpen) {
+                    const targetHash = `#${this.activeTab}`;
+                    if (window.location.hash !== targetHash) {
+                        window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}${targetHash}`);
+                    }
+                }
+            } catch (_) {}
         }
 
         esc(str) {
@@ -228,7 +269,8 @@
             if (this.mounted) return;
             this.mounted = true;
 
-            const showSplash = !sessionStorage.getItem('mk_mob_splash_done');
+            const loyaltyActive = Boolean(window.mkartMobileLoyalty?.checkinOpen || window.mkartMobileLoyalty?.fullOpen);
+            const showSplash = !loyaltyActive && !sessionStorage.getItem('mk_mob_splash_done');
             const html = `
                 ${showSplash ? `
                     <div id="mkMobSplash" role="dialog" aria-label="Launching MKart Store">
@@ -316,6 +358,11 @@
 
             this.bindGlobalShellEvents();
             this.renderAll();
+            if (window.mkartMobileLoyalty?.checkinOpen) {
+                window.mkartMobileLoyalty.renderCheckinView();
+            } else if (window.mkartMobileLoyalty?.fullOpen) {
+                window.mkartMobileLoyalty.renderFullView();
+            }
         }
 
         bindGlobalShellEvents() {
@@ -394,6 +441,7 @@
         switchTab(tab) {
             if (!tab) return;
             this.activeTab = tab;
+            this.persistNavState(true);
             if (tab === 'account') {
                 const ord = this.getOrder();
                 const phone = String(this.trackPhoneInput || ord?.trackPhoneQuery || (ord?.addresses?.[0]?.phone) || (ord?.localOrders?.[0]?.phone) || '').replace(/\D/g, '').slice(-10);
@@ -1222,21 +1270,21 @@
             const addresses = ord?.addresses || [];
             const waNum = String(cfg.whatsapp_number || '919966258855').replace(/\D/g, '');
             const phone = cfg.store_phone || '+919966258855';
-            const phoneQuery = this.trackPhoneInput || ord?.trackPhoneQuery || addresses[0]?.phone || orders[0]?.phone || '';
+            const loyaltyPhone = window.mkartMobileLoyalty?.phone || '';
+            const phoneQuery = this.trackPhoneInput || loyaltyPhone || ord?.trackPhoneQuery || addresses[0]?.phone || orders[0]?.phone || '';
 
             vp.innerHTML = `
                 <div class="mka-stack">
-                    <!-- Profile / Loyalty Banner -->
-                    <div class="mka-account-banner">
-                        <img src="images/icon-192.png" alt="MKart" style="width:46px; height:46px; border-radius:12px; background:#111; padding:4px;">
-                        <div style="flex:1; min-width:0;">
-                            <div style="font-size:0.95rem; font-weight:800;">MKart Mobile Accessories &amp; Gadgets</div>
-                            <div style="font-size:0.72rem; opacity:0.8;">${this.esc(cfg.store_timings || '9:00 AM – 10:00 PM (All 7 Days)')}</div>
-                            <div style="font-size:0.7rem; color:#FCA5A5; font-weight:700; margin-top:2px;">
-                                ${orders.length} Orders &bull; ${fallbackWish.length} Wishlist &bull; ${(ord?.cart || []).length} in Bag
+                    <!-- Top Loyalty Card (Replaces static store card in Account) -->
+                    ${window.mkartMobileLoyalty ? window.mkartMobileLoyalty.renderAccountTopCard(phoneQuery) : `
+                        <div class="mka-account-banner">
+                            <img src="images/icon-192.png" alt="MKart" style="width:46px; height:46px; border-radius:12px; background:#111; padding:4px;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-size:0.95rem; font-weight:800;">MKart Mobile Accessories &amp; Gadgets</div>
+                                <div style="font-size:0.72rem; opacity:0.8;">${this.esc(cfg.store_timings || '9:00 AM – 10:00 PM (All 7 Days)')}</div>
                             </div>
                         </div>
-                    </div>
+                    `}
 
                     <!-- Sub-tabs: Orders | Wishlist | Addresses -->
                     <div class="mka-subtabs">
@@ -1368,9 +1416,12 @@
                 </div>
             `;
 
+            window.mkartMobileLoyalty?.bindAccountTopCardEvents(vp);
+
             vp.querySelectorAll('[data-mka-acc]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     this.accountSubTab = btn.getAttribute('data-mka-acc') || 'orders';
+                    this.persistNavState(false);
                     this.renderViewport();
                 });
             });

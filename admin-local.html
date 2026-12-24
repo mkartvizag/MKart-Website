@@ -68,6 +68,10 @@
                 <button type="button" class="sidebar-btn" id="sideTabStorefront" onclick="switchAdminTab('storefront')">
                     <span class="sidebar-btn-left"><i class="fa-solid fa-store"></i> Storefront &amp; Offers</span>
                 </button>
+                <button type="button" class="sidebar-btn" id="sideTabLoyalty" onclick="switchAdminTab('loyalty')">
+                    <span class="sidebar-btn-left"><i class="fa-solid fa-crown"></i> Loyalty</span>
+                    <span class="tab-pill-badge" id="sideLoyaltyBadge">0</span>
+                </button>
                 <button type="button" class="sidebar-btn" id="sideTabSettings" onclick="switchAdminTab('settings')">
                     <span class="sidebar-btn-left"><i class="fa-solid fa-gear"></i> Settings</span>
                 </button>
@@ -347,7 +351,128 @@
                     </div>
                 </section>
 
-                <!-- TAB 4: SETTINGS & ALERTS -->
+                <!-- TAB 4: LOYALTY CLUB -->
+                <section id="tab-loyalty" class="admin-tab-section">
+                    <div class="kpi-strip">
+                        <div class="kpi-card">
+                            <div class="kpi-label">Pending Visits</div>
+                            <div class="kpi-value" id="kpiLoyPending" style="color:#e60000;">0</div>
+                            <div class="kpi-sub">Waiting counter confirmation</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Loyalty Members</div>
+                            <div class="kpi-value" id="kpiLoyCustomers">0</div>
+                            <div class="kpi-sub">WhatsApp numbers collected</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Unclaimed Gifts</div>
+                            <div class="kpi-value" id="kpiLoyUnclaimed" style="color:#15803d;">0</div>
+                            <div class="kpi-sub">Valid within 3 months</div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-label">Claimed Gifts</div>
+                            <div class="kpi-value" id="kpiLoyClaimed" style="color:#2563eb;">0</div>
+                            <div class="kpi-sub">Redeemed at store</div>
+                        </div>
+                    </div>
+
+                    <div id="loyaltySqlAlert" class="sql-alert-box">
+                        <div><strong>Loyalty Database Setup Needed:</strong> Run <code>supabase-loyalty-schema.sql</code> in your Supabase SQL Editor first.</div>
+                    </div>
+
+                    <div class="subtab-bar">
+                        <button type="button" class="subtab-btn active" onclick="switchLoyaltySubtab('pending', this)"><i class="fa-solid fa-hourglass-half"></i> Pending Visits (<span id="loyPendingCountLabel">0</span>)</button>
+                        <button type="button" class="subtab-btn" onclick="switchLoyaltySubtab('redeem', this)"><i class="fa-solid fa-qrcode"></i> Check &amp; Redeem Gift</button>
+                        <button type="button" class="subtab-btn" onclick="switchLoyaltySubtab('settings', this)"><i class="fa-solid fa-gift"></i> Free Gift &amp; Counter QR</button>
+                        <button type="button" class="subtab-btn" onclick="switchLoyaltySubtab('customers', this)"><i class="fa-solid fa-users"></i> Customers &amp; MPINs</button>
+                    </div>
+
+                    <!-- Subtab 1: Pending Visits -->
+                    <div id="loy-subtab-pending" class="subtab-pane active">
+                        <div id="loyPendingList" style="display:flex;flex-direction:column;gap:10px;"></div>
+                    </div>
+
+                    <!-- Subtab 2: Check & Redeem Gift -->
+                    <div id="loy-subtab-redeem" class="subtab-pane">
+                        <div class="settings-card">
+                            <div class="card-head-row">
+                                <h3><i class="fa-solid fa-gift text-red"></i> Verify &amp; Redeem 6-Digit Gift Code / QR</h3>
+                                <button type="button" class="btn btn-outline btn-sm" onclick="startLoyaltyQrScanner()"><i class="fa-solid fa-camera"></i> Scan QR with Camera</button>
+                            </div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <input type="tel" id="loyCheckCodeInput" maxlength="6" class="form-control" style="max-width:220px;font-size:1.1rem;font-weight:800;letter-spacing:0.18em;text-align:center;" placeholder="6-digit code" onkeydown="if(event.key==='Enter'){event.preventDefault();checkLoyaltyCoupon();}">
+                                <button type="button" class="btn btn-primary" onclick="checkLoyaltyCoupon()"><i class="fa-solid fa-magnifying-glass"></i> Check Validity</button>
+                            </div>
+                            <div id="loyQrScannerBox" style="display:none;margin-top:12px;background:#0f172a;border-radius:12px;padding:12px;color:#fff;text-align:center;">
+                                <video id="loyQrVideo" playsinline muted style="width:100%;max-width:360px;border-radius:10px;background:#000;"></video>
+                                <div id="loyQrScanStatus" style="font-size:0.8rem;color:#cbd5e1;margin:8px 0;">Scanning...</div>
+                                <button type="button" class="btn btn-outline btn-sm" style="color:#fff;border-color:#475569;" onclick="stopLoyaltyQrScanner()">Stop Camera</button>
+                            </div>
+                            <div id="loyCouponCheckResult" style="margin-top:14px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Subtab 3: Free Gift, Social Links & Counter QR -->
+                    <div id="loy-subtab-settings" class="subtab-pane">
+                        <div class="settings-card">
+                            <div class="card-head-row">
+                                <h3><i class="fa-solid fa-gift text-red"></i> Active Free Gift &amp; Social Links</h3>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="saveLoyaltySettings()"><i class="fa-solid fa-floppy-disk"></i> Save &amp; Publish</button>
+                            </div>
+                            <p style="font-size:0.8rem;color:#64748b;margin-bottom:12px;">Changing the Free Gift here immediately updates what all customers see on their unclaimed coupons.</p>
+                            <div class="form-grid">
+                                <div class="form-group"><label>Current Free Gift Name *</label><input type="text" id="loySetGiftTitle" class="form-control" placeholder="e.g. Tempered Glass"></div>
+                                <div class="form-group"><label>Gift Subtitle / Note</label><input type="text" id="loySetGiftSub" class="form-control" placeholder="Free Store Gift on completing every 3 visits"></div>
+                                <div class="form-group"><label>Instagram Profile URL</label><input type="url" id="loySetInsta" class="form-control" placeholder="https://instagram.com/mkartvizag"></div>
+                                <div class="form-group"><label>WhatsApp Group Invite URL</label><input type="url" id="loySetWaGroup" class="form-control" placeholder="https://chat.whatsapp.com/..."></div>
+                            </div>
+                        </div>
+
+                        <div class="settings-card">
+                            <div class="card-head-row">
+                                <h3><i class="fa-solid fa-qrcode text-red"></i> Store Counter Check-In QR</h3>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="downloadCounterQrPng()"><i class="fa-solid fa-download"></i> Download PNG</button>
+                                    <button type="button" class="btn btn-primary btn-sm" onclick="printCounterQrPoster()"><i class="fa-solid fa-print"></i> Print Counter Poster</button>
+                                </div>
+                            </div>
+                            <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;">
+                                <div id="loyCounterQrBox" style="padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;"></div>
+                                <div style="flex:1;min-width:220px;">
+                                    <div class="form-group">
+                                        <label>Counter QR Check-In URL</label>
+                                        <input type="url" id="loyCounterQrUrl" class="form-control" oninput="renderCounterQrPreview()">
+                                    </div>
+                                    <p style="font-size:0.78rem;color:#64748b;margin-top:8px;line-height:1.45;">
+                                        Place this QR at your shop counter. When customers scan it on their mobile phone, it checks their number automatically and submits their bill for your approval.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Subtab 4: Customers & MPINs -->
+                    <div id="loy-subtab-customers" class="subtab-pane">
+                        <div class="settings-card">
+                            <div class="card-head-row">
+                                <h3><i class="fa-solid fa-users text-red"></i> Loyalty Customers &amp; WhatsApp List</h3>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="copyAllLoyaltyPhones()"><i class="fa-brands fa-whatsapp" style="color:#16a34a;"></i> Copy All Numbers</button>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="exportLoyaltyCustomersCsv()"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
+                                </div>
+                            </div>
+                            <div class="toolbar-row">
+                                <div class="search-input-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="search" class="form-control" placeholder="Search customer name or phone..." oninput="onLoyaltyCustomerSearch(this.value)">
+                                </div>
+                            </div>
+                            <div id="loyCustomersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB 5: SETTINGS & ALERTS -->
                 <section id="tab-settings" class="admin-tab-section">
                     <div id="nativeAndroidSettingsCard" class="settings-card" style="display:none;border-left:4px solid #0f172a;">
                         <h3><i class="fa-brands fa-android" style="color:#16a34a;"></i> Admin App 24/7 Alerts</h3>
@@ -395,6 +520,11 @@
         <button type="button" class="mobile-nav-item" id="mobTabStorefront" onclick="switchAdminTab('storefront')">
             <i class="fa-solid fa-store"></i>
             <span>Storefront</span>
+        </button>
+        <button type="button" class="mobile-nav-item" id="mobTabLoyalty" onclick="switchAdminTab('loyalty')">
+            <i class="fa-solid fa-crown"></i>
+            <span>Loyalty</span>
+            <span class="nav-count-badge" id="mobLoyaltyBadge" style="display:none;">0</span>
         </button>
         <button type="button" class="mobile-nav-item" id="mobTabSettings" onclick="switchAdminTab('settings')">
             <i class="fa-solid fa-gear"></i>
@@ -558,9 +688,11 @@
     <div id="toast" class="toast"></div>
 
     <script src="js/cropper.min.js"></script>
-    <script src="js/admin-core.js?v=20261217b"></script>
+    <script src="js/qrcode.min.js"></script>
+    <script src="js/admin-core.js?v=20261225a"></script>
     <script src="js/admin-orders.js?v=20261217b"></script>
     <script src="js/admin-inventory.js?v=20261217b"></script>
     <script src="js/admin-storefront.js?v=20261217g"></script>
+    <script src="js/admin-loyalty.js?v=20261225b"></script>
 </body>
 </html>

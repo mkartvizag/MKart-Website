@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+function makeElement(id = '') {
+    return {
+        id,
+        innerHTML: '',
+        style: {},
+        dataset: {},
+        value: '',
+        textContent: '',
+        children: [],
+        attributes: {},
+        classList: {
+            _set: new Set(),
+            add(...c) { c.forEach(x => this._set.add(x)); },
+            remove(...c) { c.forEach(x => this._set.delete(x)); },
+            contains(c) { return this._set.has(c); },
+            toggle(c, force) {
+                if (force === undefined) {
+                    if (this._set.has(c)) this._set.delete(c);
+                    else this._set.add(c);
+                } else if (force) this._set.add(c);
+                else this._set.delete(c);
+            }
+        },
+        addEventListener() {},
+        removeEventListener() {},
+        setAttribute(k, v) { this.attributes[k] = String(v); },
+        getAttribute(k) { return this.attributes[k]; },
+        removeAttribute(k) { delete this.attributes[k]; },
+        appendChild(child) { this.children.push(child); return child; },
+        insertAdjacentHTML() {},
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        closest() { return null; },
+        focus() {},
+        click() {},
+        showModal() {},
+        close() {}
+    };
+}
+
+function loadMobileLoyalty({ isMobile = true, search = '', hash = '', local = {}, session = {} } = {}) {
+    const localMap = new Map(Object.entries(local));
+    const sessionMap = new Map(Object.entries(session));
+    const elements = new Map();
+    const document = {
+        body: makeElement('body'),
+        documentElement: makeElement('html'),
+        addEventListener() {},
+        dispatchEvent() { return true; },
+        getElementById(id) { return elements.get(id) || null; },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        createElement(tag) {
+            const el = makeElement(tag);
+            const origSetAttr = el.setAttribute.bind(el);
+            el.setAttribute = (k, v) => {
+                origSetAttr(k, v);
+                if (k === 'id') elements.set(String(v), el);
+            };
+            Object.defineProperty(el, 'id', {
+                get() { return el._id || ''; },
+                set(v) { el._id = String(v); if (v) elements.set(String(v), el); }
+            });
+            return el;
+        }
+    };
+    const window = {
+        location: { search, pathname: '/', hash, href: `http://localhost/${search}${hash}` },
+        history: { replaceState(_s, _t, u) { window.location.href = u; const idx = u.indexOf('#'); window.location.hash = idx >= 0 ? u.slice(idx) : ''; } },
+        matchMedia: (q) => ({ matches: isMobile && q.includes('max-width: 768px'), addEventListener() {}, addListener() {} }),
+        addEventListener() {},
+        removeEventListener() {},
+        dispatchEvent() { return true; },
+        setTimeout: () => 0,
+        clearTimeout() {},
+        URLSearchParams
+    };
+    const context = {
+        window,
+        document,
+        console,
+        localStorage: {
+            getItem: (k) => (localMap.has(k) ? localMap.get(k) : null),
+            setItem: (k, v) => localMap.set(k, String(v)),
+            removeItem: (k) => localMap.delete(k)
+        },
+        sessionStorage: {
+            getItem: (k) => (sessionMap.has(k) ? sessionMap.get(k) : null),
+            setItem: (k, v) => sessionMap.set(k, String(v)),
+            removeItem: (k) => sessionMap.delete(k)
+        },
+        fetch: () => Promise.resolve({ ok: true, json: async () => ({ exists: false, phone: '9876543210', total_stamps: 0, current_level: 1, level_progress: 0, stamps_to_next: 3, unclaimed_rewards: [], claimed_rewards: [], expired_rewards: [], recent_visits: [], settings: { current_gift_title: 'Tempered Glass' } }) }),
+        URLSearchParams
+    };
+    vm.createContext(context);
+    vm.runInContext(read('js/mobile-loyalty.js'), context);
+    return { loyalty: context.window.mkartMobileLoyalty, localMap, sessionMap, elements, window };
+}
+
+test('desktop index.html has zero desktop loyalty UI elements and strictly mobile CSS scoping', () => {
+    const html = read('index.html');
+    const css = read('css/mobile-app.css');
+    assert.doesNotMatch(html, /mka-loyalty-card|mkMobLoyaltyView|mkMobCheckinView/);
+    assert.match(css, /#mkMobLoyaltyView,\s*\r?\n#mkMobCheckinView[\s\S]*?display:\s*none;/);
+});
+
+test('desktop viewport (>= 769px) does not auto-open full loyalty or checkin overlay', () => {
+    const { loyalty } = loadMobileLoyalty({ isMobile: false, hash: '#loyalty' });
+    assert.equal(loyalty.fullOpen, false);
+    assert.equal(loyalty.checkinOpen, false);
+    loyalty.openFullView();
+    assert.equal(loyalty.fullOpen, false);
+});
+
+test('persistent login and reload state restore #loyalty on mobile reload', () => {
+    const cachedAccount = {
+        exists: true,
+        phone: '9876543210',
+        name: 'Arjun',
+        total_stamps: 4,
+        current_level: 2,
+        level_progress: 1,
+        stamps_to_next: 2,
+        has_mpin: true,
+        needs_mpin_setup: false,
+        unclaimed_rewards: [{ id: 'r1', level_number: 1, gift_title: 'Phone Pouch', earned_at: '2026-12-01T00:00:00Z', expires_at: '2027-03-01T00:00:00Z', days_left: 65 }],
+        claimed_rewards: [],
+        expired_rewards: [],
+        recent_visits: [],
+        settings: { current_gift_title: 'Phone Pouch', instagram_url: 'https://instagram.com/mkartvizag', whatsapp_group_url: 'https://chat.whatsapp.com/abc' }
+    };
+
+    const { loyalty, elements } = loadMobileLoyalty({
+        isMobile: true,
+        hash: '#loyalty',
+        local: {
+            mkart_loyalty_phone_v1: '9876543210',
+            mkart_loyalty_profile_cache_v1: JSON.stringify(cachedAccount)
+        }
+    });
+
+    assert.equal(loyalty.phone, '9876543210');
+    assert.equal(loyalty.fullOpen, true);
+
+    const topHtml = loyalty.renderAccountTopCard('');
+    assert.match(topHtml, /Arjun/);
+    assert.match(topHtml, /Level 2/);
+    assert.match(topHtml, /Stamp 4/);
+    assert.match(topHtml, /Stamp 5/);
+    assert.match(topHtml, /Stamp 6/);
+    assert.match(topHtml, /1 Unclaimed Gift Ready!/);
+
+    loyalty.renderFullView();
+    const view = elements.get('mkMobLoyaltyView');
+    assert.ok(view, 'Full loyalty overlay created on mobile');
+    assert.match(view.innerHTML, /LEVEL 2/);
+    assert.match(view.innerHTML, /4 Total Stamps/);
+    assert.match(view.innerHTML, /Follow Instagram/);
+    assert.match(view.innerHTML, /WhatsApp Group/);
+    assert.match(view.innerHTML, /Enter MPIN to Reveal Code/);
+});
+
+test('first 3-stamp unlock prompts MPIN setup instead of exposing code directly', () => {
+    const firstRewardAccount = {
+        exists: true,
+        phone: '9876543210',
+        name: 'Sneha',
+        total_stamps: 3,
+        current_level: 2,
+        level_progress: 0,
+        stamps_to_next: 3,
+        has_mpin: false,
+        needs_mpin_setup: true,
+        unclaimed_rewards: [{ id: 'r1', level_number: 1, gift_title: 'Tempered Glass', earned_at: '2026-12-25T00:00:00Z', expires_at: '2027-03-25T00:00:00Z', days_left: 90 }],
+        claimed_rewards: [],
+        expired_rewards: [],
+        recent_visits: [],
+        settings: { current_gift_title: 'Tempered Glass' }
+    };
+
+    const { loyalty, elements } = loadMobileLoyalty({
+        isMobile: true,
+        hash: '#loyalty',
+        local: {
+            mkart_loyalty_phone_v1: '9876543210',
+            mkart_loyalty_profile_cache_v1: JSON.stringify(firstRewardAccount)
+        }
+    });
+
+    loyalty.renderFullView();
+    const html = elements.get('mkMobLoyaltyView').innerHTML;
+    assert.match(html, /Set Your 4-Digit MPIN/);
+    assert.match(html, /mkaLoySetPin1/);
+});
+
+test('mobile-app.js persists activeTab and accountSubTab across reloads', () => {
+    const mobJs = read('js/mobile-app.js');
+    assert.match(mobJs, /loadPersistedNavState/);
+    assert.match(mobJs, /mkart_mob_nav_state_v1/);
+    assert.match(mobJs, /renderAccountTopCard/);
+});
+
+test('admin loyalty wiring and SQL schema invariants exist', () => {
+    const adminHtml = read('admin-local.html');
+    const adminCore = read('js/admin-core.js');
+    const adminLoy = read('js/admin-loyalty.js');
+    const sql = read('supabase-loyalty-schema.sql');
+
+    assert.match(adminHtml, /sideTabLoyalty/);
+    assert.match(adminHtml, /mobTabLoyalty/);
+    assert.match(adminHtml, /id="tab-loyalty"/);
+    assert.match(adminHtml, /js\/admin-loyalty\.js/);
+    assert.match(adminCore, /loyalty:\s*\{/);
+    assert.match(adminLoy, /startLoyaltyQrScanner/);
+    assert.match(adminLoy, /admin_loyalty_check_coupon/);
+    assert.match(adminLoy, /admin_loyalty_redeem_coupon/);
+    assert.match(adminLoy, /admin_loyalty_reset_mpin/);
+    assert.match(sql, /loyalty_visits_one_per_day_idx/);
+    assert.match(sql, /interval '3 months'/);
+    assert.match(sql, /admin_loyalty_approve_visit/);
+});
+
+test('bundled qrcode.min.js exposes window.qrcode(0, "M") used by admin-loyalty and mobile-loyalty', () => {
+    const qrSrc = read('js/qrcode.min.js');
+    const adminLoy = read('js/admin-loyalty.js');
+    const mobLoy = read('js/mobile-loyalty.js');
+
+    const ctx = { window: {} };
+    vm.createContext(ctx);
+    vm.runInContext(`${qrSrc}; window.qrcode = qrcode;`, ctx);
+    const qr = ctx.window.qrcode(0, 'M');
+    qr.addData('https://www.mkartvizag.in/?loyalty=checkin');
+    qr.make();
+    assert.ok(qr.getModuleCount() >= 21);
+    assert.match(qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }), /<svg/);
+
+    assert.match(adminLoy, /window\.qrcode\(0,\s*'M'\)/);
+    assert.match(mobLoy, /window\.qrcode\(0,\s*'M'\)/);
+    assert.doesNotMatch(adminLoy, /window\.QRCode/);
+    assert.doesNotMatch(mobLoy, /window\.QRCode/);
+});

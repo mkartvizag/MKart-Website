@@ -609,3 +609,100 @@ VALUES (
     }'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
+
+-- ==============================================================================
+-- DIGITAL LOYALTY PROGRAM (See supabase-loyalty-schema.sql for standalone script)
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.loyalty_settings (
+    id TEXT PRIMARY KEY DEFAULT 'default',
+    current_gift_title TEXT NOT NULL DEFAULT 'Tempered Glass',
+    current_gift_subtitle TEXT NOT NULL DEFAULT 'Free Store Gift on completing every 3 visits',
+    instagram_url TEXT NOT NULL DEFAULT 'https://instagram.com/mkartvizag',
+    whatsapp_group_url TEXT NOT NULL DEFAULT 'https://chat.whatsapp.com/',
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+INSERT INTO public.loyalty_settings (id, current_gift_title, current_gift_subtitle, instagram_url, whatsapp_group_url)
+VALUES (
+    'default',
+    'Tempered Glass',
+    'Free Store Gift on completing every 3 visits',
+    'https://instagram.com/mkartvizag',
+    'https://chat.whatsapp.com/'
+)
+ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE public.loyalty_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow public read loyalty_settings" ON public.loyalty_settings;
+CREATE POLICY "Allow public read loyalty_settings" ON public.loyalty_settings FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Admin write loyalty_settings" ON public.loyalty_settings;
+CREATE POLICY "Admin write loyalty_settings" ON public.loyalty_settings FOR ALL TO authenticated
+USING (public.is_mkart_admin()) WITH CHECK (public.is_mkart_admin());
+
+CREATE TABLE IF NOT EXISTS public.loyalty_customers (
+    phone TEXT PRIMARY KEY CHECK (phone ~ '^[0-9]{10}$'),
+    name TEXT NOT NULL,
+    total_stamps INTEGER NOT NULL DEFAULT 0 CHECK (total_stamps >= 0),
+    mpin TEXT CHECK (mpin IS NULL OR mpin ~ '^[0-9]{4}$'),
+    mpin_set_at TIMESTAMP WITH TIME ZONE,
+    total_bill_amount NUMERIC NOT NULL DEFAULT 0 CHECK (total_bill_amount >= 0),
+    last_approved_date DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.loyalty_customers ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Admin full access loyalty_customers" ON public.loyalty_customers;
+CREATE POLICY "Admin full access loyalty_customers" ON public.loyalty_customers FOR ALL TO authenticated
+USING (public.is_mkart_admin()) WITH CHECK (public.is_mkart_admin());
+
+CREATE TABLE IF NOT EXISTS public.loyalty_visits (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    phone TEXT NOT NULL REFERENCES public.loyalty_customers(phone) ON DELETE CASCADE,
+    customer_name TEXT NOT NULL,
+    bill_amount NUMERIC NOT NULL CHECK (bill_amount > 0),
+    visit_date DATE NOT NULL DEFAULT ((timezone('Asia/Kolkata', now()))::date),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    stamp_number INTEGER,
+    level_number INTEGER,
+    admin_note TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    reviewed_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS loyalty_visits_one_per_day_idx
+ON public.loyalty_visits (phone, visit_date)
+WHERE status IN ('pending', 'approved');
+
+CREATE INDEX IF NOT EXISTS loyalty_visits_status_created_idx
+ON public.loyalty_visits (status, created_at DESC);
+
+ALTER TABLE public.loyalty_visits ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Admin full access loyalty_visits" ON public.loyalty_visits;
+CREATE POLICY "Admin full access loyalty_visits" ON public.loyalty_visits FOR ALL TO authenticated
+USING (public.is_mkart_admin()) WITH CHECK (public.is_mkart_admin());
+
+CREATE TABLE IF NOT EXISTS public.loyalty_rewards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    phone TEXT NOT NULL REFERENCES public.loyalty_customers(phone) ON DELETE CASCADE,
+    level_number INTEGER NOT NULL CHECK (level_number >= 1),
+    claim_code TEXT NOT NULL UNIQUE CHECK (claim_code ~ '^[0-9]{6}$'),
+    status TEXT NOT NULL DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'claimed')),
+    earned_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE DEFAULT (timezone('utc'::text, now()) + interval '3 months') NOT NULL,
+    claimed_at TIMESTAMP WITH TIME ZONE,
+    claimed_gift_title TEXT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS loyalty_rewards_phone_level_idx
+ON public.loyalty_rewards (phone, level_number);
+
+CREATE INDEX IF NOT EXISTS loyalty_rewards_code_idx
+ON public.loyalty_rewards (claim_code);
+
+ALTER TABLE public.loyalty_rewards ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Admin full access loyalty_rewards" ON public.loyalty_rewards;
+CREATE POLICY "Admin full access loyalty_rewards" ON public.loyalty_rewards FOR ALL TO authenticated
+USING (public.is_mkart_admin()) WITH CHECK (public.is_mkart_admin());

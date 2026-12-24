@@ -5,7 +5,7 @@
     window.MKAdmin = {
         state: {
             activeTab: 'orders',
-            loadedTabs: { orders: false, products: false, storefront: false },
+            loadedTabs: { orders: false, products: false, storefront: false, loyalty: false },
             products: [],
             orders: [],
             ordersLimit: 30,
@@ -294,11 +294,15 @@
         orders: { title: 'Orders & Dispatch', sideId: 'sideTabOrders', mobId: 'mobTabOrders', panelId: 'tab-orders' },
         products: { title: 'Products & Stock', sideId: 'sideTabProducts', mobId: 'mobTabProducts', panelId: 'tab-products' },
         storefront: { title: 'Storefront & Offers', sideId: 'sideTabStorefront', mobId: 'mobTabStorefront', panelId: 'tab-storefront' },
+        loyalty: { title: 'Loyalty Club', sideId: 'sideTabLoyalty', mobId: 'mobTabLoyalty', panelId: 'tab-loyalty' },
         settings: { title: 'Settings & Alerts', sideId: 'sideTabSettings', mobId: 'mobTabSettings', panelId: 'tab-settings' }
     };
 
     function switchAdminTab(tabName) {
         if (!TAB_META[tabName]) tabName = 'orders';
+        if (tabName !== 'loyalty' && typeof window.stopLoyaltyQrScanner === 'function') {
+            window.stopLoyaltyQrScanner();
+        }
         window.MKAdmin.state.activeTab = tabName;
 
         document.querySelectorAll('.admin-tab-section').forEach(el => el.classList.remove('active-tab'));
@@ -322,6 +326,9 @@
         } else if (tabName === 'storefront' && !window.MKAdmin.state.loadedTabs.storefront) {
             window.MKAdmin.state.loadedTabs.storefront = true;
             if (typeof window.loadAppConfig === 'function') window.loadAppConfig(false);
+        } else if (tabName === 'loyalty' && !window.MKAdmin.state.loadedTabs.loyalty) {
+            window.MKAdmin.state.loadedTabs.loyalty = true;
+            if (typeof window.loadLoyaltyData === 'function') window.loadLoyaltyData(false);
         }
         window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -331,14 +338,16 @@
         if (tab === 'orders' && typeof window.loadOrders === 'function') window.loadOrders(true);
         else if (tab === 'products' && typeof window.loadProducts === 'function') window.loadProducts(true);
         else if (tab === 'storefront' && typeof window.loadAppConfig === 'function') window.loadAppConfig(true);
+        else if (tab === 'loyalty' && typeof window.loadLoyaltyData === 'function') window.loadLoyaltyData(true);
         else showToast('Refreshed');
     }
 
     async function bootstrapAdminData() {
-        window.MKAdmin.state.loadedTabs = { orders: false, products: false, storefront: false };
+        window.MKAdmin.state.loadedTabs = { orders: false, products: false, storefront: false, loyalty: false };
         switchAdminTab(window.MKAdmin.state.activeTab || 'orders');
         if (typeof window.startAdminOrdersSync === 'function') window.startAdminOrdersSync();
         if (typeof window.loadProductCountsSummary === 'function') window.loadProductCountsSummary();
+        if (typeof window.loadLoyaltySummaryBadge === 'function') window.loadLoyaltySummaryBadge();
         updateAdminAlertStatusUi();
     }
 

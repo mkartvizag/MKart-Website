@@ -544,7 +544,7 @@ dialog.admin-modal::backdrop { background: rgba(15, 23, 42, 0.6); backdrop-filte
         background: #fff;
         border-top: 1px solid var(--border);
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(5, 1fr);
         z-index: 95;
         box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
     }
@@ -575,4 +575,76 @@ dialog.admin-modal::backdrop { background: rgba(15, 23, 42, 0.6); backdrop-filte
         padding: 1px 5px;
         border-radius: 99px;
     }
+}
+
+/* Loyalty Admin Components */
+.loy-visit-card,
+.loy-cust-row {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.loy-visit-main {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.loy-visit-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.loy-badge {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+.loy-badge.is-new { background: #fef3c7; color: #b45309; }
+.loy-badge.is-lvl { background: #eff6ff; color: #1d4ed8; }
+.loy-badge.is-gift { background: #fce7f3; color: #be185d; }
+.loy-badge.is-ok { background: #dcfce7; color: #15803d; }
+.loy-badge.is-bad { background: #fee2e2; color: #b91c1c; }
+
+.loy-check-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid;
+}
+.loy-check-banner i { font-size: 1.5rem; }
+.loy-check-banner.is-valid { background: #f0fdf4; border-color: #86efac; color: #166534; }
+.loy-check-banner.is-claimed { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
+.loy-check-banner.is-bad { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+
+.loy-check-details {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+.loy-check-details span {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    font-weight: 700;
+}
+.loy-check-details strong {
+    font-size: 0.88rem;
+    color: var(--text);
 }
