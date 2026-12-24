@@ -133,6 +133,7 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
         stamps_to_next: 2,
         has_mpin: true,
         needs_mpin_setup: false,
+        today_visit: { status: 'approved', bill_amount: 100 },
         unclaimed_rewards: [{ id: 'r1', level_number: 1, is_scratched: true, gift_title: 'Phone Pouch', earned_at: '2026-12-01T00:00:00Z', expires_at: '2027-03-01T00:00:00Z', days_left: 65 }],
         claimed_rewards: [],
         expired_rewards: [],
@@ -158,15 +159,25 @@ test('persistent login and reload state restore #loyalty on mobile reload', () =
     assert.match(topHtml, /Stamp 4/);
     assert.match(topHtml, /Stamp 5/);
     assert.match(topHtml, /Stamp 6/);
+    assert.match(topHtml, /mka-loy-stamp-logo/);
+    assert.doesNotMatch(topHtml, /fa-check/);
     assert.match(topHtml, /1 Surprise Gift Ready!/);
 
     loyalty.renderFullView();
     const view = elements.get('mkMobLoyaltyView');
     assert.ok(view, 'Full loyalty overlay created on mobile');
     assert.match(view.innerHTML, /LEVEL 2/);
-    assert.match(view.innerHTML, /4 Total Stamps/);
-    assert.match(view.innerHTML, /Follow Instagram/);
+    assert.match(view.innerHTML, /MKC43210/);
+    assert.match(view.innerHTML, /Your Loyalty Progress/);
+    assert.match(view.innerHTML, /mka-loy-stamp-logo/);
+    assert.doesNotMatch(view.innerHTML, /fa-check/);
+    assert.doesNotMatch(view.innerHTML, /Today's stamp approved/);
+    assert.doesNotMatch(view.innerHTML, /Come back tomorrow/);
+    assert.match(view.innerHTML, /Instagram/);
     assert.match(view.innerHTML, /WhatsApp Group/);
+    assert.match(view.innerHTML, /Your Reward/);
+    assert.match(view.innerHTML, /mkaLoyToggleVisitsBtn/);
+    assert.doesNotMatch(view.innerHTML, /mka-loy-visits-box/);
     assert.match(view.innerHTML, /Enter MPIN to View Your Gift Code/);
 });
 
@@ -216,11 +227,15 @@ test('unscratched 3-stamp unlock hides gift name and opens CRED mystery vault + 
     assert.match(elements.get('mkMobCredModal').innerHTML, /mkaScratchCanvas/);
 });
 
-test('mobile-app.js persists activeTab and accountSubTab across reloads', () => {
+test('mobile-app.js and mobile-loyalty.js preserve scrollTop on in-page re-renders', () => {
     const mobJs = read('js/mobile-app.js');
+    const loyJs = read('js/mobile-loyalty.js');
     assert.match(mobJs, /loadPersistedNavState/);
     assert.match(mobJs, /mkart_mob_nav_state_v1/);
     assert.match(mobJs, /renderAccountTopCard/);
+    assert.match(mobJs, /const prevScroll = vp\.scrollTop \|\| 0;[\s\S]*?vp\.scrollTop = prevScroll;/);
+    assert.match(loyJs, /const prevScrollTop = wasOpen \? \(view\.querySelector\('\.mka-loy-scroll'\)\?\.scrollTop \|\| 0\) : 0;/);
+    assert.match(loyJs, /nextScrollEl\.scrollTop = prevScrollTop;/);
 });
 
 test('admin loyalty wiring and SQL schema invariants exist', () => {

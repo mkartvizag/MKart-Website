@@ -2087,15 +2087,16 @@
     }
 
     /* ----------------------------------------------------------------------
-       DIGITAL LOYALTY CARD & COUNTER CHECK-IN (MOBILE WEB <= 768px ONLY)
+       DIGITAL LOYALTY CARD & COUNTER CHECK-IN (MKART OBSIDIAN + CRIMSON RED)
        ---------------------------------------------------------------------- */
     .mka-loyalty-card {
         margin: 0 12px;
-        border-radius: 18px;
-        padding: 15px;
-        background: linear-gradient(135deg, #0F172A 0%, #1E293B 62%, #7F1D1D 100%);
-        color: #FFFFFF;
-        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+        border-radius: 20px;
+        padding: 16px;
+        background: radial-gradient(circle at top right, rgba(230, 0, 0, 0.24) 0%, #101218 52%, #07080B 100%);
+        border: 1px solid rgba(255, 59, 59, 0.35);
+        color: #F8FAFC;
+        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08);
         cursor: pointer;
     }
 
@@ -2107,18 +2108,19 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        background: rgba(255, 255, 255, 0.14);
-        color: #FDE68A;
-        font-size: 0.68rem;
+        background: rgba(230, 0, 0, 0.16);
+        border: 1px solid rgba(255, 68, 68, 0.4);
+        color: #FF6B6B;
+        font-size: 0.66rem;
         font-weight: 800;
         padding: 4px 10px;
         border-radius: 999px;
-        letter-spacing: 0.03em;
+        letter-spacing: 0.06em;
     }
 
     .mka-loy-card-title {
-        margin: 8px 0 3px;
-        font-size: 1.05rem;
+        margin: 9px 0 3px;
+        font-size: 1.06rem;
         font-weight: 800;
         color: #FFFFFF;
     }
@@ -2126,7 +2128,7 @@
     .mka-loy-card-sub {
         margin: 0 0 12px;
         font-size: 0.76rem;
-        color: rgba(255, 255, 255, 0.82);
+        color: #94A3B8;
         line-height: 1.4;
     }
 
@@ -2138,30 +2140,30 @@
     .mka-loy-login-row input {
         flex: 1;
         min-width: 0;
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        background: rgba(15, 23, 42, 0.7);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.06);
         color: #FFFFFF;
-        border-radius: 10px;
-        padding: 10px 12px;
+        border-radius: 12px;
+        padding: 11px 12px;
         font-size: 0.88rem;
         font-family: inherit;
         font-weight: 700;
     }
 
     .mka-loy-login-row input::placeholder {
-        color: rgba(255, 255, 255, 0.55);
+        color: #64748B;
         font-weight: 500;
     }
 
     .mka-loy-login-btn {
         border: none;
-        background: #E60000;
+        background: linear-gradient(135deg, #FF2A2A 0%, #C80000 100%);
         color: #FFFFFF;
-        border-radius: 10px;
-        padding: 10px 16px;
+        border-radius: 12px;
+        padding: 10px 18px;
         font-family: inherit;
         font-size: 0.84rem;
-        font-weight: 800;
+        font-weight: 900;
         cursor: pointer;
     }
 
@@ -2183,14 +2185,15 @@
         width: 40px;
         height: 40px;
         border-radius: 12px;
-        background: linear-gradient(135deg, #E60000, #F59E0B);
+        background: linear-gradient(135deg, #FF2A2A 0%, #990000 100%);
         color: #FFFFFF;
         font-size: 1.05rem;
-        font-weight: 800;
+        font-weight: 900;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        box-shadow: 0 4px 12px rgba(230, 0, 0, 0.35);
     }
 
     .mka-loy-name {
@@ -2204,24 +2207,26 @@
 
     .mka-loy-phone {
         font-size: 0.72rem;
-        color: rgba(255, 255, 255, 0.76);
+        color: #94A3B8;
         font-weight: 600;
     }
 
     .mka-loy-level-chip {
-        background: #FDE68A;
-        color: #78350F;
-        font-size: 0.7rem;
+        background: rgba(230, 0, 0, 0.22);
+        border: 1px solid rgba(255, 77, 77, 0.55);
+        color: #FFFFFF;
+        font-size: 0.68rem;
         font-weight: 900;
-        padding: 4px 9px;
+        padding: 4px 10px;
         border-radius: 999px;
         white-space: nowrap;
+        letter-spacing: 0.04em;
     }
 
     .mka-loy-switch-btn {
-        border: 1px solid rgba(255, 255, 255, 0.25);
-        background: rgba(255, 255, 255, 0.1);
-        color: #FFFFFF;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.06);
+        color: #CBD5E1;
         font-size: 0.68rem;
         font-weight: 700;
         padding: 4px 8px;
@@ -2233,78 +2238,91 @@
     .mka-loy-mini-msg {
         margin-top: 10px;
         font-size: 0.76rem;
-        color: rgba(255, 255, 255, 0.88);
-        background: rgba(255, 255, 255, 0.08);
-        padding: 8px 10px;
-        border-radius: 10px;
+        color: #CBD5E1;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 9px 11px;
+        border-radius: 12px;
     }
 
     .mka-loy-mini-stamps {
-        margin-top: 12px;
+        margin-top: 13px;
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
     }
 
     .mka-loy-mini-dot {
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 12px;
-        padding: 8px 6px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 13px;
+        padding: 9px 6px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 4px;
+        gap: 5px;
     }
 
     .mka-loy-mini-dot.is-done {
-        background: rgba(22, 163, 74, 0.22);
-        border-color: rgba(74, 222, 128, 0.55);
+        background: radial-gradient(circle at top, rgba(230, 0, 0, 0.25), rgba(14, 16, 22, 0.95));
+        border-color: rgba(255, 68, 68, 0.65);
+        box-shadow: 0 4px 14px rgba(230, 0, 0, 0.2);
     }
 
     .mka-loy-mini-dot .dot-circle {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.14);
-        color: #FFFFFF;
-        font-size: 0.75rem;
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.08);
+        color: #94A3B8;
+        font-size: 0.78rem;
         font-weight: 800;
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        overflow: hidden;
     }
 
     .mka-loy-mini-dot.is-done .dot-circle {
-        background: #22C55E;
-        color: #FFFFFF;
+        background: #0F0F0F;
+        border: 1.5px solid #FF3B3B;
+        box-shadow: 0 4px 14px rgba(230, 0, 0, 0.35);
+        padding: 0;
+    }
+
+    .mka-loy-stamp-logo {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
     }
 
     .mka-loy-mini-dot .dot-lbl {
-        font-size: 0.66rem;
+        font-size: 0.65rem;
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.85);
+        color: #CBD5E1;
     }
 
     .mka-loy-card-foot {
-        margin-top: 11px;
-        padding-top: 9px;
-        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(255, 255, 255, 0.09);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 0.74rem;
+        font-size: 0.73rem;
+        color: #94A3B8;
     }
 
     .mka-loy-status-text .is-reward {
-        color: #86EFAC;
+        color: #FF6B6B;
         font-weight: 800;
     }
 
     .mka-loy-status-text .is-pending {
-        color: #FDE68A;
-        font-weight: 800;
+        color: #FDBA74;
+        font-weight: 700;
     }
 
     .mka-loy-open-cta {
@@ -2313,13 +2331,15 @@
         white-space: nowrap;
     }
 
-    /* Full-Screen Loyalty & Counter Check-In Overlays */
+    /* Full-Screen Black + Crimson Loyalty & Counter Check-In Overlays */
     #mkMobLoyaltyView,
     #mkMobCheckinView {
         position: fixed;
         inset: 0;
         z-index: 100010;
-        background: var(--mka-bg);
+        background-color: #050608;
+        background-image: radial-gradient(circle at top left, rgba(230, 0, 0, 0.22) 0%, rgba(5, 6, 8, 0) 42%);
+        color: #F8FAFC;
         display: none;
         flex-direction: column;
         overflow: hidden;
@@ -2331,14 +2351,31 @@
     }
 
     .mka-loy-topbar {
-        background: var(--mka-dark);
+        background: rgba(5, 6, 8, 0.92);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         color: #FFFFFF;
-        padding: 10px 12px;
-        padding-top: calc(10px + env(safe-area-inset-top, 0px));
+        padding: 12px 14px;
+        padding-top: calc(12px + env(safe-area-inset-top, 0px));
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+        flex-shrink: 0;
+    }
+
+    .mka-loy-top-brand {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+
+    .mka-loy-top-logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.15);
         flex-shrink: 0;
     }
 
@@ -2350,37 +2387,109 @@
     }
 
     .mka-loy-top-title strong {
-        font-size: 0.94rem;
+        font-size: 1rem;
         font-weight: 800;
-        line-height: 1.2;
+        line-height: 1.15;
+    }
+
+    .mka-loy-top-title strong span {
+        color: #E60000;
     }
 
     .mka-loy-top-title small {
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         color: #94A3B8;
         font-weight: 600;
     }
 
     .mka-loy-scroll {
         flex: 1;
+        min-height: 0;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
-        padding: 12px;
-        padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+        padding: 14px;
+        padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 14px;
+    }
+
+    .mka-loy-scroll > * {
+        flex-shrink: 0;
     }
 
     .mka-loy-hero {
-        background: linear-gradient(135deg, #0F172A 0%, #1E293B 65%, #7F1D1D 100%);
+        flex-shrink: 0;
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(135deg, #1B1D24 0%, #101116 48%, #260A0D 100%);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         color: #FFFFFF;
-        border-radius: 18px;
+        border-radius: 22px;
         padding: 16px;
-        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+
+    .mka-loy-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(125deg, transparent 35%, rgba(230, 0, 0, 0.16) 72%, rgba(230, 0, 0, 0.28) 100%);
+        pointer-events: none;
+    }
+
+    .mka-loy-watermark {
+        position: absolute;
+        right: 16px;
+        top: 62px;
+        font-size: 3.1rem;
+        font-weight: 900;
+        font-style: italic;
+        color: rgba(255, 255, 255, 0.06);
+        line-height: 1;
+        pointer-events: none;
+    }
+
+    .mka-loy-pass-top {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .mka-loy-pass-brand {
+        font-size: 0.7rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        color: #E2E8F0;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .mka-loy-pass-brand i {
+        color: #FF2E2E;
+        font-size: 0.92rem;
+    }
+
+    .mka-loy-hero-lvl {
+        background: rgba(230, 0, 0, 0.18);
+        border: 1px solid rgba(255, 77, 77, 0.55);
+        color: #FFFFFF;
+        border-radius: 999px;
+        padding: 4px 12px;
+        font-size: 0.68rem;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        box-shadow: 0 2px 10px rgba(230, 0, 0, 0.25);
     }
 
     .mka-loy-hero-row {
+        position: relative;
+        z-index: 1;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -2388,162 +2497,308 @@
     }
 
     .mka-loy-hero-hello {
-        font-size: 1.12rem;
+        font-size: 1.42rem;
         font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #FFFFFF;
     }
 
     .mka-loy-hero-stats {
         font-size: 0.76rem;
         color: #CBD5E1;
-        font-weight: 700;
+        font-weight: 600;
         margin-top: 2px;
     }
 
-    .mka-loy-hero-lvl {
-        background: #FDE68A;
-        color: #78350F;
-        border-radius: 12px;
-        padding: 6px 12px;
-        text-align: center;
-        line-height: 1.1;
+    .mka-loy-progress-box {
+        position: relative;
+        z-index: 1;
+        margin-top: 14px;
+        background: rgba(8, 9, 13, 0.76);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 16px;
+        padding: 13px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
     }
 
-    .mka-loy-hero-lvl small {
-        display: block;
-        font-size: 0.56rem;
-        font-weight: 800;
-        letter-spacing: 0.06em;
+    .mka-loy-prog-left {
+        flex: 1;
+        min-width: 0;
     }
 
-    .mka-loy-hero-lvl strong {
-        font-size: 0.88rem;
+    .mka-loy-prog-lbl {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #E2E8F0;
+    }
+
+    .mka-loy-prog-count {
+        margin-top: 2px;
+        display: flex;
+        align-items: baseline;
+        gap: 4px;
+    }
+
+    .mka-loy-red-num {
+        font-size: 1.75rem;
         font-weight: 900;
+        color: #FF2424;
+        line-height: 1;
+    }
+
+    .mka-loy-prog-denom {
+        font-size: 1.4rem;
+        font-weight: 800;
+        color: #FFFFFF;
+        line-height: 1;
+    }
+
+    .mka-loy-prog-count small {
+        font-size: 0.86rem;
+        font-weight: 700;
+        color: #CBD5E1;
+        margin-left: 2px;
+    }
+
+    .mka-loy-seg-bars {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-top: 10px;
+        max-width: 175px;
+    }
+
+    .mka-loy-seg {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .mka-loy-seg.is-filled {
+        background: linear-gradient(90deg, #DC2626 0%, #FF3B3B 100%);
+        border-color: rgba(255, 110, 110, 0.5);
+        box-shadow: 0 0 10px rgba(230, 0, 0, 0.55);
+    }
+
+    .mka-loy-prog-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+
+    .mka-loy-giftbox-svg {
+        filter: drop-shadow(0 6px 12px rgba(230, 0, 0, 0.35));
+        flex-shrink: 0;
+    }
+
+    .mka-loy-prog-cta-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+
+    .mka-loy-prog-more {
+        font-size: 0.66rem;
+        font-weight: 700;
+        color: #CBD5E1;
+        max-width: 92px;
+        line-height: 1.2;
+    }
+
+    .mka-loy-free-pill {
+        background: linear-gradient(135deg, #FF2424 0%, #C80000 100%);
+        color: #FFFFFF;
+        font-size: 0.72rem;
+        font-weight: 900;
+        padding: 4px 9px;
+        border-radius: 7px;
+        box-shadow: 0 4px 12px rgba(230, 0, 0, 0.45);
+        white-space: nowrap;
     }
 
     .mka-loy-stamps-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 10px;
-        margin-top: 14px;
     }
 
     .mka-loy-stamp-box {
-        background: rgba(255, 255, 255, 0.08);
-        border: 1.5px dashed rgba(255, 255, 255, 0.25);
-        border-radius: 14px;
-        padding: 12px 6px;
+        background: linear-gradient(160deg, #13151C 0%, #0A0B0F 100%);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        padding: 13px 6px 11px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 5px;
+        gap: 6px;
     }
 
     .mka-loy-stamp-box.is-done {
-        background: rgba(22, 163, 74, 0.22);
-        border-style: solid;
-        border-color: #4ADE80;
+        background: radial-gradient(circle at top, rgba(230, 0, 0, 0.32) 0%, #16090B 58%, #0B0B0F 100%);
+        border: 1.5px solid #FF3B3B;
+        box-shadow: 0 8px 22px rgba(230, 0, 0, 0.28), inset 0 0 18px rgba(230, 0, 0, 0.18);
     }
 
     .mka-loy-stamp-box.is-next {
-        border-style: solid;
-        border-color: #FDE68A;
-        background: rgba(253, 230, 138, 0.12);
+        border-color: rgba(255, 255, 255, 0.26);
     }
 
     .mka-loy-stamp-circle {
-        width: 38px;
-        height: 38px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.14);
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: #CBD5E1;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.96rem;
+        font-size: 1rem;
         font-weight: 900;
+        overflow: hidden;
     }
 
     .mka-loy-stamp-box.is-done .mka-loy-stamp-circle {
-        background: #22C55E;
+        background: #0F0F0F;
+        border: 2px solid #FF3B3B;
+        box-shadow: 0 4px 16px rgba(230, 0, 0, 0.45);
+        padding: 0;
+    }
+
+    .mka-loy-stamp-box.is-next .mka-loy-stamp-circle {
+        border-color: rgba(255, 59, 59, 0.55);
         color: #FFFFFF;
+        animation: mkaNextPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes mkaNextPulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(230, 0, 0, 0.35); }
+        50% { box-shadow: 0 0 0 6px rgba(230, 0, 0, 0); }
     }
 
     .mka-loy-stamp-label {
-        font-size: 0.72rem;
+        font-size: 0.74rem;
         font-weight: 800;
+        color: #FFFFFF;
     }
 
     .mka-loy-stamp-tag {
-        font-size: 0.58rem;
+        font-size: 0.56rem;
         font-weight: 900;
-        background: #E60000;
-        color: #FFFFFF;
-        padding: 2px 6px;
+        background: rgba(255, 255, 255, 0.09);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        color: #CBD5E1;
+        padding: 3px 9px;
         border-radius: 999px;
+        letter-spacing: 0.05em;
     }
 
-    .mka-loy-gift-strip {
-        margin-top: 12px;
+    .mka-loy-stamp-tag.is-earned {
+        background: linear-gradient(135deg, #FF2424 0%, #C80000 100%);
+        border-color: rgba(255, 110, 110, 0.5);
+        color: #FFFFFF;
+    }
+
+    .mka-loy-stamp-tag.is-mystery {
         background: rgba(255, 255, 255, 0.1);
-        border-radius: 12px;
-        padding: 10px 12px;
+        color: #E2E8F0;
+    }
+
+    .mka-loy-stamp-tag.is-next-tag {
+        background: rgba(230, 0, 0, 0.18);
+        border-color: rgba(255, 59, 59, 0.4);
+        color: #FCA5A5;
+    }
+
+    .mka-loy-reward-strip {
+        width: 100%;
+        text-align: left;
+        background: linear-gradient(125deg, #FFF7D6 0%, #FDE68A 48%, #FCD34D 100%);
+        border: 1.5px solid #FDE047;
+        border-radius: 18px;
+        padding: 10px 14px;
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 11px;
+        cursor: pointer;
+        font-family: inherit;
+        color: #0F172A;
+        box-shadow: 0 10px 26px rgba(250, 204, 21, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.75);
     }
 
-    .mka-loy-gift-strip i {
-        font-size: 1.25rem;
-        color: #FDE68A;
+    .mka-loy-reward-strip-gift {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .mka-loy-gold-gift-svg {
+        filter: drop-shadow(0 4px 8px rgba(180, 83, 9, 0.25));
+    }
+
+    .mka-loy-reward-strip-div {
+        width: 1.5px;
+        height: 40px;
+        background: rgba(180, 83, 9, 0.3);
+        flex-shrink: 0;
+    }
+
+    .mka-loy-reward-strip-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .mka-loy-reward-strip-text strong {
+        font-size: 1.02rem;
+        font-weight: 900;
+        color: #0F172A;
+        line-height: 1.15;
+    }
+
+    .mka-loy-reward-strip-text small {
+        font-size: 0.74rem;
+        color: #1E293B;
+        font-weight: 600;
+        line-height: 1.3;
+        margin-top: 2px;
+    }
+
+    .mka-loy-gold-sparks {
+        flex-shrink: 0;
     }
 
     .mka-loy-today-pill {
+        position: relative;
+        z-index: 1;
         margin-top: 10px;
-        border-radius: 10px;
-        padding: 8px 10px;
-        font-size: 0.75rem;
+        border-radius: 12px;
+        padding: 9px 11px;
+        font-size: 0.74rem;
         font-weight: 700;
         display: flex;
         align-items: center;
         gap: 8px;
     }
 
-    .mka-loy-today-pill.is-ok {
-        background: rgba(34, 197, 94, 0.22);
-        color: #DCFCE7;
-    }
-
     .mka-loy-today-pill.is-wait {
-        background: rgba(245, 158, 11, 0.22);
-        color: #FEF3C7;
-    }
-
-    .mka-loy-social-card {
-        background: #FFFFFF;
-        border: 1px solid var(--mka-border);
-        border-radius: 16px;
-        padding: 12px;
-    }
-
-    .mka-loy-social-head {
-        display: flex;
-        flex-direction: column;
-        margin-bottom: 10px;
-    }
-
-    .mka-loy-social-head strong {
-        font-size: 0.86rem;
-        color: #0F172A;
-    }
-
-    .mka-loy-social-head span {
-        font-size: 0.72rem;
-        color: #64748B;
+        background: rgba(230, 0, 0, 0.14);
+        border: 1px solid rgba(255, 77, 77, 0.35);
+        color: #FECACA;
     }
 
     .mka-loy-social-btns {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        gap: 10px;
     }
 
     .mka-loy-btn-insta,
@@ -2551,80 +2806,122 @@
         display: flex;
         align-items: center;
         gap: 9px;
-        padding: 10px 11px;
-        border-radius: 12px;
+        padding: 11px 11px;
+        border-radius: 16px;
         text-decoration: none;
         color: #FFFFFF;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     }
 
     .mka-loy-btn-insta {
-        background: linear-gradient(135deg, #F58529 0%, #DD2A7B 55%, #8134AF 100%);
+        background: linear-gradient(135deg, #FF9A2E 0%, #EC2F78 48%, #7C3AED 100%);
+        border: 1px solid rgba(244, 114, 182, 0.55);
     }
 
     .mka-loy-btn-wa {
-        background: #16A34A;
+        background: linear-gradient(135deg, #22C55E 0%, #15803D 100%);
+        border: 1px solid rgba(134, 239, 172, 0.48);
     }
 
-    .mka-loy-btn-insta i,
-    .mka-loy-btn-wa i {
-        font-size: 1.35rem;
+    .mka-loy-soc-icon {
+        width: 32px;
+        height: 32px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.75rem;
+        color: #FFFFFF;
+        flex-shrink: 0;
+    }
+
+    .mka-loy-soc-arr {
+        font-size: 0.78rem;
+        color: rgba(255, 255, 255, 0.9);
         flex-shrink: 0;
     }
 
     .mka-loy-btn-insta strong,
     .mka-loy-btn-wa strong {
         display: block;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 800;
         line-height: 1.15;
+        color: #FFFFFF;
     }
 
     .mka-loy-btn-insta small,
     .mka-loy-btn-wa small {
+        display: block;
         font-size: 0.65rem;
-        opacity: 0.9;
+        color: rgba(255, 255, 255, 0.92);
+        margin-top: 2px;
+        font-weight: 600;
     }
 
     .mka-loy-section-title {
-        font-size: 0.88rem;
+        font-size: 0.72rem;
         font-weight: 800;
-        color: #0F172A;
+        color: #94A3B8;
+        letter-spacing: 0.1em;
         margin-top: 2px;
     }
 
-    .mka-loy-empty-box {
-        background: #FFFFFF;
-        border: 1px solid var(--mka-border);
+    .mka-loy-subtabs {
+        background: #0E1016;
+        border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 14px;
-        padding: 18px 14px;
+        padding: 4px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+    }
+
+    .mka-loy-subtab-btn {
+        border: none;
+        background: transparent;
+        border-radius: 10px;
+        padding: 9px 6px;
+        font-size: 0.73rem;
+        font-weight: 800;
+        color: #64748B;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
+    .mka-loy-subtab-btn.is-active {
+        background: rgba(230, 0, 0, 0.22);
+        border: 1px solid rgba(255, 59, 59, 0.45);
+        color: #FFFFFF;
+    }
+
+    .mka-loy-empty-box {
+        background: #0E1016;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 20px 14px;
         text-align: center;
         font-size: 0.8rem;
-        color: #64748B;
+        color: #94A3B8;
     }
 
     .mka-loy-mpin-box {
-        background: #FFFFFF;
-        border: 1.5px solid #CBD5E1;
-        border-radius: 14px;
-        padding: 13px;
+        background: #0E1016;
+        border: 1px solid rgba(255, 59, 59, 0.35);
+        border-radius: 16px;
+        padding: 14px;
         margin-bottom: 10px;
-    }
-
-    .mka-loy-mpin-box.is-setup {
-        border-color: #E60000;
-        background: #FFFDFD;
     }
 
     .mka-loy-mpin-title {
         font-size: 0.86rem;
         font-weight: 800;
-        color: #0F172A;
+        color: #F8FAFC;
         margin-bottom: 4px;
     }
 
     .mka-loy-mpin-sub {
         font-size: 0.74rem;
-        color: #64748B;
+        color: #94A3B8;
         margin: 0 0 10px;
         line-height: 1.4;
     }
@@ -2644,13 +2941,15 @@
     .mka-loy-mpin-grid input,
     .mka-loy-mpin-row input {
         width: 100%;
-        border: 1px solid #CBD5E1;
-        border-radius: 10px;
-        padding: 10px;
-        font-size: 0.9rem;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #090C12;
+        color: #FFFFFF;
+        border-radius: 11px;
+        padding: 11px;
+        font-size: 0.94rem;
         font-weight: 800;
         text-align: center;
-        letter-spacing: 0.2em;
+        letter-spacing: 0.22em;
         font-family: inherit;
     }
 
@@ -2663,13 +2962,13 @@
     .mka-loy-primary-btn {
         width: 100%;
         border: none;
-        background: #E60000;
+        background: linear-gradient(135deg, #FF2424 0%, #C80000 100%);
         color: #FFFFFF;
-        border-radius: 11px;
-        padding: 11px 14px;
+        border-radius: 12px;
+        padding: 12px 14px;
         font-family: inherit;
         font-size: 0.86rem;
-        font-weight: 800;
+        font-weight: 900;
         cursor: pointer;
     }
 
@@ -2681,7 +2980,7 @@
     .mka-loy-link-btn {
         border: none;
         background: transparent;
-        color: #2874F0;
+        color: #FF6B6B;
         font-family: inherit;
         font-size: 0.76rem;
         font-weight: 700;
@@ -2690,9 +2989,10 @@
     }
 
     .mka-loy-err {
-        color: #B91C1C;
-        background: #FEE2E2;
-        border-radius: 8px;
+        color: #FCA5A5;
+        background: rgba(239, 68, 68, 0.16);
+        border: 1px solid rgba(239, 68, 68, 0.35);
+        border-radius: 9px;
         padding: 7px 10px;
         font-size: 0.75rem;
         font-weight: 700;
@@ -2700,16 +3000,17 @@
     }
 
     .mka-loy-reward-card {
-        background: #FFFFFF;
-        border: 1px solid var(--mka-border);
-        border-radius: 15px;
-        padding: 13px;
+        background: #121722;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 16px;
+        padding: 14px;
         margin-bottom: 10px;
+        color: #F8FAFC;
     }
 
     .mka-loy-reward-card.is-unclaimed {
-        border-color: #BBF7D0;
-        background: #F8FFFB;
+        border-color: rgba(253, 230, 138, 0.4);
+        background: linear-gradient(155deg, #161C2B 0%, #101520 100%);
     }
 
     .mka-loy-reward-head {
@@ -2720,64 +3021,66 @@
     }
 
     .mka-loy-rcat {
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 800;
-        color: #475569;
+        color: #94A3B8;
         text-transform: uppercase;
+        letter-spacing: 0.05em;
     }
 
     .mka-loy-rstatus {
         font-size: 0.68rem;
         font-weight: 800;
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: 999px;
     }
 
     .mka-loy-rstatus.is-unclaimed {
-        background: #DCFCE7;
-        color: #15803D;
+        background: rgba(253, 230, 138, 0.15);
+        color: #FDE68A;
     }
 
     .mka-loy-rstatus.is-claimed {
-        background: #DBEAFE;
-        color: #1D4ED8;
+        background: rgba(96, 165, 250, 0.16);
+        color: #93C5FD;
     }
 
     .mka-loy-rstatus.is-expired {
-        background: #F1F5F9;
-        color: #64748B;
+        background: rgba(148, 163, 184, 0.12);
+        color: #94A3B8;
     }
 
     .mka-loy-rgift {
-        font-size: 1rem;
+        font-size: 1.02rem;
         font-weight: 800;
-        color: #0F172A;
-        margin-top: 4px;
+        color: #FFFFFF;
+        margin-top: 5px;
     }
 
     .mka-loy-rmeta {
         font-size: 0.72rem;
-        color: #64748B;
+        color: #94A3B8;
         margin-top: 3px;
     }
 
     .mka-loy-locked-code {
         margin-top: 10px;
-        background: #F1F5F9;
-        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 11px;
         padding: 10px;
         text-align: center;
         font-size: 0.76rem;
         font-weight: 700;
-        color: #475569;
+        color: #94A3B8;
     }
 
     .mka-loy-revealed-box {
         margin-top: 10px;
         background: #FFFFFF;
-        border: 1.5px dashed #16A34A;
-        border-radius: 12px;
-        padding: 12px;
+        color: #0F172A;
+        border-radius: 14px;
+        padding: 14px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -2821,19 +3124,54 @@
         font-weight: 600;
     }
 
-    .mka-loy-visits-box {
-        background: #FFFFFF;
-        border: 1px solid var(--mka-border);
+    .mka-loy-visits-toggle {
+        width: 100%;
+        background: #0E1016;
+        border: 1px solid rgba(255, 255, 255, 0.1);
         border-radius: 14px;
-        padding: 6px 12px;
+        padding: 12px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #E2E8F0;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 800;
+        cursor: pointer;
+    }
+
+    .mka-loy-visits-toggle i {
+        color: #FF4D4D;
+        margin-right: 6px;
+    }
+
+    .mka-loy-visits-toggle-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.72rem;
+        color: #94A3B8;
+        font-weight: 700;
+    }
+
+    .mka-loy-visits-toggle-right i {
+        margin-right: 0;
+        color: #94A3B8;
+    }
+
+    .mka-loy-visits-box {
+        background: #121722;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 6px 14px;
     }
 
     .mka-loy-visit-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 9px 0;
-        border-bottom: 1px solid #F1F5F9;
+        padding: 10px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         gap: 8px;
     }
 
@@ -2842,37 +3180,48 @@
     }
 
     .mka-loy-vstatus {
-        font-size: 0.64rem;
+        font-size: 0.62rem;
         font-weight: 800;
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: 999px;
+        letter-spacing: 0.04em;
     }
 
-    .mka-loy-vstatus.is-approved { background: #DCFCE7; color: #15803D; }
-    .mka-loy-vstatus.is-pending { background: #FEF3C7; color: #B45309; }
-    .mka-loy-vstatus.is-rejected { background: #FEE2E2; color: #B91C1C; }
+    .mka-loy-vstatus.is-approved { background: rgba(253, 230, 138, 0.15); color: #FDE68A; }
+    .mka-loy-vstatus.is-pending { background: rgba(251, 146, 60, 0.18); color: #FDBA74; }
+    .mka-loy-vstatus.is-rejected { background: rgba(239, 68, 68, 0.18); color: #FCA5A5; }
 
-    /* Counter QR Check-In Card */
+    .mka-loy-vstamp-seal {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transform: rotate(-8deg);
+        filter: drop-shadow(0 2px 6px rgba(34, 197, 94, 0.28));
+        flex-shrink: 0;
+    }
+
+    /* Counter QR Check-In Card (CRED-style dark) */
     .mka-loy-checkin-card {
-        background: #FFFFFF;
-        border: 1px solid var(--mka-border);
-        border-radius: 18px;
-        padding: 20px 16px;
+        background: #121722;
+        border: 1px solid rgba(253, 230, 138, 0.2);
+        border-radius: 20px;
+        padding: 22px 16px;
         text-align: center;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+        color: #F8FAFC;
+        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
     }
 
     .mka-loy-checkin-card h2 {
-        margin: 6px 0;
+        margin: 8px 0 6px;
         font-size: 1.18rem;
         font-weight: 800;
-        color: #0F172A;
+        color: #FFFFFF;
     }
 
     .mka-loy-checkin-card p {
         margin: 0 0 14px;
         font-size: 0.82rem;
-        color: #64748B;
+        color: #94A3B8;
         line-height: 1.45;
     }
 
@@ -2880,29 +3229,31 @@
         width: 56px;
         height: 56px;
         border-radius: 16px;
-        background: #DCFCE7;
-        color: #16A34A;
+        background: rgba(253, 230, 138, 0.14);
+        border: 1px solid rgba(253, 230, 138, 0.35);
+        color: #FDE68A;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.65rem;
+        font-size: 1.55rem;
         margin-bottom: 8px;
     }
 
     .mka-loy-checkin-icon.is-amber {
-        background: #FEF3C7;
-        color: #D97706;
+        background: rgba(251, 146, 60, 0.16);
+        color: #FDBA74;
     }
 
     .mka-loy-big-input {
         width: 100%;
-        border: 1.5px solid #CBD5E1;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: #090C12;
         border-radius: 12px;
-        padding: 12px 14px;
+        padding: 13px 14px;
         font-size: 1rem;
         font-weight: 800;
         font-family: inherit;
-        color: #0F172A;
+        color: #FFFFFF;
         margin-bottom: 12px;
         box-sizing: border-box;
     }
@@ -2914,16 +3265,17 @@
 
     .mka-loy-form-group label {
         display: block;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 800;
-        color: #334155;
+        color: #CBD5E1;
         margin-bottom: 5px;
     }
 
     .mka-loy-welcome-banner {
-        background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+        background: radial-gradient(circle at top right, #1F2937 0%, #0D111A 100%);
+        border: 1px solid rgba(253, 230, 138, 0.28);
         color: #FFFFFF;
-        border-radius: 14px;
+        border-radius: 16px;
         padding: 14px;
         margin-bottom: 14px;
         text-align: left;
@@ -2947,23 +3299,25 @@
     .mka-loy-welcome-banner p {
         margin: 0;
         font-size: 0.78rem;
-        color: #CBD5E1;
+        color: #94A3B8;
     }
 
     .mka-loy-encourage-note {
         margin-top: 10px;
-        background: rgba(34, 197, 94, 0.18);
-        color: #DCFCE7;
-        border-radius: 9px;
-        padding: 7px 10px;
+        background: rgba(253, 230, 138, 0.12);
+        border: 1px solid rgba(253, 230, 138, 0.26);
+        color: #FDE68A;
+        border-radius: 10px;
+        padding: 8px 10px;
         font-size: 0.74rem;
         font-weight: 700;
     }
 
     .mka-loy-encourage-pill {
         display: inline-block;
-        background: #EFF6FF;
-        color: #1D4ED8;
+        background: rgba(253, 230, 138, 0.14);
+        border: 1px solid rgba(253, 230, 138, 0.3);
+        color: #FDE68A;
         font-size: 0.76rem;
         font-weight: 800;
         padding: 5px 12px;

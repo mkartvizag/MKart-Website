@@ -588,6 +588,7 @@
         renderViewport() {
             const vp = document.getElementById('mkaViewport');
             if (!vp) return;
+            const prevScroll = vp.scrollTop || 0;
             this.stopHeroTimer();
             vp.classList.toggle('mka-bag-viewport', this.activeTab === 'bag');
             document.body.classList.toggle('mka-on-bag', this.activeTab === 'bag');
@@ -597,6 +598,10 @@
             else if (this.activeTab === 'trending') this.renderTrendingTab(vp);
             else if (this.activeTab === 'bag') this.renderBagTab(vp);
             else this.renderAccountTab(vp);
+
+            if (prevScroll > 0) {
+                vp.scrollTop = prevScroll;
+            }
         }
 
         // ------------------------------------------------------------------

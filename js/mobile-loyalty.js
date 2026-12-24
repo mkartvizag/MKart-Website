@@ -56,6 +56,63 @@
         }
     }
 
+    function stampLogoHtml() {
+        return '<img src="images/icon-192.png" alt="MKart" class="mka-loy-stamp-logo">';
+    }
+
+    function goldGiftSvgHtml() {
+        return `
+            <svg viewBox="0 0 64 64" width="54" height="54" class="mka-loy-gold-gift-svg" aria-hidden="true">
+                <path d="M10 22 L4 18 M13 15 L9 9 M19 13 L18 7" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+                <rect x="15" y="28" width="34" height="27" rx="4" fill="#FACC15"/>
+                <rect x="15" y="28" width="17" height="27" rx="4" fill="#EAB308"/>
+                <rect x="29" y="28" width="6" height="27" fill="#E60000"/>
+                <rect x="12" y="21" width="40" height="9" rx="3" fill="#FDE047"/>
+                <rect x="12" y="21" width="20" height="9" rx="3" fill="#FACC15"/>
+                <rect x="29" y="21" width="6" height="9" fill="#DC2626"/>
+                <path d="M32 21 C26 11, 16 12, 18 20 C20 22, 28 21, 32 21 Z" fill="#EF4444"/>
+                <path d="M32 21 C38 11, 48 12, 46 20 C44 22, 36 21, 32 21 Z" fill="#DC2626"/>
+                <circle cx="32" cy="21" r="3" fill="#B91C1C"/>
+            </svg>
+        `;
+    }
+
+    function giftBoxSvgHtml() {
+        return `
+            <svg viewBox="0 0 64 64" width="54" height="54" class="mka-loy-giftbox-svg" aria-hidden="true">
+                <path d="M12 18 L8 12 M18 12 L16 6 M24 14 L26 9" stroke="#FF4D4D" stroke-width="2.5" stroke-linecap="round"/>
+                <rect x="14" y="28" width="36" height="28" rx="4" fill="#F8FAFC"/>
+                <rect x="14" y="28" width="18" height="28" rx="4" fill="#E2E8F0"/>
+                <rect x="29" y="28" width="6" height="28" fill="#E60000"/>
+                <rect x="11" y="21" width="42" height="9" rx="3" fill="#FFFFFF"/>
+                <rect x="11" y="21" width="21" height="9" rx="3" fill="#CBD5E1"/>
+                <rect x="29" y="21" width="6" height="9" fill="#DC2626"/>
+                <path d="M32 21 C26 11, 16 12, 18 20 C20 22, 28 21, 32 21 Z" fill="#FF2E2E"/>
+                <path d="M32 21 C38 11, 48 12, 46 20 C44 22, 36 21, 32 21 Z" fill="#DC2626"/>
+                <circle cx="32" cy="21" r="3.2" fill="#B91C1C"/>
+            </svg>
+        `;
+    }
+
+    function collectedSealSvgHtml() {
+        return `
+            <span class="mka-loy-vstamp-seal" title="Collected Stamp" aria-label="Collected Stamp">
+                <svg viewBox="0 0 100 100" width="42" height="42" aria-hidden="true">
+                    <path d="M50 3 L56.8 8.9 L64.5 5.3 L69.2 13 L77.6 11.9 L79.7 20.7 L88.1 22.3 L87.4 31.3 L94.7 35.5 L91.3 43.9 L97 50 L91.3 56.1 L94.7 64.5 L87.4 68.7 L88.1 77.7 L79.7 79.3 L77.6 88.1 L69.2 87 L64.5 94.7 L56.8 91.1 L50 97 L43.2 91.1 L35.5 94.7 L30.8 87 L22.4 88.1 L20.3 79.3 L11.9 77.7 L12.6 68.7 L5.3 64.5 L8.7 56.1 L3 50 L8.7 43.9 L5.3 35.5 L12.6 31.3 L11.9 22.3 L20.3 20.7 L22.4 11.9 L30.8 13 L35.5 5.3 L43.2 8.9 Z" fill="#22C55E" opacity="0.92"/>
+                    <circle cx="50" cy="50" r="37" fill="#121722"/>
+                    <circle cx="50" cy="50" r="33.5" fill="none" stroke="#22C55E" stroke-width="2.4"/>
+                    <path d="M32 52 L44 64 L69 36" fill="none" stroke="#22C55E" stroke-width="8.5" stroke-linecap="butt" stroke-linejoin="miter"/>
+                    <circle cx="24" cy="24" r="1.4" fill="#121722"/>
+                    <circle cx="78" cy="29" r="1.6" fill="#121722"/>
+                    <circle cx="74" cy="77" r="1.5" fill="#121722"/>
+                    <circle cx="28" cy="74" r="1.3" fill="#121722"/>
+                    <circle cx="53" cy="55" r="1.2" fill="#121722"/>
+                    <circle cx="62" cy="43" r="1.1" fill="#121722"/>
+                </svg>
+            </span>
+        `;
+    }
+
     class MKartMobileLoyalty {
         constructor() {
             this.phone = normalizePhone(localStorage.getItem(KEYS.phone) || '');
@@ -69,6 +126,10 @@
             this.verifiedMpin = ''; // In-memory only for scratch RPC
             this.revealError = '';
             this.credModal = null; // { rewardId, levelNumber, stage: 'mpin_setup'|'mpin_verify'|'game'|'spinning'|'scratch'|'revealed', revealedData, error, busy }
+            this.visitsOpen = false;
+            this.visitsLoaded = false;
+            this.visitsLoading = false;
+            this.visitsList = [];
 
             // Counter QR check-in state
             this.checkinOpen = false;
@@ -120,6 +181,10 @@
             this.verifiedMpin = '';
             this.credModal = null;
             this.revealError = '';
+            this.visitsOpen = false;
+            this.visitsLoaded = false;
+            this.visitsLoading = false;
+            this.visitsList = [];
             this.errorMsg = '';
             try {
                 localStorage.removeItem(KEYS.phone);
@@ -200,6 +265,9 @@
                 const data = await this.rpc('loyalty_get_account', { p_phone: this.phone });
                 this.saveAccountCache(data);
                 this.loading = false;
+                if (this.visitsOpen) {
+                    this.fetchVisitsOnDemand(true);
+                }
                 this.renderIfMounted();
                 return data;
             } catch (err) {
@@ -283,7 +351,7 @@
                                 const done = slot <= progress;
                                 return `
                                     <div class="mka-loy-mini-dot ${done ? 'is-done' : ''}">
-                                        <span class="dot-circle">${done ? '<i class="fa-solid fa-check"></i>' : num}</span>
+                                        <span class="dot-circle">${done ? stampLogoHtml() : num}</span>
                                         <span class="dot-lbl">Stamp ${num}</span>
                                     </div>
                                 `;
@@ -416,6 +484,8 @@
             this.ensureContainers();
             const view = document.getElementById('mkMobLoyaltyView');
             if (!view) return;
+            const wasOpen = view.classList.contains('is-open');
+            const prevScrollTop = wasOpen ? (view.querySelector('.mka-loy-scroll')?.scrollTop || 0) : 0;
 
             const acc = this.account;
             const settings = acc?.settings || {
@@ -434,17 +504,22 @@
             const unclaimed = Array.isArray(acc?.unclaimed_rewards) ? acc.unclaimed_rewards : [];
             const claimed = Array.isArray(acc?.claimed_rewards) ? acc.claimed_rewards : [];
             const expired = Array.isArray(acc?.expired_rewards) ? acc.expired_rewards : [];
-            const visits = Array.isArray(acc?.recent_visits) ? acc.recent_visits : [];
+            const visits = this.visitsLoaded ? this.visitsList : (Array.isArray(acc?.recent_visits) ? acc.recent_visits : []);
             const todayVisit = acc?.today_visit || null;
+
+            const memberId = `MKC${this.phone.slice(-5)}`;
 
             view.innerHTML = `
                 <header class="mka-loy-topbar">
                     <button type="button" id="mkaLoyBackBtn" class="mka-icon-btn" aria-label="Back to Account">
                         <i class="fa-solid fa-arrow-left"></i>
                     </button>
-                    <div class="mka-loy-top-title">
-                        <strong>MKart Loyalty Card</strong>
-                        <small>+91 ${esc(this.phone)}</small>
+                    <div class="mka-loy-top-brand">
+                        <img src="images/icon-192.png" alt="MKart" class="mka-loy-top-logo">
+                        <div class="mka-loy-top-title">
+                            <strong>Mkart<span>.</span></strong>
+                            <small>Mobile Accessories &amp; Gadgets</small>
+                        </div>
                     </div>
                     <div style="display:flex;gap:6px;">
                         <button type="button" id="mkaLoyRefreshBtn" class="mka-icon-btn" aria-label="Refresh">
@@ -457,130 +532,176 @@
                 </header>
 
                 <div class="mka-loy-scroll">
-                    <!-- Hero Level & Continuous Stamp Card -->
+                    <!-- Hero Black + Crimson Metallic Card -->
                     <div class="mka-loy-hero">
+                        <div class="mka-loy-watermark" aria-hidden="true">M.</div>
+                        <div class="mka-loy-pass-top">
+                            <span class="mka-loy-pass-brand"><i class="fa-solid fa-crown"></i> MKART LOYALTY CLUB</span>
+                            <div class="mka-loy-hero-lvl">
+                                <span>LEVEL ${level}</span>
+                            </div>
+                        </div>
+
                         <div class="mka-loy-hero-row">
                             <div>
-                                <div class="mka-loy-hero-hello">Welcome, ${esc(name)}</div>
+                                <div class="mka-loy-hero-hello">Hi ${esc(name)} <span aria-hidden="true">👋</span></div>
                                 <div class="mka-loy-hero-stats">
-                                    <span><i class="fa-solid fa-stamp"></i> ${totalStamps} Total Stamp${totalStamps === 1 ? '' : 's'}</span>
+                                    Member ID: ${esc(memberId)} &bull; ${totalStamps} Stamp${totalStamps === 1 ? '' : 's'}
                                 </div>
                             </div>
-                            <div class="mka-loy-hero-lvl">
-                                <small>CURRENT</small>
-                                <strong>LEVEL ${level}</strong>
+                        </div>
+
+                        <div class="mka-loy-progress-box">
+                            <div class="mka-loy-prog-left">
+                                <div class="mka-loy-prog-lbl">Your Loyalty Progress</div>
+                                <div class="mka-loy-prog-count">
+                                    <span class="mka-loy-red-num">${progress}</span> <span class="mka-loy-prog-denom">/ 3</span> <small>Stamps</small>
+                                </div>
+                                <div class="mka-loy-seg-bars">
+                                    ${[1, 2, 3].map(s => `<span class="mka-loy-seg ${s <= progress ? 'is-filled' : ''}"></span>`).join('')}
+                                </div>
+                            </div>
+                            <div class="mka-loy-prog-right">
+                                ${giftBoxSvgHtml()}
+                                <div class="mka-loy-prog-cta-wrap">
+                                    <span class="mka-loy-prog-more">${stampsToNext} More Stamp${stampsToNext === 1 ? '' : 's'} to Get</span>
+                                    <span class="mka-loy-free-pill">FREE Gift!</span>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="mka-loy-stamps-grid">
-                            ${[1, 2, 3].map(slot => {
-                                const num = baseStamp + slot;
-                                const isDone = slot <= progress;
-                                const isNext = slot === progress + 1;
-                                const isRewardSlot = slot === 3;
-                                return `
-                                    <div class="mka-loy-stamp-box ${isDone ? 'is-done' : (isNext ? 'is-next' : '')}">
-                                        <div class="mka-loy-stamp-circle">
-                                            ${isDone ? '<i class="fa-solid fa-check"></i>' : (isRewardSlot ? '<i class="fa-solid fa-gift"></i>' : num)}
-                                        </div>
-                                        <div class="mka-loy-stamp-label">Stamp ${num}</div>
-                                        ${isRewardSlot ? '<div class="mka-loy-stamp-tag">FREE GIFT</div>' : ''}
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-
-                        <div class="mka-loy-gift-strip">
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-                            <div>
-                                <div style="font-size:0.72rem;opacity:0.8;">Mystery Store Reward</div>
-                                <div style="font-size:0.88rem;font-weight:800;">Surprise Free Gift &bull; <span style="font-weight:600;opacity:0.9;">${stampsToNext} more visit${stampsToNext === 1 ? '' : 's'} to unlock &amp; scratch</span></div>
-                            </div>
-                        </div>
-
-                        ${todayVisit ? `
-                            <div class="mka-loy-today-pill ${todayVisit.status === 'approved' ? 'is-ok' : 'is-wait'}">
-                                <i class="fa-solid ${todayVisit.status === 'approved' ? 'fa-circle-check' : 'fa-hourglass-half'}"></i>
-                                <span>
-                                    ${todayVisit.status === 'approved'
-                                        ? `Today's stamp approved (Bill ₹${Math.round(todayVisit.bill_amount)}). Come back tomorrow for your next stamp!`
-                                        : `Today's bill (₹${Math.round(todayVisit.bill_amount)}) is waiting for store confirmation.`}
-                                </span>
+                        ${todayVisit && todayVisit.status === 'pending' ? `
+                            <div class="mka-loy-today-pill is-wait">
+                                <i class="fa-solid fa-hourglass-half"></i>
+                                <span>Visit confirmation pending at counter</span>
                             </div>
                         ` : ''}
 
                         ${!exists && !this.loading ? `
-                            <div class="mka-loy-today-pill is-wait" style="margin-top:8px;">
+                            <div class="mka-loy-today-pill is-wait" style="margin-top:10px;">
                                 <i class="fa-solid fa-qrcode"></i>
-                                <span>Scan the MKart Counter QR on your store visit to collect Stamp 1!</span>
+                                <span>Scan the MKart Counter QR on your store visit to collect Stamp 1</span>
                             </div>
                         ` : ''}
                     </div>
 
-                    <!-- Clean, Prominent Social Follow & WhatsApp Group Buttons -->
-                    <div class="mka-loy-social-card">
-                        <div class="mka-loy-social-head">
-                            <strong>Stay Connected for VIP Drops &amp; Gifts</strong>
-                            <span>Follow our Instagram &amp; join our WhatsApp Group</span>
-                        </div>
-                        <div class="mka-loy-social-btns">
-                            <a href="${esc(settings.instagram_url || 'https://instagram.com/mkartvizag')}" target="_blank" rel="noopener" class="mka-loy-btn-insta">
-                                <i class="fa-brands fa-instagram"></i>
-                                <div>
-                                    <strong>Follow Instagram</strong>
-                                    <small>@mkartvizag</small>
+                    <!-- 3 Glowing Stamp Cards Row -->
+                    <div class="mka-loy-stamps-grid">
+                        ${[1, 2, 3].map(slot => {
+                            const num = baseStamp + slot;
+                            const isDone = slot <= progress;
+                            const isNext = slot === progress + 1;
+                            const isRewardSlot = slot === 3;
+                            return `
+                                <div class="mka-loy-stamp-box ${isDone ? 'is-done' : (isNext ? 'is-next' : '')}">
+                                    <div class="mka-loy-stamp-circle">
+                                        ${isDone ? stampLogoHtml() : (isRewardSlot ? '<i class="fa-solid fa-gift"></i>' : num)}
+                                    </div>
+                                    <div class="mka-loy-stamp-label">Stamp ${num}</div>
+                                    <div class="mka-loy-stamp-tag ${isDone ? 'is-earned' : (isRewardSlot ? 'is-mystery' : (isNext ? 'is-next-tag' : ''))}">
+                                        ${isDone ? 'EARNED' : (isRewardSlot ? 'GET FREE GIFT' : (isNext ? 'NEXT VISIT' : 'LOCKED'))}
+                                    </div>
                                 </div>
-                            </a>
-                            <a href="${esc(settings.whatsapp_group_url || 'https://chat.whatsapp.com/')}" target="_blank" rel="noopener" class="mka-loy-btn-wa">
-                                <i class="fa-brands fa-whatsapp"></i>
-                                <div>
-                                    <strong>WhatsApp Group</strong>
-                                    <small>Join VIP Deals</small>
-                                </div>
-                            </a>
-                        </div>
+                            `;
+                        }).join('')}
                     </div>
 
+                    <!-- Vibrant Social Follow & WhatsApp Group Row -->
+                    <div class="mka-loy-social-btns">
+                        <a href="${esc(settings.instagram_url || 'https://instagram.com/mkartvizag')}" target="_blank" rel="noopener" class="mka-loy-btn-insta">
+                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-instagram"></i></span>
+                            <div style="flex:1;min-width:0;">
+                                <strong>Follow us on Instagram</strong>
+                                <small>@mkartvizag</small>
+                            </div>
+                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr"></i>
+                        </a>
+                        <a href="${esc(settings.whatsapp_group_url || 'https://chat.whatsapp.com/')}" target="_blank" rel="noopener" class="mka-loy-btn-wa">
+                            <span class="mka-loy-soc-icon"><i class="fa-brands fa-whatsapp"></i></span>
+                            <div style="flex:1;min-width:0;">
+                                <strong>Join our WhatsApp Group</strong>
+                                <small>Get exclusive offers</small>
+                            </div>
+                            <i class="fa-solid fa-chevron-right mka-loy-soc-arr"></i>
+                        </a>
+                    </div>
+
+                    <!-- Golden Your Reward Card -->
+                    <button type="button" id="mkaLoyJumpRewardsBtn" class="mka-loy-reward-strip">
+                        <span class="mka-loy-reward-strip-gift">${goldGiftSvgHtml()}</span>
+                        <span class="mka-loy-reward-strip-div" aria-hidden="true"></span>
+                        <span class="mka-loy-reward-strip-text">
+                            <strong>Your Reward</strong>
+                            <small>Get a <b>FREE</b> Surprise Gift after 3 qualifying purchases!</small>
+                        </span>
+                        <svg viewBox="0 0 28 28" width="24" height="24" class="mka-loy-gold-sparks" aria-hidden="true">
+                            <path d="M8 6 L12 12 M18 4 L17 11 M24 12 L18 15" stroke="#F59E0B" stroke-width="2.6" stroke-linecap="round"/>
+                        </svg>
+                    </button>
+
                     <!-- Rewards Tabs: Unclaimed | Claimed | Expired -->
-                    <div class="mka-loy-section-title">My Free Gift Rewards</div>
-                    <div class="mka-subtabs" style="margin:0;">
-                        <button type="button" class="mka-subtab-btn ${this.rewardsTab === 'unclaimed' ? 'is-active' : ''}" data-loy-rtab="unclaimed">Unclaimed (${unclaimed.length})</button>
-                        <button type="button" class="mka-subtab-btn ${this.rewardsTab === 'claimed' ? 'is-active' : ''}" data-loy-rtab="claimed">Claimed (${claimed.length})</button>
-                        <button type="button" class="mka-subtab-btn ${this.rewardsTab === 'expired' ? 'is-active' : ''}" data-loy-rtab="expired">Expired (${expired.length})</button>
+                    <div class="mka-loy-section-title">REWARDS VAULT</div>
+                    <div class="mka-loy-subtabs" role="tablist">
+                        <button type="button" class="mka-loy-subtab-btn ${this.rewardsTab === 'unclaimed' ? 'is-active' : ''}" data-loy-rtab="unclaimed">Unclaimed (${unclaimed.length})</button>
+                        <button type="button" class="mka-loy-subtab-btn ${this.rewardsTab === 'claimed' ? 'is-active' : ''}" data-loy-rtab="claimed">Claimed (${claimed.length})</button>
+                        <button type="button" class="mka-loy-subtab-btn ${this.rewardsTab === 'expired' ? 'is-active' : ''}" data-loy-rtab="expired">Expired (${expired.length})</button>
                     </div>
 
                     <div id="mkaLoyRewardsList">
                         ${this.renderRewardsTabContent(acc, settings)}
                     </div>
 
-                    <!-- Recent Visits -->
-                    <div class="mka-loy-section-title">Store Visit History</div>
-                    <div class="mka-loy-visits-box">
-                        ${!visits.length ? `
-                            <div style="text-align:center;color:#64748B;font-size:0.8rem;padding:12px 0;">
-                                No store visits recorded yet. Scan the counter QR at MKart Gajuwaka to start!
-                            </div>
-                        ` : visits.map(v => `
-                            <div class="mka-loy-visit-row">
-                                <div>
-                                    <div style="font-size:0.82rem;font-weight:800;color:#0F172A;">
-                                        ${v.stamp_number ? `Stamp #${v.stamp_number} (Level ${v.level_number})` : 'Store Visit Request'}
-                                    </div>
-                                    <div style="font-size:0.7rem;color:#64748B;">${fmtDateTime(v.created_at)} &bull; Bill ₹${Math.round(v.bill_amount)}</div>
+                    <!-- Lazy-Loaded Visit History (Hidden until clicked) -->
+                    <button type="button" id="mkaLoyToggleVisitsBtn" class="mka-loy-visits-toggle ${this.visitsOpen ? 'is-open' : ''}">
+                        <span><i class="fa-solid fa-clock-rotate-left"></i> Visit History</span>
+                        <span class="mka-loy-visits-toggle-right">
+                            <span>${this.visitsOpen ? 'Hide' : 'View'}</span>
+                            <i class="fa-solid ${this.visitsOpen ? 'fa-chevron-up' : 'fa-chevron-down'}"></i>
+                        </span>
+                    </button>
+
+                    ${this.visitsOpen ? `
+                        <div class="mka-loy-visits-box">
+                            ${this.visitsLoading ? `
+                                <div style="text-align:center;color:#94A3B8;font-size:0.78rem;padding:14px 0;">
+                                    <i class="fa-solid fa-spinner fa-spin"></i> Loading visits...
                                 </div>
-                                <span class="mka-loy-vstatus is-${esc(v.status)}">${esc(String(v.status || '').toUpperCase())}</span>
-                            </div>
-                        `).join('')}
-                    </div>
+                            ` : (!visits.length ? `
+                                <div style="text-align:center;color:#94A3B8;font-size:0.78rem;padding:12px 0;">
+                                    No store visits recorded yet. Scan the counter QR at MKart Gajuwaka to start.
+                                </div>
+                            ` : visits.map(v => `
+                                <div class="mka-loy-visit-row">
+                                    <div>
+                                        <div style="font-size:0.82rem;font-weight:800;color:#F8FAFC;">
+                                            ${v.stamp_number ? `Stamp #${v.stamp_number} &bull; Level ${v.level_number}` : 'Store Visit Request'}
+                                        </div>
+                                        <div style="font-size:0.7rem;color:#94A3B8;">${fmtDateTime(v.created_at)} &bull; ₹${Math.round(v.bill_amount)}</div>
+                                    </div>
+                                    ${v.status === 'approved'
+                                        ? collectedSealSvgHtml()
+                                        : `<span class="mka-loy-vstatus is-${esc(v.status)}">${esc(String(v.status || '').toUpperCase())}</span>`}
+                                </div>
+                            `).join(''))}
+                        </div>
+                    ` : ''}
                 </div>
             `;
 
             view.classList.add('is-open');
             view.setAttribute('aria-hidden', 'false');
+            const nextScrollEl = view.querySelector('.mka-loy-scroll');
+            if (nextScrollEl && wasOpen && prevScrollTop > 0) {
+                nextScrollEl.scrollTop = prevScrollTop;
+            }
 
             view.querySelector('#mkaLoyBackBtn')?.addEventListener('click', () => this.closeFullView());
             view.querySelector('#mkaLoyRefreshBtn')?.addEventListener('click', () => this.refreshAccount(true));
             view.querySelector('#mkaLoyFullLogoutBtn')?.addEventListener('click', () => this.logout());
+            view.querySelector('#mkaLoyJumpRewardsBtn')?.addEventListener('click', () => {
+                view.querySelector('#mkaLoyRewardsList')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+            view.querySelector('#mkaLoyToggleVisitsBtn')?.addEventListener('click', () => this.toggleVisitsSection());
 
             view.querySelectorAll('[data-loy-rtab]').forEach(btn => {
                 btn.addEventListener('click', () => {
@@ -591,6 +712,32 @@
             });
 
             this.bindFullRewardsEvents(view);
+        }
+
+        async toggleVisitsSection() {
+            this.visitsOpen = !this.visitsOpen;
+            this.renderFullView();
+            if (this.visitsOpen && !this.visitsLoaded && this.phone) {
+                await this.fetchVisitsOnDemand(false);
+            }
+        }
+
+        async fetchVisitsOnDemand(force = false) {
+            if (!this.phone || (this.visitsLoading && !force)) return;
+            this.visitsLoading = true;
+            if (this.fullOpen) this.renderFullView();
+            try {
+                const res = await this.rpc('loyalty_get_visits', { p_phone: this.phone });
+                this.visitsList = Array.isArray(res?.visits) ? res.visits : [];
+                this.visitsLoaded = true;
+            } catch (_) {
+                if (Array.isArray(this.account?.recent_visits)) {
+                    this.visitsList = this.account.recent_visits;
+                    this.visitsLoaded = true;
+                }
+            }
+            this.visitsLoading = false;
+            if (this.fullOpen) this.renderFullView();
         }
 
         renderRewardsTabContent(acc, settings) {
@@ -1261,6 +1408,8 @@
             this.ensureContainers();
             const view = document.getElementById('mkMobCheckinView');
             if (!view) return;
+            const wasOpen = view.classList.contains('is-open');
+            const prevScrollTop = wasOpen ? (view.querySelector('.mka-loy-scroll')?.scrollTop || 0) : 0;
 
             const lk = this.checkinLookup;
             const gift = lk?.settings?.current_gift_title || 'Free Store Gift';
@@ -1322,7 +1471,7 @@
                                             const done = slot <= lk.level_progress;
                                             return `
                                                 <div class="mka-loy-mini-dot ${done ? 'is-done' : ''}">
-                                                    <span class="dot-circle">${done ? '<i class="fa-solid fa-check"></i>' : num}</span>
+                                                    <span class="dot-circle">${done ? stampLogoHtml() : num}</span>
                                                     <span class="dot-lbl">Stamp ${num}</span>
                                                 </div>
                                             `;
@@ -1376,6 +1525,10 @@
 
             view.classList.add('is-open');
             view.setAttribute('aria-hidden', 'false');
+            const nextScrollEl = view.querySelector('.mka-loy-scroll');
+            if (nextScrollEl && wasOpen && prevScrollTop > 0) {
+                nextScrollEl.scrollTop = prevScrollTop;
+            }
 
             view.querySelector('#mkaChkCloseBtn')?.addEventListener('click', () => this.closeCheckinView(false));
             view.querySelector('#mkaChkDiffNumBtn')?.addEventListener('click', () => {

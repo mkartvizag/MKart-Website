@@ -271,24 +271,8 @@ BEGIN
     FROM public.loyalty_rewards r
     WHERE r.phone = v_phone AND r.status = 'unclaimed' AND r.expires_at <= now();
 
-    SELECT COALESCE(jsonb_agg(
-        jsonb_build_object(
-            'id', v.id,
-            'bill_amount', v.bill_amount,
-            'visit_date', v.visit_date,
-            'status', v.status,
-            'stamp_number', v.stamp_number,
-            'level_number', v.level_number,
-            'created_at', v.created_at
-        ) ORDER BY v.created_at DESC
-    ), '[]'::jsonb)
-    INTO v_recent_visits
-    FROM (
-        SELECT * FROM public.loyalty_visits
-        WHERE phone = v_phone
-        ORDER BY created_at DESC
-        LIMIT 15
-    ) v;
+    -- Visit history is loaded lazily via loyalty_get_visits() to keep account load fast
+    v_recent_visits := '[]'::jsonb;
 
     RETURN jsonb_build_object(
         'exists', true,
@@ -323,6 +307,47 @@ $$;
 
 REVOKE ALL ON FUNCTION public.loyalty_get_account(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.loyalty_get_account(TEXT) TO anon, authenticated;
+
+-- A2. Lazy-load Visit History only when customer clicks "View Visit History"
+CREATE OR REPLACE FUNCTION public.loyalty_get_visits(p_phone TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_phone TEXT := public.loyalty_normalize_phone(p_phone);
+    v_visits JSONB := '[]'::jsonb;
+BEGIN
+    IF v_phone !~ '^[0-9]{10}$' THEN
+        RAISE EXCEPTION 'Invalid mobile number.';
+    END IF;
+
+    SELECT COALESCE(jsonb_agg(
+        jsonb_build_object(
+            'id', v.id,
+            'bill_amount', v.bill_amount,
+            'visit_date', v.visit_date,
+            'status', v.status,
+            'stamp_number', v.stamp_number,
+            'level_number', v.level_number,
+            'created_at', v.created_at
+        ) ORDER BY v.created_at DESC
+    ), '[]'::jsonb)
+    INTO v_visits
+    FROM (
+        SELECT * FROM public.loyalty_visits
+        WHERE phone = v_phone
+        ORDER BY created_at DESC
+        LIMIT 20
+    ) v;
+
+    RETURN jsonb_build_object('ok', true, 'visits', v_visits);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.loyalty_get_visits(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.loyalty_get_visits(TEXT) TO anon, authenticated;
 
 -- B. Submit in-store Counter QR visit (creates customer if new, enforces 1 visit/day, goes to Admin pending queue)
 CREATE OR REPLACE FUNCTION public.loyalty_submit_visit(p_phone TEXT, p_name TEXT, p_bill_amount NUMERIC)
